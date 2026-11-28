@@ -701,6 +701,7 @@ enum Demo {
             m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude", title: "Claude ist fertig", body: m.sessions[0].summary, sessionID: "b")
             m.mode = .peek
         case "home-done": m.sessions = [m.sessions[1]]; m.mode = .expanded; tall = true
+        case "home-work": m.sessions = [m.sessions[0]]; m.mode = .expanded; tall = true
         case "voyage":
             m.mode = .expanded; tall = true
             if let d = ProcessInfo.processInfo.environment["LOTSE_DONE"].flatMap({ Int($0) }) { m.sessions[0].planDone = d }
@@ -754,11 +755,13 @@ enum Demo {
         case "key": wall = [Color(red: 1, green: 0, blue: 1), Color(red: 1, green: 0, blue: 1)]
         default: wall = [Color(red: 0.55, green: 0.62, blue: 0.78), Color(red: 0.80, green: 0.62, blue: 0.55), Color(red: 0.30, green: 0.36, blue: 0.50)]
         }
+        let snapScale = env["LOTSE_SCALE"].flatMap { Double($0) }.map { CGFloat($0) } ?? 2
         let view = IslandView(model: m)
+            .environment(\.displayScale, snapScale)
             .frame(width: env["LOTSE_W"].flatMap { Double($0) }.map { CGFloat($0) } ?? 900, height: height)
             .background(LinearGradient(colors: wall, startPoint: .topLeading, endPoint: .bottomTrailing))
         let r = ImageRenderer(content: view)
-        r.scale = env["LOTSE_SCALE"].flatMap { Double($0) }.map { CGFloat($0) } ?? 2
+        r.scale = snapScale
         if let img = r.nsImage, let tiff = img.tiffRepresentation,
            let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
             try? png.write(to: URL(fileURLWithPath: path))

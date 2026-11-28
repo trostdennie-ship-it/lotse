@@ -438,7 +438,7 @@ struct Mascot: View {
     ]
     private static let waves = ["w.ww.ww.ww.w", ".ww.ww.ww.ww", "ww.ww.ww.ww."]
 
-    /// Große Boote (ab etwa 36 Punkt auf Retina) bekommen das Feinraster des App-Symbols: doppelt so viele Punkte je Richtung.
+    /// Große Boote (ab etwa 36 Punkt auf Retina, ab 48 Punkt ohne Retina) bekommen das Feinraster des App-Symbols: doppelt so viele Punkte je Richtung.
     private static let fineBoat: [String] = {
         var g = Array(repeating: Array(repeating: Character("."), count: 24), count: 20)
         for r in 1...12 {                                             // Großsegel rechts vom Mast
@@ -533,7 +533,9 @@ struct Mascot: View {
     private func canvas(frame: Int, bright: Bool = false, shift: Int = 0, time: Double? = nil, slide: Double? = nil) -> some View {
         Canvas { ctx, sz in
             // Feinraster nur, wenn ein Punkt wenigstens drei Bildschirmpixel bekommt – sonst verschwimmt es.
-            let fine = Self.fineOverride ?? (min(sz.width, sz.height) * scale / 24 >= 3)
+            // Ohne Retina reichen zwei Pixel je Punkt; die Lücke wird dort nur abgedunkelt (siehe `soft`).
+            let dotPx = min(sz.width, sz.height) * scale / 24
+            let fine = Self.fineOverride ?? (dotPx >= 3 || (scale < 2 && dotPx >= 2))
             let k = fine ? 2 : 1
             let art = fine ? (state == .waiting ? Self.fineTower : Self.fineBoat) : (state == .waiting ? Self.tower : Self.boat)
             let cols = CGFloat(Self.boat[0].count * k), rows = CGFloat((Self.boat.count + 2) * k)
