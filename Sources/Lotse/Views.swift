@@ -694,7 +694,7 @@ struct IslandView: View {
         case .compact: return compactWidth
         case .peek:
             return max(peekWidth(wings), headerNeed)
-        case .drop: return max(380, wings, headerNeed)
+        case .drop: return max(model.dropSessions.isEmpty ? 380 : 600, wings, headerNeed)
         case .expanded:
             // Eine Breite für alle Reiter: So bleiben die Symbole der Kopfzeile beim Wechsel an ihrem Platz,
             // nur die Höhe und der Inhalt darunter ändern sich.
@@ -765,7 +765,7 @@ struct IslandView: View {
             case .peek:
                 if let n = model.peekNotice { PeekView(model: model, notice: n).id(n.id).transition(.emerge) }
             case .drop:
-                DropHint().transition(.emerge)
+                DropTargets(model: model).transition(.emerge)
             case .expanded:
                 Group {
                     switch model.tab {
@@ -1900,6 +1900,67 @@ struct DropHint: View {
         .background(RoundedRectangle(cornerRadius: 17, style: .continuous)
             .strokeBorder(Theme.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1.2, dash: [5, 4])))
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
+    }
+}
+
+/// Beim Hineinziehen: links parken, rechts direkt an eine laufende Session geben.
+struct DropTargets: View {
+    @ObservedObject var model: IslandModel
+
+    var body: some View {
+        let list = model.dropSessions
+        if list.isEmpty {
+            DropHint()
+        } else {
+            HStack(alignment: .top, spacing: 10) {
+                park.frame(width: 170)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("AN SESSION GEBEN").font(Theme.font(10, .semibold)).tracking(0.7).foregroundStyle(Theme.faint)
+                        .padding(.leading, 4).padding(.bottom, 1)
+                    ForEach(list) { s in row(s) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
+            .coordinateSpace(name: "drop")
+        }
+    }
+
+    private var park: some View {
+        let on = model.dropTarget == nil
+        return VStack(spacing: 8) {
+            Image(systemName: "tray.and.arrow.down.fill").font(.system(size: 18, weight: .medium))
+                .foregroundStyle(on ? Theme.accent : Theme.muted)
+            Text("Parken").font(Theme.font(13, .medium)).foregroundStyle(on ? Theme.text : Theme.soft)
+            Text("in der Ablage").font(Theme.font(11)).foregroundStyle(Theme.faint)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(minHeight: 120)
+        .background(RoundedRectangle(cornerRadius: 17, style: .continuous)
+            .strokeBorder(on ? Theme.accent.opacity(0.6) : Theme.line, style: StrokeStyle(lineWidth: 1.2, dash: [5, 4])))
+    }
+
+    private func row(_ s: ClaudeSession) -> some View {
+        let on = model.dropTarget == s.id
+        let state = s.status == .working ? "arbeitet" : s.status == .waiting ? "wartet auf dich" : "fertig · " + Fmt.ago(s.doneAt ?? s.updated, now: model.now)
+        return HStack(spacing: 10) {
+            Mascot(size: 26, state: s.status == .waiting ? .waiting : s.status == .working ? .sailing : .idle, lit: true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(s.project).font(Theme.font(13, .medium)).foregroundStyle(on ? Theme.onIce : Theme.text).lineLimit(1)
+                Text(state).font(Theme.font(11)).foregroundStyle(on ? Theme.onIce.opacity(0.7) : Theme.faint).lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            if on {
+                Image(systemName: "arrow.turn.down.left").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.onIce)
+            }
+        }
+        .padding(.horizontal, 10).frame(height: 38)
+        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(on ? Theme.ice : Theme.raised))
+        .background(GeometryReader { g in
+            Color.clear.onAppear { model.dropFrames[s.id] = g.frame(in: .global) }
+                .onChange(of: g.frame(in: .global)) { _, f in model.dropFrames[s.id] = f }
+        })
+        .animation(.easeOut(duration: 0.12), value: on)
     }
 }
 

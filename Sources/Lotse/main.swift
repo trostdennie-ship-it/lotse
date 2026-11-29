@@ -43,12 +43,25 @@ final class HostView: NSHostingView<IslandView> {
         (sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
     }
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { files(sender).isEmpty ? [] : .copy }
-    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { files(sender).isEmpty ? [] : .copy }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard !files(sender).isEmpty else { return [] }
+        if let model {
+            // Über welcher Session schwebt die Datei? Die Ziele melden ihre Lage in Koordinaten mit Ursprung oben links.
+            var p = convert(sender.draggingLocation, from: nil)
+            if !isFlipped { p.y = bounds.height - p.y }
+            let hit = model.mode == .drop ? model.dropFrames.first { $0.value.insetBy(dx: -3, dy: -3).contains(p) }?.key : nil
+            if model.dropTarget != hit { model.dropTarget = hit }
+        }
+        return .copy
+    }
+    override func draggingExited(_ sender: NSDraggingInfo?) { if model?.dropTarget != nil { model?.dropTarget = nil } }
     override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { true }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let urls = files(sender)
-        guard !urls.isEmpty else { return false }
-        model?.acceptDrop(urls)
+        guard !urls.isEmpty, let model else { return false }
+        let target = model.dropTarget.flatMap { id in model.sessions.first { $0.id == id } }
+        model.dropTarget = nil
+        if let s = target { ToClaude.give(model, files: urls, to: s) } else { model.acceptDrop(urls) }
         return true
     }
 }
@@ -717,6 +730,13 @@ enum Demo {
             m.peekNotice = Notice(kind: .info, appID: nil, appName: "", title: "AirPods Pro", body: "Verbunden", card: "headphones")
             m.mode = .peek
         case "drop": m.mode = .drop
+        case "drop-session":
+            for i in m.sessions.indices { m.sessions[i].host = "local_x" }
+            var e = ClaudeSession(id: "e", project: "Angebot", status: .waiting, message: "", updated: now.addingTimeInterval(-95))
+            e.host = "local_y"
+            m.sessions.insert(e, at: 1)
+            m.dropTarget = mode == "drop-session" ? "a" : nil
+            m.mode = .drop
         case "work": m.mode = .expanded; m.tab = .work; tall = true
         case "mix":
             m.volume = 0.57; m.volumeAdjustable = true; m.outputName = "Externe Kopfhörer"

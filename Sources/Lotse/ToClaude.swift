@@ -60,6 +60,61 @@ enum ToClaude {
         withAnimation(IslandModel.spring) { model.claudeFiles = []; model.mode = .compact }
     }
 
+    /// Datei aus der Insel an eine laufende Session geben: Session nach vorn holen, die Pfade ins Eingabefeld einfügen.
+    /// Eingefügt wird über die Zwischenablage (⌘V); danach bekommt sie zurück, was vorher darin lag.
+    static func give(_ model: IslandModel, files: [URL], to s: ClaudeSession) {
+        let text = files.map { $0.path.contains(" ") ? "\"\($0.path)\"" : $0.path }.joined(separator: " ") + " "
+        let target = s.host.isEmpty && !s.bundle.isEmpty ? s.bundle : Apps.claude
+        log("An Session: \(files.count) Datei(en) an \(s.project)")
+        withAnimation(IslandModel.spring) { model.mode = .compact }
+        model.openSession?(s)
+        waitFront(target, tries: 25) { ready in
+            let board = NSPasteboard.general
+            let saved = (board.pasteboardItems ?? []).map { item in
+                item.types.reduce(into: [NSPasteboard.PasteboardType: Data]()) { d, t in d[t] = item.data(forType: t) }
+            }
+            board.clearContents()
+            board.declareTypes([.string, .init("org.nspasteboard.TransientType")], owner: nil)
+            board.setString(text, forType: .string)
+            board.setString("", forType: .init("org.nspasteboard.TransientType"))
+            let ours = board.changeCount
+            guard ready, AXIsProcessTrusted() else {
+                log("An Session: nicht eingefügt (\(ready ? "Bedienungshilfen fehlen" : "Session kam nicht nach vorn"))")
+                model.post(Notice(kind: .info, appID: target, appName: s.project, title: "Pfad kopiert",
+                                  body: "Mit ⌘V in die Session einfügen", brief: true))
+                return
+            }
+            let src = CGEventSource(stateID: .combinedSessionState)
+            for down in [true, false] {
+                let e = CGEvent(keyboardEventSource: src, virtualKey: 9, keyDown: down)   // V
+                e?.flags = .maskCommand
+                e?.post(tap: .cghidEventTap)
+            }
+            // Erst zurücklegen, wenn die App eingefügt hat – und nur, wenn niemand sonst kopiert hat.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                guard board.changeCount == ours else { return }
+                board.clearContents()
+                let items = saved.map { d -> NSPasteboardItem in
+                    let it = NSPasteboardItem(); d.forEach { it.setData($0.value, forType: $0.key) }; return it
+                }
+                if !items.isEmpty { board.writeObjects(items) }
+            }
+        }
+    }
+
+    /// Wartet, bis die App vorn ist, und gibt ihr dann noch einen Moment, die Session zu zeigen.
+    private static func waitFront(_ bundle: String, tries: Int, _ done: @escaping (Bool) -> Void) {
+        if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundle {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                done(NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundle)
+            }
+        } else if tries <= 0 {
+            done(false)
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { waitFront(bundle, tries: tries - 1, done) }
+        }
+    }
+
     static func detail(_ url: URL) -> String {
         let ext = url.pathExtension.uppercased()
         if url.pathExtension.lowercased() == "pdf", let doc = CGPDFDocument(url as CFURL) {

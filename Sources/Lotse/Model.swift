@@ -409,6 +409,15 @@ final class IslandModel: ObservableObject {
     @Published var stowFiles: [URL] = []
     /// Dateien, die gerade an Claude gehen sollen (Ablage → „An Claude“).
     @Published var claudeFiles: [URL] = []
+    /// Beim Hineinziehen: über welcher Session die Datei gerade schwebt (nil = Ablage).
+    @Published var dropTarget: String?
+    /// Wo die Session-Ziele in der Insel liegen (Fensterkoordinaten, oben links = 0).
+    var dropFrames: [String: CGRect] = [:]
+    /// Sessions, an die man eine Datei geben kann: die drei zuletzt aktiven.
+    var dropSessions: [ClaudeSession] {
+        Array(sessions.filter { !$0.host.isEmpty || !$0.bundle.isEmpty || !$0.cwd.isEmpty }
+            .sorted { $0.updated > $1.updated }.prefix(3))
+    }
     @Published var stowBusy = false
     @Published var stowResult: [URL] = []
     @Published var stowMessage = ""
@@ -663,6 +672,7 @@ final class IslandModel: ObservableObject {
 
     func setDragging(_ dragging: Bool) {
         if filesDragging != dragging { filesDragging = dragging }
+        if !dragging { dropFrames = [:] }
         if dragging, mode == .compact || mode == .peek {
             peekWork?.cancel()
             withAnimation(Self.spring) { mode = .drop }
