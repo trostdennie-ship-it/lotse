@@ -64,11 +64,18 @@ enum ToClaude {
     /// Eingefügt wird über die Zwischenablage (⌘V); danach bekommt sie zurück, was vorher darin lag.
     static func give(_ model: IslandModel, files: [URL], to s: ClaudeSession) {
         let text = files.map { $0.path.contains(" ") ? "\"\($0.path)\"" : $0.path }.joined(separator: " ") + " "
-        let target = s.host.isEmpty && !s.bundle.isEmpty ? s.bundle : Apps.claude
         log("An Session: \(files.count) Datei(en) an \(s.project)")
         withAnimation(IslandModel.spring) { model.mode = .compact }
-        model.openSession?(s)
-        waitFront(target, tries: 25) { ready in
+        // Dieselbe Weiche wie beim Öffnen – sonst wartet Lotse auf eine App, die gar nicht kommt.
+        let route = model.openSessionRoute?(s) ?? .none
+        let target: String, settle: TimeInterval
+        switch route {
+        case .claudeSession: target = Apps.claude; settle = 1.2   // der Link braucht, bis die Unterhaltung gewechselt hat
+        case .terminal(let b): target = b; settle = 0.6
+        case .none: target = Apps.claude; settle = 0              // unklar, welche Unterhaltung offen ist: nicht blind einfügen
+        }
+        waitFront(target, tries: 25, settle: settle) { front in
+            let ready: Bool = { if case .none = route { return false }; return front }()
             let board = NSPasteboard.general
             let saved = (board.pasteboardItems ?? []).map { item in
                 item.types.reduce(into: [NSPasteboard.PasteboardType: Data]()) { d, t in d[t] = item.data(forType: t) }
@@ -79,7 +86,8 @@ enum ToClaude {
             board.setString("", forType: .init("org.nspasteboard.TransientType"))
             let ours = board.changeCount
             guard ready, AXIsProcessTrusted() else {
-                log("An Session: nicht eingefügt (\(ready ? "Bedienungshilfen fehlen" : "Session kam nicht nach vorn"))")
+                let why = !ready ? (front ? "Unterhaltung nicht eindeutig" : "Session kam nicht nach vorn") : "Bedienungshilfen fehlen"
+                log("An Session: nicht eingefügt (\(why))")
                 model.post(Notice(kind: .info, appID: target, appName: s.project, title: "Pfad kopiert",
                                   body: "Mit ⌘V in die Session einfügen", brief: true))
                 return
@@ -102,16 +110,16 @@ enum ToClaude {
         }
     }
 
-    /// Wartet, bis die App vorn ist, und gibt ihr dann noch einen Moment, die Session zu zeigen.
-    private static func waitFront(_ bundle: String, tries: Int, _ done: @escaping (Bool) -> Void) {
+    /// Wartet, bis die App vorn ist, und gibt ihr dann noch `settle` Sekunden, die Session zu zeigen.
+    private static func waitFront(_ bundle: String, tries: Int, settle: TimeInterval, _ done: @escaping (Bool) -> Void) {
         if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundle {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + settle) {
                 done(NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundle)
             }
         } else if tries <= 0 {
             done(false)
         } else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { waitFront(bundle, tries: tries - 1, done) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { waitFront(bundle, tries: tries - 1, settle: settle, done) }
         }
     }
 

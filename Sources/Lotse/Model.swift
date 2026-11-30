@@ -2,6 +2,12 @@ import SwiftUI
 import AppKit
 
 enum IslandMode { case compact, peek, drop, expanded }
+/// Wohin „Session öffnen" geführt hat.
+enum SessionRoute {
+    case claudeSession          // genau diese Unterhaltung in der Claude-App (per Link)
+    case terminal(String)       // die App, in der die Session läuft
+    case none                   // nur die Claude-App, ohne bestimmte Unterhaltung
+}
 enum Tab: String, CaseIterable { case home, work, mix, stow }
 
 struct Notice: Identifiable {
@@ -415,7 +421,7 @@ final class IslandModel: ObservableObject {
     var dropFrames: [String: CGRect] = [:]
     /// Sessions, an die man eine Datei geben kann: die drei zuletzt aktiven.
     var dropSessions: [ClaudeSession] {
-        Array(sessions.filter { !$0.host.isEmpty || !$0.bundle.isEmpty || !$0.cwd.isEmpty }
+        Array(sessions.filter { $0.status != .done && (!$0.host.isEmpty || !$0.bundle.isEmpty || !$0.cwd.isEmpty) }
             .sorted { $0.updated > $1.updated }.prefix(3))
     }
     @Published var stowBusy = false
@@ -429,6 +435,8 @@ final class IslandModel: ObservableObject {
     var musicAction: ((String) -> Void)?
     var answer: ((PermissionAsk, String) -> Void)?
     var openSession: ((ClaudeSession) -> Void)?
+    /// Wie `openSession`, sagt aber, wohin es ging – damit „Datei auf Session" nur dort einfügt, wo sicher die richtige Session offen ist.
+    var openSessionRoute: ((ClaudeSession) -> SessionRoute)?
     /// „Während du weg warst": die Bilanz der letzten Pause, bis sie als gesehen markiert ist.
     @Published var away: AwaySummary?
     var awayLater: (() -> Void)?

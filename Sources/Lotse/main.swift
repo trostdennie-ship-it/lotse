@@ -59,7 +59,7 @@ final class HostView: NSHostingView<IslandView> {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let urls = files(sender)
         guard !urls.isEmpty, let model else { return false }
-        let target = model.dropTarget.flatMap { id in model.sessions.first { $0.id == id } }
+        let target = model.dropTarget.flatMap { id in model.dropSessions.first { $0.id == id } }   // nur, was auch angezeigt wird
         model.dropTarget = nil
         if let s = target { ToClaude.give(model, files: urls, to: s) } else { model.acceptDrop(urls) }
         return true
@@ -735,7 +735,7 @@ enum Demo {
             var e = ClaudeSession(id: "e", project: "Angebot", status: .waiting, message: "", updated: now.addingTimeInterval(-95))
             e.host = "local_y"
             m.sessions.insert(e, at: 1)
-            m.dropTarget = mode == "drop-session" ? "a" : nil
+            m.dropTarget = "a"
             m.mode = .drop
         case "work": m.mode = .expanded; m.tab = .work; tall = true
         case "mix":

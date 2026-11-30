@@ -278,6 +278,7 @@ final class ClaudeSource {
 
         model.answer = { [weak self] ask, reply in self?.answer(ask, reply) }
         model.openSession = { [weak self] s in self?.open(s) }
+        model.openSessionRoute = { [weak self] s in self?.open(s) ?? .none }
 
         let fd = Darwin.open(Self.events.path, O_EVTONLY)
         if fd >= 0 {
@@ -592,7 +593,9 @@ final class ClaudeSource {
         return (title, model)
     }
 
-    private func open(_ s: ClaudeSession) {
+    /// Holt die Session nach vorn und sagt, wie: genau diese Unterhaltung in der Claude-App, ein Terminal – oder nur irgendeine App.
+    @discardableResult
+    private func open(_ s: ClaudeSession) -> SessionRoute {
         var id = s.host
         if id.isEmpty {
             // Ohne Kennung aus dem Hook: die Session-Datei suchen, die zu dieser Claude-Code-Session gehört.
@@ -604,10 +607,13 @@ final class ClaudeSource {
            let url = URL(string: "claude://code/continue?session=\(id)&source=url_external") {
             log("Öffne Claude-Session \(id.prefix(14))…")
             NSWorkspace.shared.open(url)
+            return .claudeSession
         } else if !s.bundle.isEmpty, s.bundle != Apps.claude {
             Apps.activate(s.bundle)      // Session läuft in einem Terminal o. Ä.
+            return .terminal(s.bundle)
         } else {
             Apps.activate(Apps.claude)
+            return .none
         }
     }
 
