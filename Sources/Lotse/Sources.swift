@@ -714,6 +714,20 @@ final class ClaudeSource {
 
     private func prune() {
         let now = Date()
+        // „Arbeitet“ ohne jedes Lebenszeichen: Abgebrochene Durchgänge (Esc) melden kein „Stop“, und
+        // Hintergrundarbeit (z. B. ein Server, der weiterläuft) meldet sich oft nie zurück.
+        // Ohne Hook-Ereignis gilt die Session nach einer Weile als fertig statt als arbeitend.
+        for i in model.sessions.indices where model.sessions[i].status == .working {
+            let s = model.sessions[i]
+            let quiet = resumed.contains(s.id) ? 10 * 60.0 : 15 * 60.0
+            guard now.timeIntervalSince(s.updated) > quiet else { continue }
+            resumed.remove(s.id); background[s.id] = nil
+            model.sessions[i].status = .done
+            model.sessions[i].detail = ""; model.sessions[i].planStep = ""
+            model.sessions[i].doneAt = s.updated; model.sessions[i].startedAt = nil
+            model.sessions[i].updated = now      // noch eine Viertelstunde als „fertig“ sichtbar
+            log("Claude-Session „\(s.project)“ still seit \(Int(now.timeIntervalSince(s.updated) / 60)) Min – gilt als fertig")
+        }
         model.sessions.removeAll {
             now.timeIntervalSince($0.updated) > ($0.status == .done ? 15 * 60 : 45 * 60)
         }
