@@ -404,8 +404,11 @@ final class ClaudeSource {
             // Der Durchgang läuft wieder: Was vorher im Hintergrund lief, hat sich gemeldet.
             if resumed.remove(sid) != nil { background[sid] = nil }
             // Befehle, die Claude in den Hintergrund schickt (z. B. ein Rendern), laufen über das Ende des Durchgangs hinaus.
-            if tool == "Bash", input["run_in_background"] as? Bool == true {
-                background[sid] = (input["description"] as? String ?? "Befehl", Date())
+            // Ebenso Agenten im Hintergrund und Workflows – Claude meldet sich zurück, wenn sie fertig sind.
+            if ["Bash", "Agent", "Task"].contains(tool), input["run_in_background"] as? Bool == true {
+                background[sid] = (input["description"] as? String ?? (tool == "Bash" ? "Befehl" : "Agent"), Date())
+            } else if tool == "Workflow" {
+                background[sid] = ("Workflow", Date())
             }
             let plan = plan(sid, tool: tool, input: input)
             update(model.asks.contains { $0.sessionID == sid } ? nil : .working) { s in
@@ -471,14 +474,19 @@ final class ClaudeSource {
             // Nur blitzschnelle Antworten (unter 5 s) klappen die Insel nicht auf.
             let quick = before != nil && Date().timeIntervalSince(started) < 5
             model.asks.removeAll { $0.sessionID == sid }
-            let reported = (j["background_tasks"] as? [[String: Any]])?.contains { ($0["status"] as? String) != "completed" } ?? false
+            // Claudes eigene Liste „background_tasks“ zählt nicht: Sie nennt auch Aufgaben, die dauerhaft
+            // laufen oder längst vergessen sind – die Session stünde sonst nach jeder Antwort auf „arbeitet“.
+            // Nur ins Protokoll, damit man sieht, was dort gemeldet wird.
+            if let tasks = j["background_tasks"] as? [[String: Any]], !tasks.isEmpty {
+                log("Claude meldet Hintergrund: " + tasks.prefix(4).map { "\($0["type"] ?? "?")/\($0["status"] ?? "?")" }.joined(separator: ", "))
+            }
             // Selbst gemerkt: ein Hintergrund-Befehl aus diesem Durchgang, höchstens 45 Minuten alt.
             let own = background[sid].flatMap { Date().timeIntervalSince($0.since) < 45 * 60 ? $0.what : nil }
-            if reported || own != nil {
+            if own != nil {
                 // Der Durchgang ist zu Ende, aber im Hintergrund läuft noch etwas – das ist nicht „fertig“.
                 resumed.insert(sid)
                 update(.working, message: "", refresh: true) { s in
-                    s.detail = own.map { "Im Hintergrund: \($0)" } ?? "wartet auf Hintergrundarbeit"
+                    s.detail = own.map { "Im Hintergrund: \($0)" } ?? ""
                     s.planStep = ""
                 }
                 log("Claude-Session wartet auf Hintergrundarbeit\(own.map { ": " + $0 } ?? "")")
