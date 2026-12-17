@@ -216,6 +216,8 @@ struct Track {
 final class IslandModel: ObservableObject {
     @Published var mode: IslandMode = .compact {
         didSet {
+            // Zugeklappt ist die Insel wieder klein: Woche und Vorhersage beim nächsten Aufklappen geschlossen.
+            if mode == .compact, oldValue == .expanded { showWeek = false; showForecast = false }
             // Nach dem Zuklappen eine wartende Termin-Erinnerung nachreichen (höchstens drei Minuten alt).
             guard mode == .compact, oldValue == .expanded, let w = waitingPeek else { return }
             waitingPeek = nil
@@ -652,6 +654,19 @@ final class IslandModel: ObservableObject {
         peekWork?.cancel()
         guard mode == .peek else { return }
         withAnimation(Self.spring) { mode = .compact }
+    }
+
+    /// Woche vom Dock aus öffnen. Die Maus liegt dabei unten am Dock, nicht auf der Insel – kommt sie nicht
+    /// hinauf, klappt die Insel nach ein paar Sekunden von selbst wieder zu.
+    func openWeekFromDock() {
+        withAnimation(Self.spring) { tab = .home; showWeek = true; showForecast = false; mode = .expanded }
+        hoverWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.hovering, !self.pinned, self.mode == .expanded else { return }
+            withAnimation(Self.spring) { self.mode = .compact }
+        }
+        hoverWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: work)
     }
 
     func setHover(_ inside: Bool) {

@@ -2163,6 +2163,11 @@ struct WeekRow: View {
                         .frame(width: 28, height: 22).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).modifier(HoverGlow()).help("Kalender öffnen").accessibilityLabel("Kalender öffnen")
+                Button { withAnimation(IslandModel.spring) { model.showWeek = false } } label: {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.muted)
+                        .frame(width: 28, height: 22).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).modifier(HoverGlow()).help("Woche schließen").accessibilityLabel("Woche schließen")
             }
             if model.calendarDenied {
                 Text("Kein Kalenderzugriff.").font(Theme.font(12)).foregroundStyle(Theme.muted)

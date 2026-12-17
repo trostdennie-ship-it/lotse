@@ -138,9 +138,7 @@ struct DockEventView: View {
     }
 
     private func openWeek() {
-        withAnimation(IslandModel.spring) {
-            model.tab = .home; model.showWeek = true; model.showForecast = false; model.mode = .expanded
-        }
+        model.openWeekFromDock()
     }
 }
 
