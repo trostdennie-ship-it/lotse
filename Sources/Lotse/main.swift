@@ -702,7 +702,7 @@ enum Demo {
                           options: ["Magnets Kürzel gewinnen", "Lotses Kürzel bleiben", "Ich nutze eigene Kürzel"], multi: false)]
             }
             if mode == "ask-risk" {
-                ask.detail = "rm -rf ~/Documents/Claude/Projects/Lotse/build && sudo cp -R /tmp/lotse-build/Lotse.app /Applications/"
+                ask.detail = "rm -rf ~/Claude/Projects/Lotse/build && sudo cp -R /tmp/lotse-build/Lotse.app /Applications/"
                 ask.summary = "Räumt den Build-Ordner auf und installiert die App"
                 ask.risk = Risk.bash(ask.detail)
             }
