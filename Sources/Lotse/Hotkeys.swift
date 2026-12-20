@@ -37,7 +37,7 @@ final class Hotkeys {
         Self.actions[2] = { [weak self] in self?.answer("deny") }
         Self.actions[3] = { [weak self] in self?.jump() }
         Self.actions[4] = { [weak self] in self?.model.togglePinned() }
-        Self.actions[5] = { [weak self] in if self?.model.pinnedOpen == true { self?.model.togglePinned() } }
+        Self.actions[5] = { [weak self] in self?.model.pressEscape() }
         register(3, kVK_ANSI_J)
         register(4, kVK_ANSI_I)
 

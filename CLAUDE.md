@@ -52,7 +52,9 @@ Protokoll: `~/Library/Logs/Lotse.log`. Einstellungen: `defaults read local.lotse
 - **Prüfen ohne Bildschirm:** `screencapture` und Bildschirm-Werkzeuge sehen die Insel nicht. Stattdessen
   `.build/release/Lotse --snapshot <png> <modus> [--notch] [--amber]` (Modi u. a. `compact`, `peek`, `ask`, `question`, `expanded`, `work`, `mix`, `stow`, `week`) und
   `.build/release/Lotse --snapshot-setup <png> <0…5>` für den Assistenten. In Probebildern fehlen Inhalte von `ScrollView` und Textfeldern; im Assistenten-Bild stimmen Fensterfarben und Knopfbeschriftungen nicht – das ist nur das Rendering.
-- **Selbsttest:** `.build/release/Lotse --selftest` (Risiko-Regeln, Einrast-Zonen, Hook-Einträge).
+- **Selbsttest:** `.build/release/Lotse --selftest` (Insel-Abläufe, Risiko-Regeln, Einrast-Zonen, Hook-Einträge).
+- **Durchtesten in der laufenden App:** `scripts/e2e.sh [filter]` spielt `scripts/e2e-szenarien.json` über den Testtreiber `LotseDrive` (`Drive.swift`) ab: virtuelle Maus im Controller, Knöpfe über dieselben Modell-Funktionen, Zustand + Bild je Schritt nach `~/Library/Application Support/Lotse/e2e/`. Die Bilder zeigen echte Termine – nie ins Repo. Testmatrix: `docs/e2e-matrix.md`. Neue Knöpfe bekommen eine benannte Modell-Funktion (keine Inline-Closure), damit der Treiber sie erreicht.
+- **Beim Zuklappen** setzt `IslandModel.resetTransient()` alles Vorübergehende zurück (Woche, Vorhersage, Festhalten per ⌃⌥I, Ablage-Ziel). Neue Zustände dieser Art gehören dort hinein, nicht in Einzelfixes.
 - **Beispiele in der echten Insel:** eine JSON-Datei mit `"hook_event_name":"LotseDemo"` (Felder `title`, `body`, `brief`, `symbol`, `card`, `app`) oder `"LotseTour"` nach `~/Library/Application Support/Lotse/events/` legen.
 
 ### Was man wissen muss, bevor man etwas ändert

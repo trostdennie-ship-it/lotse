@@ -1,0 +1,379 @@
+import AppKit
+import SwiftUI
+
+// MARK: - Testtreiber in der laufenden App
+
+/// Fährt die laufende Insel von innen, Schritt für Schritt, und schreibt nach jedem Schritt den Zustand (JSON) und ein Bild
+/// des eigenen Fensterinhalts nach `~/Library/Application Support/Lotse/e2e/<lauf>/`.
+///
+/// Ausgelöst über eine Datei im Ereignis-Ordner:
+/// `{"hook_event_name":"LotseDrive","run":"woche-hover-out","steps":["hover-out","wait 0.6","tap date","expect week=true"]}`
+///
+/// Die Maus wird nicht bewegt und es wird nichts geklickt: Der Treiber setzt eine virtuelle Maus im Insel-Controller
+/// (dieselbe Prüfung wie bei der echten Maus) und ruft für Knöpfe dieselben Funktionen auf, die die Knöpfe aufrufen.
+/// Alles mit Außenwirkung (Musik, Freigaben, Mitschnitt, Apps öffnen) wird nur bis zur Grenze geprüft (`wired`).
+final class Driver {
+    static var shared: Driver?
+
+    private let model: IslandModel
+    private let controller: IslandController
+    private var busy = false
+    private var queue: [[String: Any]] = []
+
+    static let dir = ClaudeSource.base.appendingPathComponent("e2e")
+
+    init(model: IslandModel, controller: IslandController) {
+        self.model = model
+        self.controller = controller
+    }
+
+    // Zustand eines Laufs
+    private var runName = ""
+    private var out: URL = Driver.dir
+    private var step = 0
+    private var passed = 0
+    private var failures: [String] = []
+    private var posted: [UUID] = []
+    private var startNotices = 0
+    private var startShelf: [ShelfItem] = []
+    private var startUnread = 0
+    private var startRole: CalRole = .none
+    private var startFocus = 25
+    private var tempFile: URL?
+    private var entries: [[String: Any]] = []
+
+    func run(_ j: [String: Any]) {
+        if busy { queue.append(j); return }
+        guard let steps = j["steps"] as? [String] else { return }
+        busy = true
+        runName = (j["run"] as? String ?? "lauf").replacingOccurrences(of: "/", with: "-")
+        out = Self.dir.appendingPathComponent(runName)
+        try? FileManager.default.removeItem(at: out)
+        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        step = 0; passed = 0; failures = []; posted = []; entries = []
+        startNotices = model.notices.count; startShelf = model.shelf; startUnread = model.unread
+        startRole = model.weekRole; startFocus = model.focusMinutes
+        log("Testtreiber: Lauf „\(runName)“ mit \(steps.count) Schritten")
+        next(steps[...])
+    }
+
+    private func next(_ rest: ArraySlice<String>) {
+        guard let s = rest.first else { finish(); return }
+        let more = rest.dropFirst()
+        step += 1
+        let parts = s.split(separator: " ").map(String.init)
+        let cmd = parts.first ?? ""
+        let arg = parts.dropFirst().joined(separator: " ")
+        if cmd == "wait" {
+            let secs = Double(arg) ?? 0.5
+            record(s, note: "")
+            DispatchQueue.main.asyncAfter(deadline: .now() + secs) { [weak self] in self?.next(more) }
+            return
+        }
+        let note = perform(cmd, arg, parts)
+        // Ein Takt der Maus-Prüfung, damit die virtuelle Maus sofort zählt; dann kurz warten, bis SwiftUI gezeichnet hat.
+        controller.tick()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self else { return }
+            self.record(s, note: note)
+            guard cmd != "expect", cmd != "wired" else { self.next(more); return }
+            // Das Bild erst, wenn die Feder-Animation (0,42 s) durch ist – sonst sind neue Teile noch durchsichtig.
+            let nr = self.step
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+                guard let self else { return }
+                self.capture(String(format: "%02d", nr))
+                self.next(more)
+            }
+        }
+    }
+
+    /// Führt einen Schritt aus. Rückgabe: Notiz fürs Protokoll.
+    private func perform(_ cmd: String, _ arg: String, _ parts: [String]) -> String {
+        switch cmd {
+        case "hover-in": controller.virtualMouse = true
+        case "hover-out": controller.virtualMouse = false
+        case "drag-start": controller.virtualDrag = true
+        case "drag-end": controller.virtualDrag = false
+        case "tab":
+            guard let t = Tab(rawValue: arg) else { return fail("unbekannter Reiter \(arg)") }
+            model.selectTab(t)
+        case "open-week-dock": model.openWeekFromDock()       // dieselbe Funktion wie der Knopf am Dock-Termin
+        case "pin": model.togglePinned()                       // ⌃⌥I
+        case "esc": model.pressEscape()                        // Esc, solange per Kürzel offen
+        case "collapse-direct":
+            // So klappen „An Claude → Starten“ und „Datei auf Session“ die Insel zu (ToClaude.start/give).
+            withAnimation(IslandModel.spring) { model.mode = .compact }
+        case "tap":
+            switch arg {
+            case "date": model.toggleWeek()
+            case "weather": model.toggleForecast()
+            case "week-close": model.closeWeek()
+            case "role-all": model.setWeekRole(.none)
+            case "role-work": model.setWeekRole(.work)
+            case "role-personal": model.setWeekRole(.personal)
+            case "focus": model.focusToggle()
+            case "focus-reset": model.focusReset()
+            case "focus-plus": model.focusAdjust(5)
+            case "focus-minus": model.focusAdjust(-5)
+            case "clear": model.clearNotices()
+            case "undo": model.restoreNotices()
+            case "peek-later": model.dismissPeek()
+            case "to-claude": model.prepareForClaude([temp()])
+            case "to-claude-cancel": model.cancelForClaude()
+            default: return fail("unbekannter Knopf \(arg)")
+            }
+        case "post":
+            var n: Notice
+            switch arg {
+            case "system": n = Notice(kind: .system, appID: nil, appName: "Lotse-Test", title: "Testmitteilung", body: "vom Testtreiber")
+            case "brief": n = Notice(kind: .info, appID: nil, appName: "", title: "Test", body: "kurz", brief: true, symbol: "checkmark")
+            case "card": n = Notice(kind: .info, appName: "Lotse-Test", title: "Testkarte", body: "", card: "away", hold: 30)
+            default: return fail("unbekannte Mitteilung \(arg)")
+            }
+            posted.append(n.id)
+            model.post(n)
+        case "drop-file": model.acceptDrop([temp()])           // wie das Loslassen einer Datei auf der Insel
+        case "expect": return expect(parts.dropFirst().map { $0 })
+        case "wired": return wired()
+        case "snap": capture(arg.isEmpty ? String(format: "%02d", step) : arg); return "Bild \(arg)"
+        default: return fail("unbekannter Schritt \(cmd)")
+        }
+        return ""
+    }
+
+    private func temp() -> URL {
+        if let t = tempFile { return t }
+        let u = FileManager.default.temporaryDirectory.appendingPathComponent("lotse-e2e-probe.txt")
+        try? "Probedatei des Lotse-Testtreibers".write(to: u, atomically: true, encoding: .utf8)
+        tempFile = u
+        return u
+    }
+
+    // MARK: Zustand
+
+    func state() -> [String: String] {
+        let m = model
+        return [
+            "mode": "\(m.mode)", "tab": m.tab.rawValue, "week": "\(m.showWeek)", "forecast": "\(m.showForecast)",
+            "pinned": "\(m.pinned)", "pinnedOpen": "\(m.pinnedOpen)", "role": m.weekRole.rawValue, "unread": "\(m.unread)",
+            "hovering": "\(m.isHovering)", "peek": m.mode == .peek ? (m.peekNotice?.title ?? "") : "none",
+            "notices": "\(m.notices.count - startNotices)", "noticesEmpty": "\(m.notices.isEmpty)", "claudeFiles": "\(m.claudeFiles.count)",
+            "dragging": "\(m.filesDragging)", "shelf": "\(m.shelf.count - startShelf.count)",
+            "focusMinutes": "\(m.focusMinutes)", "focusRunning": "\(m.focusRunning)", "cleared": "\(m.cleared.count)",
+            "pill": "\(Int(m.pillSize.width))x\(Int(m.pillSize.height))",
+            "clickable": "\(!controller.panel.ignoresMouseEvents)",
+        ]
+    }
+
+    static func windows() -> [[String: Any]] {
+        NSApp.windows.map { w in
+            ["fenster": String(describing: type(of: w)), "inhalt": w.contentView.map { String(describing: type(of: $0)) } ?? "",
+             "sichtbar": w.isVisible, "titel": w.title,
+             "rahmen": [Int(w.frame.minX), Int(w.frame.minY), Int(w.frame.width), Int(w.frame.height)]]
+        }
+    }
+
+    private func record(_ step: String, note: String) {
+        var e: [String: Any] = ["nr": self.step, "schritt": step, "zustand": state(), "fenster": Self.windows()]
+        if !note.isEmpty { e["notiz"] = note }
+        entries.append(e)
+        if let d = try? JSONSerialization.data(withJSONObject: e, options: [.prettyPrinted, .sortedKeys]) {
+            try? d.write(to: out.appendingPathComponent(String(format: "%02d.json", self.step)))
+        }
+    }
+
+    /// Bild des eigenen Fensterinhalts (nicht der Bildschirm), zugeschnitten auf die Insel.
+    private func capture(_ name: String) {
+        guard let v = controller.panel.contentView else { return }
+        let b = v.bounds, s = model.pillSize
+        let w = min(b.width, s.width + 40), h = min(b.height, max(s.height, 30) + 24)
+        let r = NSRect(x: ((b.width - w) / 2).rounded(), y: v.isFlipped ? 0 : b.height - h, width: w, height: h)
+        guard let rep = v.bitmapImageRepForCachingDisplay(in: r) else { return }
+        v.cacheDisplay(in: r, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent(name + ".png"))
+    }
+
+    // MARK: Prüfen
+
+    private func fail(_ s: String) -> String {
+        failures.append("Schritt \(step): \(s)")
+        return "FEHLER: " + s
+    }
+
+    private func expect(_ pairs: [String]) -> String {
+        let st = state()
+        var notes: [String] = []
+        for p in pairs {
+            let kv = p.split(separator: "=", maxSplits: 1).map(String.init)
+            guard kv.count == 2 else { notes.append(fail("Erwartung „\(p)“ unlesbar")); continue }
+            let got = st[kv[0]] ?? "?"
+            if got == kv[1] { passed += 1; notes.append("ok \(p)") }
+            else { notes.append(fail("erwartet \(p), ist \(kv[0])=\(got)")) }
+        }
+        return notes.joined(separator: "; ")
+    }
+
+    /// Knöpfe mit Außenwirkung: nur prüfen, dass sie an eine Funktion angeschlossen sind – nicht auslösen.
+    private func wired() -> String {
+        let m = model
+        let hooks: [(String, Bool)] = [
+            ("musicAction", m.musicAction != nil), ("answer", m.answer != nil), ("openSession", m.openSession != nil),
+            ("openSessionRoute", m.openSessionRoute != nil), ("toggleRecording", m.toggleRecording != nil),
+            ("transcribe", m.transcribe != nil), ("askClaude", m.askClaude != nil), ("setVolume", m.setVolume != nil),
+            ("setMuted", m.setMuted != nil), ("setOutput", m.setOutput != nil), ("setAppLevel", m.setAppLevel != nil),
+            ("copyClip", m.copyClip != nil), ("askWeatherCity", m.askWeatherCity != nil), ("setWeatherCity", m.setWeatherCity != nil),
+            ("showFolders", m.showFolders != nil), ("openSettings", m.openSettings != nil), ("openSetup", m.openSetup != nil),
+            ("toggleCalendar", m.toggleCalendar != nil), ("requestCalendar", m.requestCalendar != nil),
+            ("setCalendarRole", m.setCalendarRole != nil), ("leavePick", m.leavePick != nil), ("leaveLater", m.leaveLater != nil),
+            ("leaveAllow", m.leaveAllow != nil), ("leaveNotNow", m.leaveNotNow != nil), ("awayLater", m.awayLater != nil),
+            ("showAway", m.showAway != nil), ("releaseKeyboard", m.releaseKeyboard != nil),
+        ]
+        var notes: [String] = []
+        for (name, ok) in hooks {
+            if ok { passed += 1 } else { notes.append(fail("Knopf-Funktion \(name) ist nicht angeschlossen")) }
+        }
+        return notes.isEmpty ? "alle \(hooks.count) Funktionen angeschlossen" : notes.joined(separator: "; ")
+    }
+
+    private func finish() {
+        // Aufräumen: echte Maus zurück, Testmitteilungen und Probedatei weg, Einstellungen wie vorher.
+        controller.virtualMouse = nil
+        controller.virtualDrag = nil
+        model.notices.removeAll { posted.contains($0.id) }
+        if model.mode == .peek, let id = model.peekNotice?.id, posted.contains(id) { model.dismissPeek() }
+        if model.shelf != startShelf { model.shelf = startShelf }
+        if !model.claudeFiles.isEmpty, model.claudeFiles.allSatisfy({ $0 == tempFile }) { model.claudeFiles = [] }
+        model.weekRole = startRole
+        if model.focusRunning || model.focusPaused != nil { model.focusReset() }
+        if model.focusMinutes != startFocus { model.focusMinutes = startFocus }
+        model.unread = startUnread
+        if let t = tempFile { try? FileManager.default.removeItem(at: t); tempFile = nil }
+        let result: [String: Any] = ["lauf": runName, "bestanden": passed, "fehler": failures, "schritte": step, "fertig": true]
+        if let d = try? JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys]) {
+            try? d.write(to: out.appendingPathComponent("result.json"))
+        }
+        log("Testtreiber: Lauf „\(runName)“ fertig, \(passed) Prüfungen bestanden, \(failures.count) Fehler")
+        busy = false
+        controller.tick()
+        if !queue.isEmpty { run(queue.removeFirst()) }
+    }
+}
+
+// MARK: - Abläufe im Selbsttest (ohne laufende App)
+
+/// Spielt die Abläufe des Insel-Modells ohne Fenster durch: Hover, Woche, Vorhersage, Dock, Kürzel, Hinweise, Ziehen.
+/// Die Zeitgeber laufen echt (kurz eingestellt); dazwischen läuft der Haupt-Run-Loop weiter.
+enum IslandFlow {
+    static func selfTest() -> [String] {
+        var bad: [String] = []
+        func spin(_ s: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+        func check(_ ok: Bool, _ what: String) { if !ok { bad.append("Insel-Ablauf: \(what)") } }
+        func fresh() -> IslandModel { let m = IslandModel(persist: false); m.dockWeekTimeout = 0.3; return m }
+        let open = 0.15 + (UserDefaults.standard.object(forKey: "hoverDelay") as? Double ?? 0.2)
+
+        // 1. Maus auf die Pille: klappt auf, Überblick.
+        var m = fresh()
+        m.tab = .mix
+        m.setHover(true); spin(open)
+        check(m.mode == .expanded && m.tab == .home, "Hover öffnet nicht den Überblick (\(m.mode), \(m.tab))")
+
+        // 2. Woche offen, Maus geht: zu, und die Woche ist beim nächsten Mal geschlossen.
+        m.toggleWeek()
+        check(m.showWeek && !m.showForecast, "Datums-Kachel öffnet die Woche nicht")
+        m.setHover(false); spin(0.5)
+        check(m.mode == .compact && !m.showWeek, "Woche offen, Maus weg: bleibt groß oder Woche bleibt offen")
+
+        // 3. Woche und Vorhersage schließen einander aus; ✕ schließt die Woche.
+        m.setHover(true); spin(open)
+        m.toggleWeek(); m.toggleForecast()
+        check(!m.showWeek && m.showForecast, "Vorhersage schließt die Woche nicht")
+        m.toggleWeek()
+        check(m.showWeek && !m.showForecast, "Woche schließt die Vorhersage nicht")
+        m.closeWeek()
+        check(!m.showWeek && m.mode == .expanded, "✕ schließt die Woche nicht")
+        m.setHover(false); spin(0.5)
+
+        // 4. Woche vom Dock, Maus kommt nicht hinauf: klappt nach der Frist zu.
+        m.openWeekFromDock()
+        check(m.mode == .expanded && m.showWeek && m.tab == .home, "Dock-Knopf öffnet die Woche nicht")
+        spin(0.5)
+        check(m.mode == .compact && !m.showWeek, "Woche vom Dock klappt nicht von selbst zu")
+
+        // 5. Woche vom Dock, Maus kommt hinauf: bleibt offen über die Frist; geht sie, klappt es zu.
+        m.openWeekFromDock(); spin(0.1)
+        m.setHover(true); spin(0.4)
+        check(m.mode == .expanded && m.showWeek, "Woche vom Dock schließt trotz Maus auf der Insel")
+        m.setHover(false); spin(0.5)
+        check(m.mode == .compact && !m.showWeek, "Woche vom Dock: Maus weg, bleibt offen")
+
+        // 6. ⌃⌥I hält offen, Esc schließt; ohne Hover klappt es zu.
+        m.togglePinned()
+        check(m.mode == .expanded && m.pinnedOpen, "⌃⌥I öffnet nicht")
+        m.pressEscape()
+        check(m.mode == .compact && !m.pinnedOpen, "Esc schließt die festgehaltene Insel nicht")
+        m.pressEscape()
+        check(m.mode == .compact, "Esc ohne festgehaltene Insel ändert etwas")
+
+        // 7. Festgehalten und auf anderem Weg zugeklappt (An Claude, Datei auf Session): darf nicht festgehalten bleiben.
+        m.togglePinned(); m.toggleWeek(); m.toggleForecast()
+        m.mode = .compact
+        check(!m.pinnedOpen && !m.pinned, "Zuklappen von außen lässt die Insel festgehalten – sie ginge gleich wieder auf")
+        check(!m.showWeek && !m.showForecast, "Zuklappen von außen lässt Woche oder Vorhersage offen")
+
+        // 8. Dateien für Claude halten die Insel offen, bis abgebrochen wird.
+        m.prepareForClaude([URL(fileURLWithPath: "/etc/hosts")])
+        check(m.pinned, "Dateien für Claude halten die Insel nicht offen")
+        m.cancelForClaude()
+        check(!m.pinned, "Abbrechen gibt die Insel nicht frei")
+
+        // 9. Mitteilung bei zugeklappter Insel: Kurz-Hinweis und Zähler; „Später“ klappt zu.
+        m = fresh()
+        m.post(Notice(kind: .system, appID: nil, appName: "Test", title: "Hallo", body: "Welt"))
+        check(m.mode == .peek && m.peekNotice?.title == "Hallo" && m.unread == 1, "Mitteilung zeigt keinen Kurz-Hinweis (\(m.mode), \(m.unread))")
+        m.dismissPeek()
+        check(m.mode == .compact, "„Später“ schließt den Hinweis nicht")
+        m.setHover(true); spin(open)
+        check(m.unread == 0, "Aufklappen setzt den Zähler nicht zurück")
+
+        // 10. Große Karte bei offener Insel wartet und kommt nach dem Zuklappen.
+        m.post(Notice(kind: .info, appName: "Test", title: "Später zeigen", body: "", card: "away", hold: 30))
+        check(m.mode == .expanded, "Karte drängt sich in die offene Insel")
+        m.setHover(false); spin(1.0)
+        check(m.mode == .peek && m.peekNotice?.title == "Später zeigen", "Wartende Karte kommt nach dem Zuklappen nicht (\(m.mode))")
+        m.dismissPeek()
+
+        // 11. Dateien ziehen: Ablage-Ziel, danach wieder klein.
+        m.setDragging(true)
+        check(m.mode == .drop && m.filesDragging, "Ziehen öffnet das Ablage-Ziel nicht")
+        m.setDragging(false)
+        check(m.mode == .compact && !m.filesDragging, "Nach dem Ziehen bleibt das Ablage-Ziel offen")
+
+        // 12. Leeren lässt sich zurücknehmen.
+        m.notices = [Notice(kind: .system, appID: nil, appName: "A", title: "1", body: ""), Notice(kind: .system, appID: nil, appName: "B", title: "2", body: "")]
+        m.clearNotices()
+        check(m.notices.isEmpty && m.cleared.count == 2, "Leeren leert nicht")
+        m.restoreNotices()
+        check(m.notices.count == 2 && m.cleared.isEmpty, "Rückgängig holt die Mitteilungen nicht zurück")
+
+        // 13. Fokus-Minuten bleiben zwischen 5 und 120.
+        for _ in 0..<40 { m.focusAdjust(-5) }
+        check(m.focusMinutes == 5, "Fokus unter 5 Minuten (\(m.focusMinutes))")
+        for _ in 0..<40 { m.focusAdjust(5) }
+        check(m.focusMinutes == 120, "Fokus über 120 Minuten (\(m.focusMinutes))")
+        m.focusToggle()
+        check(m.focusRunning, "Fokus startet nicht")
+        m.focusToggle()
+        check(!m.focusRunning && m.focusPaused != nil, "Fokus pausiert nicht")
+        m.focusReset()
+        check(!m.focusRunning && m.focusPaused == nil, "Fokus lässt sich nicht zurücksetzen")
+
+        // 14. Reiter wählen.
+        m.setHover(true); spin(open)
+        for t in Tab.allCases { m.selectTab(t); check(m.tab == t, "Reiter \(t) lässt sich nicht wählen") }
+        m.setHover(false); spin(0.5)
+        m.setHover(true); spin(open)
+        check(m.tab == .home, "Neues Aufklappen beginnt nicht beim Überblick")
+        m.setHover(false); spin(0.5)
+        return bad
+    }
+}

@@ -216,8 +216,8 @@ struct Track {
 final class IslandModel: ObservableObject {
     @Published var mode: IslandMode = .compact {
         didSet {
-            // Zugeklappt ist die Insel wieder klein: Woche und Vorhersage beim nächsten Aufklappen geschlossen.
-            if mode == .compact, oldValue == .expanded { showWeek = false; showForecast = false }
+            // Zugeklappt ist die Insel wieder klein: alles Vorübergehende an einer Stelle zurücksetzen.
+            if oldValue == .expanded, mode != .expanded { resetTransient() }
             // Nach dem Zuklappen eine wartende Termin-Erinnerung nachreichen (höchstens drei Minuten alt).
             guard mode == .compact, oldValue == .expanded, let w = waitingPeek else { return }
             waitingPeek = nil
@@ -656,6 +656,43 @@ final class IslandModel: ObservableObject {
         withAnimation(Self.spring) { mode = .compact }
     }
 
+    /// Alles, was nur für einmal Aufklappen gilt. Wird an genau einer Stelle aufgerufen: wenn die Insel zuklappt,
+    /// egal auf welchem Weg (Maus geht, Esc, Dialog, „An Claude“, Datei auf Session). Wer einen neuen solchen Zustand
+    /// einführt, setzt ihn hier zurück – sonst bleibt die Insel beim nächsten Mal zu groß oder hält sich selbst offen.
+    private func resetTransient() {
+        if showWeek { showWeek = false }
+        if showForecast { showForecast = false }
+        // Per Kürzel offen gehalten: Wird sie anders geschlossen, darf sie nicht über `pinned` gleich wieder aufgehen.
+        if pinnedOpen { pinnedOpen = false; releaseKeyboard?() }
+        if dropTarget != nil { dropTarget = nil }
+    }
+
+    // MARK: Was die Knöpfe auslösen (dieselben Funktionen nutzt der Testtreiber)
+
+    func selectTab(_ t: Tab) { withAnimation(Self.spring) { tab = t } }
+
+    /// Klick auf die Datums-Kachel: Woche auf oder zu; Woche und Vorhersage schließen einander aus.
+    func toggleWeek() {
+        withAnimation(Self.spring) { showWeek.toggle(); if showWeek { showForecast = false } }
+    }
+    /// ✕ in der Wochenansicht.
+    func closeWeek() { withAnimation(Self.spring) { showWeek = false } }
+    func setWeekRole(_ r: CalRole) { withAnimation(Self.spring) { weekRole = r } }
+    /// Klick auf die Wetter-Kachel.
+    func toggleForecast() {
+        withAnimation(Self.spring) { showForecast.toggle(); if showForecast { showWeek = false } }
+    }
+    /// Esc, solange die Insel per Kürzel offen gehalten wird.
+    func pressEscape() { if pinnedOpen { togglePinned() } }
+    /// Dateien für eine neue Claude-Session vormerken (Ablage → „An Claude“, ✦ an einer Datei).
+    func prepareForClaude(_ urls: [URL]) { withAnimation(Self.spring) { claudeFiles = urls } }
+    func cancelForClaude() { withAnimation(Self.spring) { claudeFiles = [] } }
+
+    /// Wie lange die vom Dock geöffnete Woche auf die Maus wartet.
+    var dockWeekTimeout: TimeInterval = 6
+    /// Liegt die Maus gerade auf der Insel (für Testtreiber und Selbsttest).
+    var isHovering: Bool { hovering }
+
     /// Woche vom Dock aus öffnen. Die Maus liegt dabei unten am Dock, nicht auf der Insel – kommt sie nicht
     /// hinauf, klappt die Insel nach ein paar Sekunden von selbst wieder zu.
     func openWeekFromDock() {
@@ -666,7 +703,7 @@ final class IslandModel: ObservableObject {
             withAnimation(Self.spring) { self.mode = .compact }
         }
         hoverWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + dockWeekTimeout, execute: work)
     }
 
     func setHover(_ inside: Bool) {

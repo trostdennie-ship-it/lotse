@@ -200,10 +200,15 @@ final class DockEventWindow {
         let now = Date()
         let wanted = model.dockEventOn && DockEvent.wanted(DockEvent.pick(model.events, now: now), now: now, musicShown: model.dockMusicShown)
         var spot: CGRect?
+        // Warum nichts steht, genau benennen – „Dock nicht unten oder kein Platz“ allein hilft bei der Fehlersuche nicht.
+        var why = "Dock seitlich oder automatisch ausgeblendet"
         if wanted, DockMusicWindow.dockNormallyBottom {
             let dock = DockReader.frame()
             if let i = DockSpot.pick(dock: dock, screens: screens.map { ($0.frame, $0.visibleFrame) }) {
                 spot = DockSpot.left(dock: dock, screen: screens[i].frame, visible: screens[i].visibleFrame, width: DockSpot.width)
+                why = "kein Platz links neben dem Dock"
+            } else {
+                why = "kein Dock zu sehen (Vollbild, gesperrt oder Bildschirm aus)"
             }
         }
         Self.current = spot
@@ -221,7 +226,7 @@ final class DockEventWindow {
             panel.orderOut(nil)
         }
         let state = shown != nil ? "sichtbar" : !model.dockEventOn ? "ausgeblendet (abgeschaltet)" : !wanted ? "ausgeblendet (nichts anstehend)"
-            : model.dockShelfCovers ? "ausgeblendet (Ablage liegt davor)" : "ausgeblendet (Dock nicht unten oder kein Platz)"
+            : model.dockShelfCovers ? "ausgeblendet (Ablage liegt davor)" : "ausgeblendet (\(why))"
         if state != lastState { lastState = state; log("Termin am Dock: \(state)") }
     }
 

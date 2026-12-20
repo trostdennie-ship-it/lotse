@@ -1176,7 +1176,7 @@ struct TopRow: View {
     }
 
     private func tab(_ t: Tab, _ icon: String, _ name: String) -> some View {
-        Button { withAnimation(IslandModel.spring) { model.tab = t } } label: {
+        Button { model.selectTab(t) } label: {
             Image(systemName: icon)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(model.tab == t ? Theme.text : Theme.faint)
@@ -2074,9 +2074,7 @@ struct StripWeather: View {
                 .accessibilityLabel("\(w.city): \(w.temperature) Grad, Höchstwert \(w.high), Tiefstwert \(w.low)")
                 .accessibilityAddTraits(.isButton)
                 .contentShape(Rectangle())
-                .onTapGesture {
-                    withAnimation(IslandModel.spring) { model.showForecast.toggle(); if model.showForecast { model.showWeek = false } }
-                }
+                .onTapGesture { model.toggleForecast() }
                 .help(model.showForecast ? "Vorschau schließen" : "Die nächsten Stunden zeigen")
             } else {
                 VStack(alignment: .leading, spacing: 8) {
@@ -2147,7 +2145,7 @@ struct WeekRow: View {
                 if model.week.contains(where: { $0.role != .none }) {
                     HStack(spacing: 2) {
                         ForEach([CalRole.none, .work, .personal], id: \.self) { r in
-                            Button { withAnimation(IslandModel.spring) { model.weekRole = r } } label: {
+                            Button { model.setWeekRole(r) } label: {
                                 Text(r == .none ? "Alle" : r.title).font(Theme.font(10, .medium))
                                     .foregroundStyle(model.weekRole == r ? Theme.text : Theme.muted)
                                     .padding(.horizontal, 8).frame(height: 22)
@@ -2163,7 +2161,7 @@ struct WeekRow: View {
                         .frame(width: 28, height: 22).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).modifier(HoverGlow()).help("Kalender öffnen").accessibilityLabel("Kalender öffnen")
-                Button { withAnimation(IslandModel.spring) { model.showWeek = false } } label: {
+                Button { model.closeWeek() } label: {
                     Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.muted)
                         .frame(width: 28, height: 22).contentShape(Rectangle())
                 }
@@ -2262,9 +2260,7 @@ struct StripDate: View {
                 Spacer(minLength: 0)
             }
             .contentShape(Rectangle())
-            .onTapGesture {
-                withAnimation(IslandModel.spring) { model.showWeek.toggle(); if model.showWeek { model.showForecast = false } }
-            }
+            .onTapGesture { model.toggleWeek() }
             .help(model.showWeek ? "Woche schließen" : "Alle Termine der Woche zeigen")
         }
     }
@@ -2894,7 +2890,7 @@ struct ShelfView: View {
                 Text("Ablage").font(Theme.font(12, .medium)).foregroundStyle(Theme.text)
                 Text(note).font(Theme.font(11)).foregroundStyle(Theme.faint).lineLimit(1)
                 Spacer(minLength: 6)
-                Button { withAnimation(IslandModel.spring) { model.claudeFiles = Array(model.shelf.prefix(10).map(\.url)) } } label: {
+                Button { model.prepareForClaude(Array(model.shelf.prefix(10).map(\.url))) } label: {
                     Label(model.shelf.count == 1 ? "An Claude" : "Alle an Claude", systemImage: "sparkle")
                 }
                 .buttonStyle(CapsuleStyle(compact: true))
@@ -2938,7 +2934,7 @@ struct ShelfView: View {
                     .help("Aus der Ablage nehmen (die Datei bleibt)").accessibilityLabel("\(item.url.lastPathComponent) aus der Ablage nehmen")
                 }
                 if on {
-                    Button { withAnimation(IslandModel.spring) { model.claudeFiles = [item.url] } } label: {
+                    Button { model.prepareForClaude([item.url]) } label: {
                         Image(systemName: "sparkle").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.onIce)
                             .frame(width: 18, height: 18).background(Circle().fill(Theme.ice))
                     }

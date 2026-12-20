@@ -78,6 +78,11 @@ final class IslandController {
     private var mouseWasDown = false
     private var dragCountAtDown = 0
     private var draggingFiles = false
+    /// Testtreiber (`LotseDrive`): Statt der echten Maus zählt diese Angabe – true = Zeiger liegt auf der Insel (Kopfzeile).
+    /// Solange sie gesetzt ist, nimmt die Insel keine echten Klicks an, damit ein Test nichts Ungewolltes trifft.
+    var virtualMouse: Bool?
+    /// Testtreiber: gerade werden (angeblich) Dateien gezogen.
+    var virtualDrag: Bool?
 
     init(model: IslandModel) {
         self.model = model
@@ -185,7 +190,7 @@ final class IslandController {
         let f = panel.frame
         let visible = panel.isOnActiveSpace      // in Vollbild-Spaces ist die Insel nicht zu sehen
         if model.islandVisible != visible { model.islandVisible = visible }
-        let dragging = visible && detectFileDrag()
+        let dragging = virtualDrag ?? (visible && detectFileDrag())
         model.setDragging(dragging)
 
         let margin: CGFloat = dragging ? 36 : (model.mode == .compact ? 0 : 10)
@@ -198,7 +203,7 @@ final class IslandController {
         let rect = NSRect(x: f.midX - size.width / 2 - margin, y: f.maxY - size.height - margin,
                           width: size.width + 2 * margin, height: size.height + margin + 4)
         // Wird gerade ein Fenster an den Rand gezogen, bleibt die Insel zu.
-        let inside = visible && rect.contains(p) && !WindowSnap.dragging
+        let inside = virtualMouse ?? (visible && rect.contains(p) && !WindowSnap.dragging)
 
         // Klappt ein Hinweis unter dem ruhenden Zeiger auf, soll das nicht gleich alles öffnen:
         // erst eine echte Mausbewegung zählt als Hover.
@@ -207,8 +212,9 @@ final class IslandController {
             if peekAnchor == nil { peekAnchor = p }
             // Über der Karte selbst klappt nichts auf – dort will man die Knöpfe treffen. Die große Insel
             // öffnet sich aus einem Hinweis heraus nur über die Kopfzeile ganz oben.
-            let inHeader = p.y >= f.maxY - model.topInset
-            trigger = inside && inHeader && model.peekAsk == nil && hypot(p.x - peekAnchor!.x, p.y - peekAnchor!.y) > 6
+            let inHeader = virtualMouse != nil || p.y >= f.maxY - model.topInset
+            let moved = virtualMouse != nil || hypot(p.x - peekAnchor!.x, p.y - peekAnchor!.y) > 6
+            trigger = inside && inHeader && model.peekAsk == nil && moved
             model.holdPeek(inside && !inHeader)
         } else {
             peekAnchor = nil
@@ -223,11 +229,14 @@ final class IslandController {
         let clickable = inside || hold
         if clickable != wasInside {
             wasInside = clickable
-            panel.ignoresMouseEvents = !clickable
+            panel.ignoresMouseEvents = !clickable || virtualMouse != nil
             log("Maus \(clickable ? "über" : "verlässt") Insel, Größe \(Int(size.width))×\(Int(size.height))")
         }
         if !dragging { model.setHover(trigger || hold) }
     }
+
+    /// Frischer Maus-Takt außerhalb des Timers (Testtreiber nach dem Setzen der virtuellen Maus).
+    func tick() { checkMouse() }
 }
 
 // MARK: - App
@@ -261,8 +270,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         if args.contains("--selftest") {
-            let problems = Risk.selfTest() + WindowSnap.selfTest() + ClaudeHooks.selfTest() + Leave.selfTest() + DockSpot.selfTest() + DockShelfLayout.selfTest() + DockEvent.selfTest() + SpotifyConnect.selfTest() + Sonos.selfTest()
-            print(problems.isEmpty ? "Selbsttest: Risiko-Regeln, Einrast-Zonen, Claude-Hooks, Losgehen und Dock-Musik in Ordnung" : problems.joined(separator: "\n"))
+            let problems = IslandFlow.selfTest() + Risk.selfTest() + WindowSnap.selfTest() + ClaudeHooks.selfTest() + Leave.selfTest() + DockSpot.selfTest() + DockShelfLayout.selfTest() + DockEvent.selfTest() + SpotifyConnect.selfTest() + Sonos.selfTest()
+            print(problems.isEmpty ? "Selbsttest: Insel-Abläufe, Risiko-Regeln, Einrast-Zonen, Claude-Hooks, Losgehen und Dock-Musik in Ordnung" : problems.joined(separator: "\n"))
             exit(problems.isEmpty ? 0 : 1)
         }
         // Für die Installation durch Claude: Hooks eintragen bzw. den Stand der Einrichtung als Text ausgeben.
@@ -365,6 +374,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let leave = LeaveWatcher(model: model)
         leave.start()
         sources = [cal, claude, notes, music, usage, keys, meeting, news, mixer, weather, clipboard, recorder, stats, scribe, away, leave, dockMusic, dockEvent, dockShelf]
+        Driver.shared = Driver(model: model, controller: controller!)
         snap.start()
         setupMenu()
         log("Lotse gestartet")

@@ -48,6 +48,7 @@ final class AwayWatcher {
     init(model: IslandModel) { self.model = model }
 
     func start() {
+        wireLater()
         let ws = NSWorkspace.shared.notificationCenter
         ws.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in self?.began("Bildschirm aus") }
         ws.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in self?.began("Ruhezustand") }
@@ -85,7 +86,11 @@ final class AwayWatcher {
         log("Weg-Bilanz: \(summary.groups.reduce(0) { $0 + $1.notices.count }) Mitteilungen, \(summary.done.count) fertig, \(summary.waiting.count) wartet")
         model.away = summary
         model.post(Notice(kind: .info, appName: "Willkommen zurück", title: "Willkommen zurück", body: "", card: "away", hold: 45))
-        // „Später": Die Bilanz kommt nach 20 Minuten noch einmal, solange sie nicht als gesehen markiert ist.
+    }
+
+    /// „Später": Die Bilanz kommt nach 20 Minuten noch einmal, solange sie nicht als gesehen markiert ist.
+    /// Gleich beim Start angeschlossen, damit der Knopf nie ins Leere greift.
+    private func wireLater() {
         model.awayLater = { [weak self] in
             guard let self else { return }
             let w = DispatchWorkItem { [weak self] in
