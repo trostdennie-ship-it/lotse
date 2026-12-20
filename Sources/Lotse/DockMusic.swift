@@ -277,8 +277,11 @@ enum LipSpot {
     static let barHeight: CGFloat = 4
     static let barToTimes: CGFloat = 4
     static let timesHeight: CGFloat = 12
-    static let timesToKeys: CGFloat = 6
-    static let keySize: CGFloat = 30
+    static let timesToKeys: CGFloat = 8
+    /// Knöpfe: Im Aufbau zählt nur die Höhe des Zeichens (wie Text ohne Zeilenluft), sonst stünde unter ⏮ ⏯ ⏭
+    /// sichtbar 21 statt 14 pt Rand. Klickfläche bleibt `keyHit` im Quadrat.
+    static let keySize: CGFloat = 18
+    static let keyHit: CGFloat = 30
     static let keySpacing: CGFloat = 16
     /// Ecken im Menü: Cover und Knopf `itemRadius`, das Menü konzentrisch dazu (+ Rand).
     static let itemRadius: CGFloat = 9
@@ -331,7 +334,7 @@ enum LipSpot {
         let s = CGRect(x: 0, y: 0, width: 1512, height: 982)
         let l = lip(screen: s), m = menu(screen: s)
         check("Lippe falsch: \(l)", l == CGRect(x: 1503, y: 444, width: 9, height: 94))
-        check("Menü falsch: \(m)", m == CGRect(x: 1262, y: 413, width: 250, height: 156))
+        check("Menü falsch: \(m)", m == CGRect(x: 1262, y: 418, width: 250, height: 146))
         check("Menühöhe ungerade", Int(menuSize.height) % 2 == 0)
         check("Menü nicht genau mittig zur Lippe", m.midY == l.midY)
         check("Menü deckt die Lippe nicht", m.contains(l))
@@ -776,12 +779,12 @@ struct MusicLipMenu: View {
     private func key(_ symbol: String, _ label: String, _ size: CGFloat, _ action: @escaping () -> Void) -> some View {
         let on = hovered == symbol
         return Button(action: action) {
+            // Wie im Kontrollzentrum ohne Kreis: Beim Überfahren wird das Zeichen hell und etwas größer.
             Image(systemName: symbol).font(.system(size: size, weight: .semibold))
-                .foregroundStyle(on ? Theme.onIce : DockInk.primary)
-                .frame(width: 30, height: 30)
-                .background(Circle().fill(on ? Color.white.opacity(0.92) : .clear))
-                .scaleEffect(on ? 1.08 : 1)
-                .contentShape(Circle())
+                .foregroundStyle(on ? Color.white : DockInk.primary)
+                .frame(width: LipSpot.keyHit, height: LipSpot.keySize)
+                .scaleEffect(on ? 1.12 : 1)
+                .contentShape(Rectangle().inset(by: -(LipSpot.keyHit - LipSpot.keySize) / 2))
         }
         .buttonStyle(.plain).help(label).accessibilityLabel(label)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovered = h ? symbol : (hovered == symbol ? nil : hovered) } }

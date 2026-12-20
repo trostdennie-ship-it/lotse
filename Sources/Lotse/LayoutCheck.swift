@@ -127,12 +127,12 @@ import SwiftUI
     /// Welche Seiten je Ansicht `edge` halten müssen. Oben und unten immer; seitlich nur, wo Inhalt die Breite füllt
     /// (Hinweise mit Maskottchen sind bewusst links eingerückt und schmaler als die Fläche).
     static let probeModes: [(mode: String, sides: Set<String>)] = [
-        ("peek", ["oben", "unten"]), ("peek-system", ["oben", "unten", "links"]), ("peek-cal", ["oben", "unten", "links", "rechts"]),
+        ("peek", ["oben", "unten"]), ("peek-system", ["oben", "unten", "links"]), ("peek-cal", ["oben", "unten", "links", "rechts", "Ecke unten rechts"]),
         ("ask", ["oben", "unten", "rechts"]), ("question", ["oben", "unten", "rechts"]), ("card", ["oben", "unten", "links"]),
         ("mail", ["oben", "unten", "links"]), ("done", ["oben", "unten"]),
-        ("away", ["oben", "unten", "links", "rechts"]), ("leave", ["oben", "unten", "links", "rechts"]),
-        ("leave-ask", ["oben", "unten", "links", "rechts"]), ("drop", ["oben", "unten", "links", "rechts"]),
-        ("drop-session", ["oben", "unten", "links", "rechts"]), ("to-claude", ["oben", "unten", "links", "rechts"]),
+        ("away", ["oben", "unten", "links", "rechts", "Ecke unten rechts"]), ("leave", ["oben", "unten", "links", "rechts", "Ecke unten rechts"]),
+        ("leave-ask", ["oben", "unten", "links", "rechts", "Ecke unten rechts"]), ("drop", ["oben", "unten", "links", "rechts", "Ecke unten rechts"]),
+        ("drop-session", ["oben", "unten", "links", "rechts", "Ecke unten links"]), ("to-claude", ["oben", "unten", "links", "rechts", "Ecke unten links", "Ecke unten rechts"]),
         ("multi", ["oben", "unten", "links", "rechts"]), ("work", ["oben", "unten", "links", "rechts"]),
         ("week", ["oben", "unten", "links", "rechts"]), ("mix", ["oben", "unten", "links", "rechts"]),
         ("stow", ["oben", "unten", "links", "rechts"]), ("home-ask", ["oben", "unten", "links", "rechts"]),
@@ -148,13 +148,39 @@ import SwiftUI
         for (mode, sides) in probeModes {
             let (m, _) = Demo.build(mode: mode, notch: true)
             guard let img = render(m), let p = Pixels(img), let s = probeSides(p) else { out.append("Abstände \(mode): Probebild nicht messbar"); continue }
-            for side in sides.sorted() {
+            for (corner, dx) in [("Ecke unten links", 1), ("Ecke unten rechts", -1)] where sides.contains(corner) {
+                guard let g = probeCorner(p, dx: dx) else { out.append("Abstände \(mode): \(corner) nichts gefunden"); continue }
+                if abs(g - Double(Raster.edge)) > 2.5 {
+                    out.append("Abstände \(mode): \(corner) \(String(format: "%.1f", g)) pt statt \(Int(Raster.edge)) – Radien nicht konzentrisch")
+                }
+            }
+            for side in sides.sorted() where !side.hasPrefix("Ecke") {
                 guard let v = s[side] else { out.append("Abstände \(mode): \(side) kein Inhalt gefunden"); continue }
                 // ±1 pt: Kantenglättung und Schriftkanten.
                 if abs(v - Int(Raster.edge)) > 1 { out.append("Abstände \(mode): \(side) \(v) pt statt \(Int(Raster.edge))") }
             }
         }
         return out
+    }
+
+    /// Diagonal (45°) aus der unteren Ecke der Fläche bis zum ersten Inhalt – nur dort sinnvoll, wo eine Form
+    /// (Karte, Knopf) in der Ecke sitzt. Konzentrische Radien ergeben `edge`, zu kleine Innenradien mehr.
+    static func probeCorner(_ p: Pixels, dx: Int) -> Double? {
+        func blue(_ x: Int, _ y: Int) -> Bool { let (r, g, b) = p.rgb(x, y); return r < 12 && g < 12 && b > 243 }
+        func magenta(_ x: Int, _ y: Int) -> Bool { let (r, g, b) = p.rgb(x, y); return r > 200 && g < 60 && b > 200 }
+        let mid = p.w / 2
+        guard let bottom = (0..<p.h).last(where: { !magenta(mid, $0) }) else { return nil }
+        let row = bottom - 60
+        guard let sx = dx == 1 ? (0..<p.w).first(where: { blue($0, row) }) : (0..<p.w).last(where: { blue($0, row) }) else { return nil }
+        var edge: Int?
+        for t in 0..<90 {
+            let x = sx + dx * t, y = bottom - t
+            guard x >= 0, x < p.w, y >= 0 else { return nil }
+            if edge == nil { if !magenta(x, y) { edge = t }; continue }
+            // Ein Schritt Kantenglättung am Rand, dann der erste Punkt, der weder Fläche noch Hintergrund ist.
+            if let e = edge, t > e + 1, !blue(x, y), !magenta(x, y) { return Double(t - e - 1) * 2.0.squareRoot() }
+        }
+        return nil
     }
 
     static func probeSides(_ p: Pixels) -> [String: Int]? {
