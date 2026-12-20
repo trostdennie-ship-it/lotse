@@ -55,9 +55,7 @@ Was das Protokoll zeigt:
 
 **Antwort:** Einen Programmfehler finde ich nicht. Den genauen Zeitpunkt deiner Frage kenne ich nicht. Am wahrscheinlichsten war einer dieser Fälle: abends ohne Termin und Musik, oder du warst am MacBook ohne externen Bildschirm. Im zweiten Fall ist der Platz zu knapp. Ab jetzt nennt das Protokoll beim Termin den genauen Grund (siehe Punkt 4). Jedes Schritt-JSON des Treibers listet alle Lotse-Fenster mit Rahmen und Sichtbarkeit (`EventPanel` = Termin, `DockPanel` = Musik, `ShelfPanel` = Ablage).
 
-**Mögliche Änderungen, die du entscheiden müsstest:**
-- Am schmalen Bildschirm schmalere Widgets (etwa 180 statt 300 Punkt), oder das Widget über dem Dock statt daneben.
-- Der Termin am Dock steht immer, auch ohne Termin und ohne Musik („Heute nichts mehr“).
+**Umgesetzt nach deiner Wahl („Schmaler am MacBook“):** Passt die volle Breite (300 Punkt) nicht neben das Dock, nehmen Musik und Termin eine schmale Fassung mit 180 Punkt. Titel werden gekürzt. Die Musik zeigt dann nur ⏯ und ⏭ (Raumwahl und ⏮ gibt es in der Insel), der Termin zeigt rechts nur das Symbol. Am breiten Bildschirm bleibt alles wie bisher. Mit 180 Punkt passt ein Widget am MacBook, solange das Dock höchstens 1136 Punkt breit ist. Bei einem sehr vollen Dock bleibt es weiterhin weg. Geprüft im Selbsttest (`DockSpot`: schmal rechts, schmal links, breit links), Probebilder `dock-music-narrow`, `dock-event-narrow`, `dock-event-leave-narrow`.
 
 ## Stand auf dem Mac
 

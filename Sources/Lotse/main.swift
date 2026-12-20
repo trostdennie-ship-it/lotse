@@ -542,9 +542,11 @@ enum Demo {
             }
             return
         }
-        if mode == "dock-event" || mode == "dock-event-leave" {
-            if mode == "dock-event-leave" { m.leave = LeaveCard.demo(now: Date(), minutesToLeave: 5); m.events = [m.leave!.event] }
-            let r = ImageRenderer(content: DockEventView(model: m).frame(width: DockSpot.width, height: 64).padding(24)
+        let narrow = mode.hasSuffix("-narrow")
+        let base = narrow ? String(mode.dropLast(7)) : mode
+        if base == "dock-event" || base == "dock-event-leave" {
+            if base == "dock-event-leave" { m.leave = LeaveCard.demo(now: Date(), minutesToLeave: 5); m.events = [m.leave!.event] }
+            let r = ImageRenderer(content: DockEventView(model: m, narrow: narrow).frame(width: narrow ? DockSpot.narrowWidth : DockSpot.width, height: 64).padding(24)
                 .background(LinearGradient(colors: [Color(red: 0.55, green: 0.62, blue: 0.78), Color(red: 0.80, green: 0.62, blue: 0.55)],
                                            startPoint: .topLeading, endPoint: .bottomTrailing)))
             r.scale = 2
@@ -554,9 +556,9 @@ enum Demo {
             }
             return
         }
-        if mode == "dock-music" {
+        if base == "dock-music" {
             m.track?.artwork = NSWorkspace.shared.icon(forFile: "/Applications/Spotify.app")
-            let r = ImageRenderer(content: DockMusicView(model: m).frame(width: DockSpot.width, height: 64).padding(24)
+            let r = ImageRenderer(content: DockMusicView(model: m, narrow: narrow).frame(width: narrow ? DockSpot.narrowWidth : DockSpot.width, height: 64).padding(24)
                 .background(LinearGradient(colors: [Color(red: 0.55, green: 0.62, blue: 0.78), Color(red: 0.80, green: 0.62, blue: 0.55)],
                                            startPoint: .topLeading, endPoint: .bottomTrailing)))
             r.scale = 2

@@ -113,6 +113,7 @@ Wenn ein Knopf eine Funktion des Modells aufruft, ruft der Treiber genau diese F
 | Termin am Dock: wann es steht | `DockEvent.selfTest`; Lage und Sichtbarkeit in jedem Schritt-JSON unter `fenster` (EventPanel) |
 | Musik am Dock: ⏮ ⏯ ⏭, Raumwahl, Spotify öffnen | G – nichts auf Sonos oder Spotify auslösen |
 | Musik am Dock: Lage | `DockSpot.selfTest`; Fensterrahmen im Schritt-JSON (DockPanel) |
+| Schmale Fassung (180 Punkt), wenn 300 nicht neben das Dock passen | `DockSpot.selfTest` (schmal rechts/links); P `dock-music-narrow`, `dock-event-narrow` |
 | Ablage am Dock: Datei ablegen, ✕, ✦ | – braucht echtes Ziehen; Lage: `DockShelfLayout.selfTest` |
 
 ## Andere Fenster

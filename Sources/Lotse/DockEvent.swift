@@ -59,10 +59,17 @@ struct DockEventView: View {
 
     private var event: CalEvent? { DockEvent.pick(model.events, now: model.now) }
 
+    /// Schmale Fassung (MacBook-Bildschirm): Titel gekürzt, Knopf rechts nur als Symbol.
+    var narrow = false
+
     var body: some View {
-        HStack(spacing: 10) {
+        GeometryReader { g in content(narrow: narrow || DockSpot.isNarrow(g.size.width)) }
+    }
+
+    private func content(narrow: Bool) -> some View {
+        HStack(spacing: narrow ? 6 : 10) {
             Button { openWeek() } label: {
-                HStack(spacing: 10) {
+                HStack(spacing: narrow ? 7 : 10) {
                     dayBlock
                     if let e = event {
                         RoundedRectangle(cornerRadius: 4, style: .continuous).fill(e.color).frame(width: 3, height: 34)
@@ -83,10 +90,10 @@ struct DockEventView: View {
             }
             .buttonStyle(.plain).help("Termine der Woche zeigen")
             .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovered = h ? "body" : (hovered == "body" ? nil : hovered) } }
-            Spacer(minLength: 4)
-            if let e = event { action(e) }
+            Spacer(minLength: narrow ? 0 : 4)
+            if let e = event { action(e, narrow: narrow) }
         }
-        .padding(.leading, 12).padding(.trailing, 10)
+        .padding(.leading, narrow ? 10 : 12).padding(.trailing, narrow ? 6 : 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: 17, style: .continuous)))
     }
@@ -106,16 +113,16 @@ struct DockEventView: View {
     }
 
     /// Rechts ein Knopf, wenn es etwas zu tun gibt: losgehen (Route) oder beitreten (Link). Sonst nichts.
-    @ViewBuilder private func action(_ e: CalEvent) -> some View {
+    @ViewBuilder private func action(_ e: CalEvent, narrow: Bool) -> some View {
         let soon = e.start.timeIntervalSince(model.now)
         if let c = model.leave, c.event.id == e.id, soon > -60 {
             let late = c.plan.leaveAt <= model.now
-            chip(c.plan.mode.symbol, late ? "Los!" : "Los " + Fmt.time.string(from: c.plan.leaveAt), key: "leave", strong: late,
+            chip(c.plan.mode.symbol, narrow ? "" : late ? "Los!" : "Los " + Fmt.time.string(from: c.plan.leaveAt), key: "leave", strong: late,
                  help: "Route in Google Maps öffnen") {
                 if let u = Leave.mapsURL(address: c.place.address, mode: c.plan.mode) { NSWorkspace.shared.open(u) }
             }
         } else if let url = e.joinURL, soon < 15 * 60, e.end > model.now {
-            chip("video.fill", "Beitreten", key: "join", strong: soon < 5 * 60, help: "Dem Termin beitreten") { NSWorkspace.shared.open(url) }
+            chip("video.fill", narrow ? "" : "Beitreten", key: "join", strong: soon < 5 * 60, help: "Dem Termin beitreten") { NSWorkspace.shared.open(url) }
         }
     }
 
@@ -124,16 +131,16 @@ struct DockEventView: View {
         return Button(action: run) {
             HStack(spacing: 5) {
                 Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
-                Text(title).font(Theme.font(12, .medium)).monospacedDigit()
+                if !title.isEmpty { Text(title).font(Theme.font(12, .medium)).monospacedDigit() }
             }
             .foregroundStyle(on ? Theme.onIce : Theme.text)
             .lineLimit(1).fixedSize()
-            .padding(.horizontal, 10).frame(height: 28)
+            .padding(.horizontal, title.isEmpty ? 0 : 10).frame(minWidth: 28).frame(height: 28)
             .background(Capsule().fill(on ? Color.white.opacity(0.92) : Theme.raised))
             .scaleEffect(hovered == key ? 1.05 : 1)
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain).help(help).accessibilityLabel(title)
+        .buttonStyle(.plain).help(help).accessibilityLabel(title.isEmpty ? help : title)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovered = h ? key : (hovered == key ? nil : hovered) } }
     }
 
@@ -205,7 +212,7 @@ final class DockEventWindow {
         if wanted, DockMusicWindow.dockNormallyBottom {
             let dock = DockReader.frame()
             if let i = DockSpot.pick(dock: dock, screens: screens.map { ($0.frame, $0.visibleFrame) }) {
-                spot = DockSpot.left(dock: dock, screen: screens[i].frame, visible: screens[i].visibleFrame, width: DockSpot.width)
+                spot = DockSpot.leftFit(dock: dock, screen: screens[i].frame, visible: screens[i].visibleFrame)
                 why = "kein Platz links neben dem Dock"
             } else {
                 why = "kein Dock zu sehen (Vollbild, gesperrt oder Bildschirm aus)"
