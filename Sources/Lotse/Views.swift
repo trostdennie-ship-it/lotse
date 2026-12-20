@@ -783,7 +783,7 @@ struct IslandView: View {
             }
         }
         .frame(width: width)
-        .animation(IslandModel.spring, value: width)
+        .animation(model.mode == .compact ? IslandModel.closeSpring : IslandModel.spring, value: width)
         .fixedSize(horizontal: false, vertical: true)
         .modifier(GlassGroup(style: model.glass))
         .modifier(IslandSurface(style: model.glass, compact: model.mode == .compact, expanded: model.mode == .expanded,

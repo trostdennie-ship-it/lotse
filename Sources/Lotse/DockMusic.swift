@@ -145,8 +145,17 @@ enum LipSpot {
     static let length: CGFloat = 80
     static let depth: CGFloat = 9
     static let menuSize = CGSize(width: 250, height: 148)
+    /// So lange muss die Maus auf der Lippe ruhen, bevor das Menü aufgeht – vorbeistreifen öffnet nichts.
+    static let openDelay: TimeInterval = 0.15
     /// So lange darf die Maus das offene Menü verlassen, bevor es einfährt.
-    static let closeDelay: TimeInterval = 0.6
+    static let closeDelay: TimeInterval = 0.25
+    /// Mausabfrage (je Sekunde), wie bei der Insel.
+    static let pollRate: Double = 15
+
+    /// Offen oder zu nach dieser Abfrage. `held`: wie lange `wants` schon so steht.
+    static func decide(open: Bool, wants: Bool, held: TimeInterval) -> Bool {
+        open ? (wants || held < closeDelay) : (wants && held >= openDelay)
+    }
 
     /// Auf welchem Bildschirm: dem mit dem Dock, sonst dem Hauptbildschirm (dem ersten, mit der Menüleiste).
     static func screenIndex(dock: CGRect?, screens: [(frame: CGRect, visible: CGRect)]) -> Int? {
@@ -199,6 +208,15 @@ enum LipSpot {
         check("ohne Bildschirm", screenIndex(dock: nil, screens: []) == nil)
         // Zweiter Bildschirm: Lippe an dessen rechtem Rand, mittig.
         check("Lippe zweiter Bildschirm", lip(screen: second.frame) == CGRect(x: 3423, y: 500, width: 9, height: 80))
+        // Zeiten: Öffnen erst nach kurzem Verweilen, Schließen zügig.
+        check("öffnet sofort beim Vorbeistreifen", !decide(open: false, wants: true, held: 0.1))
+        check("öffnet nicht nach 0,15 s", decide(open: false, wants: true, held: 0.15))
+        check("öffnet ohne Maus", !decide(open: false, wants: false, held: 5))
+        check("schließt schon nach 0,2 s", decide(open: true, wants: false, held: 0.2))
+        check("schließt nicht nach 0,25 s", !decide(open: true, wants: false, held: 0.25))
+        check("schließt mit Maus darüber", decide(open: true, wants: true, held: 5))
+        check("Insel-Zuklappen nicht 0,2 s", IslandModel.closeDelay == 0.2)
+        check("Abfrage nicht 15/s", pollRate == 15)
         // Fortschritt: läuft mit der Zeit weiter, steht in der Pause, bleibt in 0…1.
         let t0 = Date(timeIntervalSince1970: 0)
         var t = Track(title: "", artist: "", isPlaying: true, position: 60, duration: 240, positionAt: t0)
@@ -362,7 +380,7 @@ struct MusicLipMorph: View {
             .modifier(LipForm(progress: open ? 1 : 0))
         }
         .frame(width: LipSpot.menuSize.width, height: LipSpot.menuSize.height)
-        .animation(IslandModel.spring, value: open)
+        .animation(open ? IslandModel.spring : IslandModel.closeSpring, value: open)
     }
 }
 
@@ -564,7 +582,7 @@ final class DockMusicWindow {
     private var lipFrame: CGRect?
     private var menuFrame: CGRect?
     private var open = false
-    private var leftAt: Date?
+    private var since: Date?
     /// Ein Aufklappmenü (Raumwahl) ist offen: Es reicht oft über den Rand des Menüs hinaus, also nicht einfahren.
     private var menuTracking = false
     private let lipState = LipState()
@@ -599,7 +617,7 @@ final class DockMusicWindow {
         bag.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.update() })
         bag.append(NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in self?.menuTracking = true })
         bag.append(NotificationCenter.default.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.menuTracking = false; self?.leftAt = nil
+            self?.menuTracking = false; self?.since = nil
         })
         bag.append(model.$dockMusicOn.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.update() } })
         update()
@@ -617,7 +635,7 @@ final class DockMusicWindow {
             return
         }
         if timer == nil { timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.update() } }
-        if hover == nil { hover = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.trackMouse() } }
+        if hover == nil { hover = Timer.scheduledTimer(withTimeInterval: 1 / LipSpot.pollRate, repeats: true) { [weak self] _ in self?.trackMouse() } }
         let list = screens.map { (frame: $0.frame, visible: $0.visibleFrame) }
         let dock = DockReader.frame()
         let i = LipSpot.screenIndex(dock: dock, screens: list) ?? 0
@@ -635,20 +653,19 @@ final class DockMusicWindow {
         log("Musik-Lippe: \(s)")
     }
 
-    /// Maus auf die Lippe: Das Menü fährt heraus. Verlässt die Maus es, fährt es nach kurzer Zeit wieder ein.
+    /// Maus auf die Lippe (kurz verweilen): Das Menü wächst heraus. Verlässt die Maus es, schrumpft es nach kurzer Zeit.
     private func trackMouse() {
         guard let l = lipFrame, let m = menuFrame else { return }
         // In Vollbild-Spaces ist die Lippe nicht zu sehen – dann holt auch der Rand nichts heraus.
-        guard lipPanel.isOnActiveSpace else { leftAt = nil; setOpen(false); return }
-        if menuTracking { leftAt = nil; return }
-        if LipSpot.wantsOpen(mouse: NSEvent.mouseLocation, lip: l, menu: m, open: open) {
-            leftAt = nil
-            setOpen(true)
-        } else if open {
-            let now = Date()
-            if leftAt == nil { leftAt = now }
-            if now.timeIntervalSince(leftAt!) > LipSpot.closeDelay { setOpen(false) }
-        }
+        guard lipPanel.isOnActiveSpace else { since = nil; setOpen(false); return }
+        if menuTracking { since = nil; return }
+        let wants = LipSpot.wantsOpen(mouse: NSEvent.mouseLocation, lip: l, menu: m, open: open)
+        // `since` zählt, wie lange der Zustand schon vom jetzigen abweicht (zu + Maus da, oder offen + Maus weg).
+        if wants == open { since = nil; return }
+        let now = Date()
+        if since == nil { since = now }
+        let next = LipSpot.decide(open: open, wants: wants, held: now.timeIntervalSince(since!))
+        if next != open { since = nil; setOpen(next) }
     }
 
     /// Öffnen: Das Menü-Fenster legt sich mit der Lippe darin genau über die Lippe, dann wächst sie zum Menü auf.
@@ -673,7 +690,7 @@ final class DockMusicWindow {
         } else {
             lipState.open = false
             menuPanel.ignoresMouseEvents = true   // beim Schrumpfen nimmt die leere Fläche keine Klicks mehr weg
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
                 guard let self, !self.open else { return }
                 if self.lipFrame != nil, self.model.dockMusicOn { self.lipPanel.orderFrontRegardless() }
                 self.menuPanel.orderOut(nil)

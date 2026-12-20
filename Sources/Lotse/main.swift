@@ -580,7 +580,7 @@ enum Demo {
             func ease(_ x: Double) -> Double { let c = min(max(x, 0), 1); return 1 - (1 - c) * (1 - c) }
             var n = 0
             func shot(open: Bool, t: Double) {
-                let p = open ? spring.value(target: 1.0, time: t) : 1 - spring.value(target: 1.0, time: t)
+                let p = open ? spring.value(target: 1.0, time: t) : 1 - Spring(response: 0.3, dampingRatio: 1.0).value(target: 1.0, time: t)
                 let menu = open ? ease((t - 0.16) / 0.22) : 1 - min(t / 0.09, 1)
                 let glyph = open ? 1 - min(t / 0.06, 1) : ease((t - 0.2) / 0.15)
                 let v = ZStack(alignment: .trailing) {

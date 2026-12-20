@@ -509,6 +509,10 @@ final class IslandModel: ObservableObject {
 
     /// Wie im Referenzfilm: zügig, aber ohne Nachfedern.
     static let spring = Animation.spring(response: 0.42, dampingFraction: 0.95)
+    /// Zuklappen geht schneller als Aufklappen: kürzere Feder ohne Nachschwingen, kurze Wartezeit.
+    /// Zusammen ist die Insel etwa 0,5 s nach „Maus raus“ zu.
+    static let closeSpring = Animation.spring(response: 0.3, dampingFraction: 1.0)
+    static let closeDelay: TimeInterval = 0.2
 
     init(persist: Bool = true) {
         if persist { load() }
@@ -730,7 +734,7 @@ final class IslandModel: ObservableObject {
         hoverWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.mode != .drop else { return }
-            withAnimation(Self.spring) {
+            withAnimation(inside ? Self.spring : Self.closeSpring) {
                 if inside {
                     self.peekWork?.cancel()
                     if self.mode != .expanded {
@@ -745,7 +749,7 @@ final class IslandModel: ObservableObject {
             }
         }
         hoverWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + (inside ? hoverDelay : 0.35), execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (inside ? hoverDelay : Self.closeDelay), execute: work)
     }
 
     func setDragging(_ dragging: Bool) {
