@@ -30,6 +30,7 @@ Wenn ein Knopf eine Funktion des Modells aufruft, ruft der Treiber genau diese F
 | Esc (nur solange festgehalten) | schließt | S6, E08 |
 | Esc ohne Festhalten | ändert nichts, die Taste bleibt frei | S6, E08 |
 | Festgehalten und von außen zugeklappt | Festhalten endet, Esc wieder frei | S7, E10 **(Fehler gefunden und behoben)** |
+| Festgehalten, Vollbild-Space | bleibt festgehalten, geht beim Zurückkommen wieder auf | S7b |
 | ⌃⌥Y / ⌃⌥N | Freigabe erlauben / ablehnen, nur wenn sie sichtbar ist | – echte Claude-Freigabe nötig; Regeln: `Risk.selfTest` |
 | ⌃⌥J | zur Session springen | G (`openSession`) |
 
@@ -71,7 +72,7 @@ Wenn ein Knopf eine Funktion des Modells aufruft, ruft der Treiber genau diese F
 | „Öffnen“ / „Beitreten“ / Klick auf den Hinweis | G (`open` öffnet App oder Link) |
 | Kleine Meldung (Laden, Kopfhörer) verschwindet nach 2,2 s | E15 |
 | Große Karte bei offener Insel wartet bis zum Zuklappen | S10, E14 |
-| Karte „Während du weg warst“: „Später“ / „Alles gesehen“ | G (`awayLater`, **war bis zur ersten Pause nicht angeschlossen, behoben**); P `away` |
+| Karte „Während du weg warst“: „Später“ / „Alles gesehen“ | G (`awayLater`, jetzt schon beim Start angeschlossen); P `away` |
 | Karte „Losgehen“: Verkehrsmittel / „Später“ / „Route“ / „Erlauben“ / „Nicht jetzt“ | G (`leavePick`, `leaveLater`, `leaveAllow`, `leaveNotNow`); Rechnung: `Leave.selfTest`; P `leave`, `leave-ask` |
 | Termin-Erinnerung mit Ton | – Ton wird im Test bewusst nicht ausgelöst; P `peek-cal` |
 | Besprechungsmodus (Titel verborgen, beim Teilen stumm) | – braucht echten Call oder Bildschirmfreigabe |

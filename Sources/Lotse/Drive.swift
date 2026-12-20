@@ -320,6 +320,13 @@ enum IslandFlow {
         check(!m.pinnedOpen && !m.pinned, "Zuklappen von außen lässt die Insel festgehalten – sie ginge gleich wieder auf")
         check(!m.showWeek && !m.showForecast, "Zuklappen von außen lässt Woche oder Vorhersage offen")
 
+        // 7b. Festgehalten, aber im Vollbild-Space unsichtbar: bleibt festgehalten und geht beim Zurückkommen wieder auf.
+        m.togglePinned(); m.islandVisible = false
+        m.mode = .compact
+        check(m.pinnedOpen, "Vollbild-Space beendet das Festhalten")
+        m.islandVisible = true; m.pressEscape()
+        check(!m.pinnedOpen && m.mode == .compact, "Esc nach dem Vollbild schließt nicht")
+
         // 8. Dateien für Claude halten die Insel offen, bis abgebrochen wird.
         m.prepareForClaude([URL(fileURLWithPath: "/etc/hosts")])
         check(m.pinned, "Dateien für Claude halten die Insel nicht offen")

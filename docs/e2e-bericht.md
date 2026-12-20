@@ -3,7 +3,7 @@
 ## Was getestet wurde
 
 - **Testmatrix:** In `docs/e2e-matrix.md` steht jede Ansicht, jeder Knopf, jede Geste und jedes Fenster aus dem Code, jeweils mit der Prüfung dazu.
-- **Selbsttest (`--selftest`):** 14 neue Abläufe des Insel-Modells (`IslandFlow`) laufen jetzt bei jedem Bau ohne App und ohne Bildschirm. Die echten Zeitgeber laufen mit, nur kurz eingestellt. Ergebnis: grün.
+- **Selbsttest (`--selftest`):** 15 neue Abläufe des Insel-Modells (`IslandFlow`) laufen jetzt bei jedem Bau ohne App und ohne Bildschirm. Die echten Zeitgeber laufen mit, nur kurz eingestellt. Ergebnis: grün.
 - **In der laufenden App:** `scripts/e2e.sh` hat 21 Szenarien mit 121 Einzelprüfungen abgespielt. **Alle 21 sind bestanden.** Der Treiber hat nach jedem Schritt den Zustand als JSON und ein Bild des eigenen Insel-Fensters geschrieben, nach `~/Library/Application Support/Lotse/e2e/<szenario>/`.
 - **Gegenprobe:** Ich habe die Korrektur (Festhalten beim Zuklappen beenden) vorübergehend herausgenommen. Danach waren Selbsttest und Szenario 10 rot. Die Tests erkennen den Fehler also wirklich.
 
@@ -18,10 +18,8 @@ Schritte: `hover-in`, `hover-out`, `drag-start`, `drag-end`, `wait <s>`, `tab <n
    - Ablauf: Die Insel ist mit ⌃⌥I offen. Dann klappt sie auf anderem Weg zu, etwa über „An Claude → Starten“ oder eine Datei, die auf eine Session gezogen wird.
    - Folge: `pinnedOpen` blieb wahr. Die Insel war zu, Esc blieb aber systemweit von Lotse belegt und kam in keiner anderen App mehr an, bis man Esc einmal drückte. Außerdem hielt Lotse die Insel intern weiter offen.
    - Behoben: Siehe Punkt 3, Szenario 10 und Selbsttest 7.
-2. **„Später“ auf der Karte „Während du weg warst“ war nicht angeschlossen**, bis zum ersten Mal eine Bilanz kam.
-   - Die Funktion wurde erst beim Anzeigen gesetzt. Eine Karte aus einem anderen Weg, etwa einer nachgereichten, hätte ins Leere gegriffen.
-   - Behoben: Sie wird jetzt beim Start angeschlossen.
-3. **Fehlerklasse an der Wurzel:** Es gibt jetzt eine einzige Stelle, `IslandModel.resetTransient()`, die beim Zuklappen alles Vorübergehende zurücksetzt: Woche, Vorhersage, Festhalten (mit Freigabe der Tastatur) und Ablage-Ziel. Sie läuft bei jedem Übergang von „aufgeklappt“ zu etwas anderem, egal auf welchem Weg. Bisher gab es dafür Einzelfixes an verschiedenen Stellen.
+2. **Härtung, kein echter Fehler:** Die Funktion hinter „Später“ auf der Karte „Während du weg warst“ wurde bisher erst beim Anzeigen der Karte gesetzt. Solange die Karte zu sehen war, war der Knopf also immer angeschlossen. Sie wird jetzt schon beim Start gesetzt. So greift der Knopf auch bei anderen Wegen zur Karte nicht ins Leere, und die Prüfung „alle Knöpfe angeschlossen“ ist eindeutig.
+3. **Fehlerklasse an der Wurzel:** Es gibt jetzt eine einzige Stelle, `IslandModel.resetTransient()`, die beim Zuklappen alles Vorübergehende zurücksetzt: Woche, Vorhersage, Festhalten (mit Freigabe der Tastatur) und Ablage-Ziel. Eine Ausnahme gibt es: Ist die Insel nur gerade unsichtbar, etwa in einem Vollbild-Space, bleibt ⌃⌥I festgehalten. Sie geht beim Zurückkommen wieder auf, wie bisher (Selbsttest 7b). Sie läuft bei jedem Übergang von „aufgeklappt“ zu etwas anderem, egal auf welchem Weg. Bisher gab es dafür Einzelfixes an verschiedenen Stellen.
 4. **Protokoll am Dock-Termin unklar:** „Dock nicht unten oder kein Platz“ heißt jetzt genauer:
    - „Dock seitlich oder automatisch ausgeblendet“
    - „kein Dock zu sehen (Vollbild, gesperrt oder Bildschirm aus)“
@@ -49,14 +47,21 @@ Am Dock gibt es drei Fenster. Keines davon steht immer da.
 
 Zusätzlich stehen sie nur, wenn das Dock unten steht, nicht automatisch ausgeblendet ist und daneben Platz ist.
 
-Das Protokoll vom 15.12. zeigt:
-- Den Termin am Dock tagsüber sichtbar (ab 11:19, 11:38 bis 12:20 und 12:47 bis 18:22 Uhr deutscher Zeit). Die Lücken fallen mit gesperrtem Bildschirm, Ruhezustand und kurz mit einer Bildschirmfreigabe im Call zusammen.
-- Ab 19:00 Uhr „nichts anstehend“, also keinen Termin mehr in den nächsten acht Stunden.
-- Zur Musik zwischen dem 12.12. und dem 17.12. keinen Zustandswechsel.
+Was das Protokoll zeigt:
+- Fast immer läuft Lotse am breiten Bildschirm (2560 Punkt breit). Dort ist neben dem Dock Platz genug, und Termin und Musik standen tagsüber.
+- Lücken gibt es bei gesperrtem Bildschirm, im Ruhezustand, im Vollbild und abends, wenn kein Termin mehr ansteht und keine Musik läuft. Dann steht dort mit Absicht nichts.
+- Eine echte Grenze gibt es am **eingebauten MacBook-Bildschirm** (1512 Punkt breit): Damit ein Widget daneben passt, darf das Dock höchstens 896 Punkt breit sein (300 Punkt Widget + 8 Punkt Abstand auf jeder Seite). Dein Dock war laut Protokoll 870 bis 1310 Punkt breit, fast immer über 896. Am MacBook allein passt deshalb so gut wie nie eines der beiden Widgets.
+- Bei gesperrtem Bildschirm schreibt die Dock-Musik „kein Platz neben dem Dock“, obwohl gar kein Dock zu sehen ist. Das ist nur eine ungenaue Protokollzeile.
 
-**Antwort:** Ich finde keinen Fehler. Am wahrscheinlichsten war es abends ohne laufende Musik. Dann steht dort mit Absicht nichts. Den genauen Zeitpunkt deiner Frage kenne ich nicht, deshalb ist das nicht sicher. Ab jetzt nennt das Protokoll den genauen Grund (siehe Fehler 4). Jedes Schritt-JSON des Treibers listet außerdem alle Lotse-Fenster mit Rahmen und Sichtbarkeit (`EventPanel` = Termin, `DockPanel` = Musik, `ShelfPanel` = Ablage).
+**Antwort:** Einen Programmfehler finde ich nicht. Den genauen Zeitpunkt deiner Frage kenne ich nicht. Am wahrscheinlichsten war einer dieser Fälle: abends ohne Termin und Musik, oder du warst am MacBook ohne externen Bildschirm. Im zweiten Fall ist der Platz zu knapp. Ab jetzt nennt das Protokoll beim Termin den genauen Grund (siehe Punkt 4). Jedes Schritt-JSON des Treibers listet alle Lotse-Fenster mit Rahmen und Sichtbarkeit (`EventPanel` = Termin, `DockPanel` = Musik, `ShelfPanel` = Ablage).
 
-**Mögliche Änderung, die du entscheiden müsstest:** Der Termin am Dock könnte immer stehen, auch ohne Termin und ohne Musik („Heute nichts mehr“). Dann wäre der untere Teil nie ganz weg.
+**Mögliche Änderungen, die du entscheiden müsstest:**
+- Am schmalen Bildschirm schmalere Widgets (etwa 180 statt 300 Punkt), oder das Widget über dem Dock statt daneben.
+- Der Termin am Dock steht immer, auch ohne Termin und ohne Musik („Heute nichts mehr“).
+
+## Stand auf dem Mac
+
+`/Applications/Lotse.app` läuft jetzt mit dem Bau dieses Branches, also mit Testtreiber, und nicht mit `main`.
 
 ## Hinweis zum Datenschutz
 

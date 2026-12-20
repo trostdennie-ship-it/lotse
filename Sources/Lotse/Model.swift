@@ -663,7 +663,8 @@ final class IslandModel: ObservableObject {
         if showWeek { showWeek = false }
         if showForecast { showForecast = false }
         // Per Kürzel offen gehalten: Wird sie anders geschlossen, darf sie nicht über `pinned` gleich wieder aufgehen.
-        if pinnedOpen { pinnedOpen = false; releaseKeyboard?() }
+        // Ausnahme: Die Insel ist nur gerade nicht zu sehen (Vollbild-Space) – dann bleibt sie festgehalten und geht beim Zurückkommen wieder auf.
+        if pinnedOpen, islandVisible { pinnedOpen = false; releaseKeyboard?() }
         if dropTarget != nil { dropTarget = nil }
     }
 
