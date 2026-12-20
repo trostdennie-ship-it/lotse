@@ -563,7 +563,12 @@ enum Demo {
         }
         let narrow = mode.hasSuffix("-narrow")
         let base = narrow ? String(mode.dropLast(7)) : mode
-        if base == "dock-event" || base == "dock-event-leave" {
+        if base == "dock-event" || base == "dock-event-leave" || base == "dock-event-ooo" {
+            if base == "dock-event-ooo" {
+                let start = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date()))!
+                m.events = [CalEvent(id: "ooo", title: "OOO", start: start, end: Calendar.current.date(byAdding: .day, value: 14, to: start)!,
+                                     color: Theme.accent, joinURL: nil)]
+            }
             if base == "dock-event-leave" { m.leave = LeaveCard.demo(now: Date(), minutesToLeave: 5); m.events = [m.leave!.event] }
             let r = ImageRenderer(content: DockEventView(model: m, narrow: narrow).frame(width: narrow ? DockSpot.narrowWidth : DockSpot.width, height: Demo.dockHeight).padding(24)
                 .background(dockBackdrop))

@@ -7,9 +7,22 @@ import SwiftUI
 /// Was das Termin-Widget links neben dem Dock zeigt. Reine Rechnung, damit sie sich prüfen lässt.
 enum DockEvent {
     /// Der Termin, um den es geht: der nächste, der noch nicht vorbei ist, ohne ganztägige, höchstens 24 Stunden voraus.
+    /// Einträge über ganze Tage (Abwesenheit) nur, wenn sonst kein Termin ansteht – echte Termine gehen vor.
     static func pick(_ events: [CalEvent], now: Date) -> CalEvent? {
-        events.filter { !$0.allDay && $0.end > now && $0.start.timeIntervalSince(now) < 24 * 3600 }
-            .min { $0.start < $1.start }
+        let near = events.filter { !$0.allDay && $0.end > now && $0.start.timeIntervalSince(now) < 24 * 3600 }
+        return near.filter { !$0.spansDays }.min { $0.start < $1.start } ?? near.min { $0.start < $1.start }
+    }
+
+    private static let dayMonth: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "d. MMM"; return f
+    }()
+
+    /// Letzter Tag eines Eintrags: Endet er um Mitternacht, ist es der Tag davor („bis einschließlich“).
+    static func until(_ e: CalEvent) -> String {
+        let cal = Calendar.current
+        let midnight = cal.startOfDay(for: e.end) == e.end
+        let last = midnight ? e.end.addingTimeInterval(-1) : e.end
+        return "bis \(dayMonth.string(from: last))" + (midnight ? "" : ", \(Fmt.time.string(from: e.end))")
     }
 
     /// Ob das Widget stehen soll: ein Termin in den nächsten acht Stunden, oder rechts läuft Musik
@@ -22,6 +35,14 @@ enum DockEvent {
     /// Die Zeile unter dem Titel und ob sie drängt (weniger als eine Stunde oder läuft schon).
     static func line(_ e: CalEvent, now: Date) -> (text: String, urgent: Bool) {
         let start = Fmt.time.string(from: e.start), end = Fmt.time.string(from: e.end)
+        if e.spansDays {
+            // Über Tage: kein Countdown, nicht dringend; nur, ab wann und bis wann.
+            if e.start <= now { return (until(e), false) }
+            let cal = Calendar.current
+            let from = cal.isDate(e.start, inSameDayAs: now) ? "ab \(start)"
+                : cal.startOfDay(for: e.start) == e.start ? "ab morgen" : "ab morgen \(start)"
+            return ("\(from) \(until(e))", false)
+        }
         if e.start <= now { return ("läuft · bis \(end)", true) }
         let mins = Int(ceil(e.start.timeIntervalSince(now) / 60))
         if mins < 60 { return ("in \(mins) Min · \(start)", true) }
@@ -45,6 +66,15 @@ enum DockEvent {
         check(line(ev("x", -10, 40), now: now) == ("läuft · bis 14:05", true), "Zeile läuft: \(line(ev("x", -10, 40), now: now))")
         check(line(ev("x", 145), now: now) == ("16:00 – 17:00", false), "Zeile später: \(line(ev("x", 145), now: now))")
         check(line(ev("x", 20 * 60), now: now).text.hasPrefix("morgen"), "Zeile morgen")
+        // Abwesenheit über Tage: echte Termine gehen vor, die Zeile nennt den letzten Tag einschließlich.
+        let midnight = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now))!
+        let ooo = CalEvent(id: "OOO", title: "OOO", start: midnight, end: cal.date(byAdding: .day, value: 9, to: midnight)!, color: .blue, joinURL: nil)
+        check(ooo.spansDays, "Abwesenheit wird nicht erkannt")
+        check(pick([ooo, ev("später", 200)], now: now)?.id == "später", "Abwesenheit verdrängt einen echten Termin")
+        check(pick([ooo], now: now)?.id == "OOO", "Abwesenheit allein wird nicht gezeigt")
+        check(line(ooo, now: now) == ("ab morgen bis 5. Dez.", false), "Zeile Abwesenheit: \(line(ooo, now: now))")
+        check(line(ooo, now: midnight.addingTimeInterval(3600)) == ("bis 5. Dez.", false), "Zeile Abwesenheit läuft: \(line(ooo, now: midnight.addingTimeInterval(3600)))")
+        check(!Leave.isCandidate(ooo, now: now), "Abwesenheit als Losgehen-Termin")
         check(wanted(ev("x", 145), now: now, musicShown: false), "Termin heute soll stehen")
         check(!wanted(ev("x", 10 * 60), now: now, musicShown: false), "Termin in zehn Stunden ohne Musik soll nicht stehen")
         check(wanted(nil, now: now, musicShown: true), "mit Musik soll links etwas stehen")
@@ -76,7 +106,8 @@ struct DockEventView: View {
                         VStack(alignment: .leading, spacing: 1) {
                             e.marked(discreet: model.discreet).font(Theme.font(13, .medium)).foregroundStyle(DockInk.primary)
                             let l = DockEvent.line(e, now: model.now)
-                            Text(l.text).font(Theme.font(11)).monospacedDigit()
+                            // Schmal reicht bei Einträgen über Tage das Ende („bis 3. Jan.“).
+                            Text(narrow && e.spansDays ? DockEvent.until(e) : l.text).font(Theme.font(11)).monospacedDigit()
                                 .foregroundStyle(l.urgent ? Theme.accent : DockInk.secondary)
                         }
                         .lineLimit(1)

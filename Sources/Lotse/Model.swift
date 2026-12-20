@@ -92,6 +92,9 @@ struct CalEvent: Identifiable {
     var color: Color
     var joinURL: URL?
     var allDay = false
+    /// Über einen ganzen Tag oder mehrere (z. B. Abwesenheit „OOO“ von 00:00 bis 00:00), ohne als ganztägig markiert zu sein.
+    /// Zählt nicht als anstehender Termin: keine Erinnerung, keine Losgehen-Karte; die Dock-Pille zeigt ihn nur, wenn sonst nichts ansteht.
+    var spansDays: Bool { !allDay && end.timeIntervalSince(start) >= 24 * 3600 - 60 }
     var role: CalRole = .none
     /// Ort des Termins (leer, wenn keiner eingetragen ist) und Name des Kalenders.
     var place = ""
@@ -834,7 +837,7 @@ final class IslandModel: ObservableObject {
         notices.removeAll { $0.id == notice.id }
     }
 
-    var nextEvent: CalEvent? { events.first { $0.end > now } }
+    var nextEvent: CalEvent? { events.first { $0.end > now && !$0.spansDays } }
 
     // MARK: Fokus-Timer
 

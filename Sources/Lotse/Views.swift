@@ -2220,11 +2220,11 @@ struct WeekRow: View {
             ForEach(list.prefix(6)) { e in
                 let past = e.end < model.now
                 // Läuft gerade: hervorgehoben mit Endzeit. Vorbei: ausgegraut. Ganztägiges bleibt neutral.
-                let running = !e.allDay && e.start <= model.now && e.end > model.now
+                let running = !e.allDay && !e.spansDays && e.start <= model.now && e.end > model.now
                 VStack(alignment: .leading, spacing: 0) {
                     // Das Rollen-Symbol steht in der Zeitzeile, damit es bei langen Titeln nicht allein umbricht.
                     HStack(spacing: 4) {
-                        Text(e.allDay ? "ganztägig" : running ? "jetzt · bis \(Fmt.time.string(from: e.end))" : Fmt.time.string(from: e.start))
+                        Text(e.allDay ? "ganztägig" : e.spansDays ? DockEvent.until(e) : running ? "jetzt · bis \(Fmt.time.string(from: e.end))" : Fmt.time.string(from: e.start))
                             .font(Theme.font(10, running ? .semibold : .regular)).monospacedDigit()
                         if !running, let sym = e.role.symbol { Image(systemName: sym).font(.system(size: 8.5, weight: .semibold)) }
                     }

@@ -48,7 +48,7 @@ enum Leave {
         options: [.caseInsensitive])
 
     static func isCandidate(_ e: CalEvent, now: Date) -> Bool {
-        guard !e.allDay, e.joinURL == nil else { return false }
+        guard !e.allDay, !e.spansDays, e.joinURL == nil else { return false }
         let place = e.place.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !place.isEmpty else { return false }
         let secs = e.start.timeIntervalSince(now)

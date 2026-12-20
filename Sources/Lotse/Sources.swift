@@ -152,7 +152,7 @@ final class CalendarSource {
         model.week = Array(week.prefix(150))
         model.now = now
 
-        for e in events {
+        for e in events where !e.spansDays {      // Abwesenheit über Tage: keine Erinnerung um Mitternacht
             let secs = e.start.timeIntervalSince(now)
             let key5 = e.id + "-5", key0 = e.id + "-0"
             let app = e.role == .none ? "Kalender" : "Kalender · \(e.role.title)"
@@ -173,7 +173,7 @@ final class CalendarSource {
             }
         }
         // Nächster fälliger Zeitpunkt: fünf Minuten vor einem Termin oder sein Beginn.
-        let due = events.flatMap { [$0.start.addingTimeInterval(-300), $0.start.addingTimeInterval(-1)] }
+        let due = events.filter { !$0.spansDays }.flatMap { [$0.start.addingTimeInterval(-300), $0.start.addingTimeInterval(-1)] }
             .map { $0.timeIntervalSince(now) }.filter { $0 > 0.5 }.min()
         exact?.invalidate()
         if let due, due < 3600 {
