@@ -41,26 +41,28 @@ struct DockShelfView: View {
 
     var body: some View {
         let items = Array(model.shelf.prefix(DockShelfLayout.shown))
-        let shape = RoundedRectangle(cornerRadius: 17, style: .continuous)
         HStack(spacing: DockShelfLayout.spacing) {
             if items.isEmpty {
                 HStack(spacing: 7) {
                     Image(systemName: "tray.and.arrow.down.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
-                    Text("Hier ablegen").font(Theme.font(12, .medium)).foregroundStyle(Theme.text)
+                    Text("Hier ablegen").font(Theme.font(12, .medium)).foregroundStyle(DockInk.primary)
                 }
                 .frame(maxWidth: .infinity)
             } else {
                 ForEach(items) { tile($0) }
                 if model.shelf.count > DockShelfLayout.shown {
                     Text("+\(model.shelf.count - DockShelfLayout.shown)").font(Theme.font(12, .medium)).monospacedDigit()
-                        .foregroundStyle(Theme.muted).frame(width: 30)
+                        .foregroundStyle(DockInk.secondary).frame(width: 30)
                 }
             }
         }
         .padding(.horizontal, DockShelfLayout.padding)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .modifier(GlassPiece(shape: shape))
-        .overlay(shape.strokeBorder(Theme.accent.opacity(model.filesDragging ? 0.7 : 0), lineWidth: 1.5))
+        .modifier(DockGlass())
+        .overlay(GeometryReader { g in
+            RoundedRectangle(cornerRadius: DockSpot.radius(height: g.size.height), style: .continuous)
+                .strokeBorder(Theme.accent.opacity(model.filesDragging ? 0.7 : 0), lineWidth: 1.5)
+        })
         .animation(.easeOut(duration: 0.2), value: model.filesDragging)
     }
 

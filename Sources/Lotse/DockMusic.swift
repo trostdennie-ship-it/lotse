@@ -41,11 +41,16 @@ struct DockSpot {
         }
         // Ein Rahmen außerhalb des Bildschirms gehört zu einem weggeschobenen Dock.
         guard d.minY >= screen.minY - 1, d.maxY <= visible.minY + 8, d.minX >= screen.minX, d.maxX <= screen.maxX else { return nil }
-        // Die Glasfläche des Docks endet oben genau am freigehaltenen Streifen und ist etwas höher als die Symbolliste.
-        let h = d.height + 2
-        let r = CGRect(x: leftSide ? d.minX - gap - w : d.maxX + gap, y: visible.minY - h, width: w, height: h)
+        // Am Dock von macOS 26 gemessen: Das Glas ist so breit wie die Symbolliste, 2 pt niedriger als sie
+        // und endet oben 1 pt unter dem freigehaltenen Streifen (Liste 10…80, Glas 6…74, Streifen bis 75).
+        let h = d.height - 2
+        let r = CGRect(x: leftSide ? d.minX - gap - w : d.maxX + gap, y: visible.minY - 1 - h, width: w, height: h)
         return r.minX >= screen.minX && r.maxX <= screen.maxX ? r : nil
     }
+
+    /// Eckenradius des Dock-Glases bei dieser Höhe (am Dock von macOS 26 gemessen).
+    static func radius(height h: CGFloat) -> CGFloat { (h * radiusRatio).rounded() }
+    static let radiusRatio: CGFloat = 0.31
 
     /// Mindesthöhe des Dock-Streifens: Ein automatisch ausgeblendetes Dock lässt nur ein paar Punkte frei.
     static let minStrip: CGFloat = 20
@@ -67,18 +72,20 @@ struct DockSpot {
         }
         // Werte vom MacBook: Symbolliste 10…80, Glas und Streifen enden bei 76.
         check("neben dem Dock", frame(dock: CGRect(x: 400, y: 10, width: 700, height: 70), screen: screen, visible: visible),
-              CGRect(x: 1108, y: 4, width: 300, height: 72))
+              CGRect(x: 1108, y: 7, width: 300, height: 68))
         check("Ersatz-Ecke", frame(dock: nil, screen: screen, visible: visible), CGRect(x: 1512 - 300 - 8, y: 0, width: 300, height: 76))
         check("Dock versteckt", frame(dock: nil, screen: screen, visible: screen), nil)
         check("zu breit", frame(dock: CGRect(x: 300, y: 10, width: 1100, height: 70), screen: screen, visible: visible), nil)
         // MacBook-Bildschirm, Dock 1000 breit: Für 300 kein Platz, die schmale Fassung passt.
         check("schmal rechts", frame(dock: CGRect(x: 256, y: 10, width: 1000, height: 70), screen: screen, visible: visible),
-              CGRect(x: 1264, y: 4, width: 180, height: 72))
+              CGRect(x: 1264, y: 7, width: 180, height: 68))
         check("schmal links", leftFit(dock: CGRect(x: 256, y: 10, width: 1000, height: 70), screen: screen, visible: visible),
-              CGRect(x: 68, y: 4, width: 180, height: 72))
+              CGRect(x: 68, y: 7, width: 180, height: 68))
         check("breit links", leftFit(dock: CGRect(x: 400, y: 10, width: 700, height: 70), screen: screen, visible: visible),
-              CGRect(x: 92, y: 4, width: 300, height: 72))
+              CGRect(x: 92, y: 7, width: 300, height: 68))
         if !isNarrow(narrowWidth) || isNarrow(width) { out.append("Dock-Musik: Schwelle schmal/breit falsch") }
+        // Ecken wie das Dock-Glas: 68 pt hoch → 21 pt Radius (gemessen).
+        if radius(height: 68) != 21 { out.append("Dock-Glas: Radius bei 68 pt nicht 21") }
         check("Ausblenden-Streifen", frame(dock: nil, screen: screen, visible: CGRect(x: 0, y: 4, width: 1512, height: 948)), nil)
         check("Dock unter dem Rand", frame(dock: CGRect(x: 400, y: -66, width: 700, height: 70), screen: screen, visible: visible), nil)
         // Zweiter Bildschirm rechts daneben, das Dock steht dort.
@@ -87,7 +94,7 @@ struct DockSpot {
         if pick(dock: CGRect(x: 2000, y: 0, width: 600, height: 70), screens: [first, second]) != 1 { out.append("Dock-Musik: Dock auf dem zweiten Bildschirm nicht gefunden") }
         if pick(dock: nil, screens: [first, second]) != 1 { out.append("Dock-Musik: Bildschirm mit Dock-Streifen nicht gefunden") }
         check("links neben dem Dock", left(dock: CGRect(x: 400, y: 10, width: 700, height: 70), screen: screen, visible: visible, width: 200),
-              CGRect(x: 192, y: 4, width: 200, height: 72))
+              CGRect(x: 192, y: 7, width: 200, height: 68))
         check("links Ersatz-Ecke", left(dock: nil, screen: screen, visible: visible, width: 200), CGRect(x: 8, y: 0, width: 200, height: 76))
         check("links kein Platz", left(dock: CGRect(x: 100, y: 10, width: 1300, height: 70), screen: screen, visible: visible, width: 200), nil)
         if pick(dock: nil, screens: [first]) != nil { out.append("Dock-Musik: Vollbild sollte keinen Bildschirm liefern") }
@@ -103,6 +110,7 @@ enum DockReader {
     static func frame() -> CGRect? {
         if let c = cached, Date().timeIntervalSince(c.at) < 0.9 { return c.frame }
         let f = read()
+        if f != cached?.frame { log("Dock-Rahmen (Bedienungshilfen): \(f.map { "x \(Int($0.minX)) y \(Int($0.minY)) b \(Int($0.width)) h \(Int($0.height))" } ?? "nicht lesbar")") }
         cached = (Date(), f)
         return f
     }
@@ -136,6 +144,31 @@ enum DockReader {
     }
 }
 
+
+// MARK: - Glas wie das Dock
+
+/// Die Widgets neben dem Dock tragen dasselbe Systemglas wie das Dock (macOS 26: Liquid Glass), mit den Ecken des Dock-Glases.
+/// Hell/Dunkel und „Transparenz reduzieren“ übernimmt das System. Vor macOS 26: das dünne Systemmaterial.
+struct DockGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        GeometryReader { g in
+            let shape = RoundedRectangle(cornerRadius: DockSpot.radius(height: g.size.height), style: .continuous)
+            if #available(macOS 26.0, *) {
+                content.frame(width: g.size.width, height: g.size.height).glassEffect(.clear, in: shape)
+            } else {
+                content.frame(width: g.size.width, height: g.size.height).background(.ultraThinMaterial, in: shape)
+            }
+        }
+    }
+}
+
+/// Schriftfarben auf dem Dock-Glas: Systemfarben, damit sie in Hell und Dunkel lesbar bleiben.
+enum DockInk {
+    static let primary = Color.primary
+    static let secondary = Color.secondary
+    static let faint = Color.primary.opacity(0.45)
+    static let raised = Color.primary.opacity(0.14)
+}
 
 // MARK: - Musik-Lippe am rechten Bildschirmrand
 

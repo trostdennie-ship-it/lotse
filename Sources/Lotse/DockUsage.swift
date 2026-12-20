@@ -72,11 +72,11 @@ struct DockUsageView: View {
         return HStack(spacing: narrow ? 6 : 14) {
             if shown.isEmpty {
                 Image(systemName: "gauge.with.dots.needle.33percent").font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Theme.muted)
+                    .foregroundStyle(DockInk.secondary)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Claude-Nutzung").font(Theme.font(12, .medium)).foregroundStyle(Theme.text)
+                    Text("Claude-Nutzung").font(Theme.font(12, .medium)).foregroundStyle(DockInk.primary)
                     Text(model.usageHint.isEmpty ? "wird geladen …" : "Claude Code neu anmelden")
-                        .font(Theme.font(11)).foregroundStyle(Theme.muted)
+                        .font(Theme.font(11)).foregroundStyle(DockInk.secondary)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)
@@ -86,7 +86,7 @@ struct DockUsageView: View {
         }
         .padding(.horizontal, narrow ? 10 : 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: 17, style: .continuous)))
+        .modifier(DockGlass())
         .help(model.usageHint.isEmpty ? "Claude-Nutzung: verbraucht und übrig" : model.usageHint)
     }
 
@@ -95,21 +95,21 @@ struct DockUsageView: View {
         let tint = high ? Theme.warn : Theme.accent
         return HStack(spacing: narrow ? 5 : 8) {
             ZStack {
-                Circle().stroke(Theme.raised, lineWidth: 4)
+                Circle().stroke(DockInk.raised, lineWidth: 4)
                 Circle().trim(from: 0, to: min(1, max(0.02, l.percent / 100)))
                     .stroke(tint, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text("\(Int(l.percent.rounded()))").font(Theme.font(11, .semibold)).monospacedDigit()
-                    .foregroundStyle(high ? Theme.warn : Theme.text)
+                    .foregroundStyle(high ? Theme.warn : DockInk.primary)
             }
             .frame(width: narrow ? 30 : 36, height: narrow ? 30 : 36)
             VStack(alignment: .leading, spacing: 0) {
-                Text(UsageText.short(l.label)).font(Theme.font(narrow ? 11 : 12, .medium)).foregroundStyle(Theme.text).fixedSize()
+                Text(UsageText.short(l.label)).font(Theme.font(narrow ? 11 : 12, .medium)).foregroundStyle(DockInk.primary).fixedSize()
                 if !narrow {
                     Text("noch \(UsageText.left(l.percent)) %").font(Theme.font(11)).monospacedDigit()
-                        .foregroundStyle(high ? Theme.warn : Theme.muted)
+                        .foregroundStyle(high ? Theme.warn : DockInk.secondary)
                     if let r = l.resets {
-                        Text(UsageText.reset(r, now: model.now)).font(Theme.font(10)).foregroundStyle(Theme.faint)
+                        Text(UsageText.reset(r, now: model.now)).font(Theme.font(10)).foregroundStyle(DockInk.faint)
                     }
                 }
             }

@@ -74,15 +74,15 @@ struct DockEventView: View {
                     if let e = event {
                         RoundedRectangle(cornerRadius: 4, style: .continuous).fill(e.color).frame(width: 3, height: 34)
                         VStack(alignment: .leading, spacing: 1) {
-                            e.marked(discreet: model.discreet).font(Theme.font(13, .medium)).foregroundStyle(Theme.text)
+                            e.marked(discreet: model.discreet).font(Theme.font(13, .medium)).foregroundStyle(DockInk.primary)
                             let l = DockEvent.line(e, now: model.now)
                             Text(l.text).font(Theme.font(11)).monospacedDigit()
-                                .foregroundStyle(l.urgent ? Theme.accent : Theme.muted)
+                                .foregroundStyle(l.urgent ? Theme.accent : DockInk.secondary)
                         }
                         .lineLimit(1)
                     } else {
                         Text(model.calendarDenied ? "Kein Kalenderzugriff" : "Heute nichts mehr")
-                            .font(Theme.font(12)).foregroundStyle(Theme.muted)
+                            .font(Theme.font(12)).foregroundStyle(DockInk.secondary)
                     }
                 }
                 .opacity(hovered == "body" ? 1 : 0.92)
@@ -95,7 +95,7 @@ struct DockEventView: View {
         }
         .padding(.leading, narrow ? 10 : 12).padding(.trailing, narrow ? 6 : 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: 17, style: .continuous)))
+        .modifier(DockGlass())
     }
 
     private static let weekday: DateFormatter = {
@@ -105,9 +105,9 @@ struct DockEventView: View {
     private var dayBlock: some View {
         VStack(spacing: -3) {
             Text(Self.weekday.string(from: model.now).uppercased().replacingOccurrences(of: ".", with: ""))
-                .font(Theme.font(10, .medium)).foregroundStyle(Theme.muted)
+                .font(Theme.font(10, .medium)).foregroundStyle(DockInk.secondary)
             Text("\(Calendar.current.component(.day, from: model.now))")
-                .font(Theme.font(22, .light)).monospacedDigit().foregroundStyle(Theme.text)
+                .font(Theme.font(22, .light)).monospacedDigit().foregroundStyle(DockInk.primary)
         }
         .frame(width: 34)
     }
@@ -133,10 +133,10 @@ struct DockEventView: View {
                 Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
                 if !title.isEmpty { Text(title).font(Theme.font(12, .medium)).monospacedDigit() }
             }
-            .foregroundStyle(on ? Theme.onIce : Theme.text)
+            .foregroundStyle(on ? Theme.onIce : DockInk.primary)
             .lineLimit(1).fixedSize()
             .padding(.horizontal, title.isEmpty ? 0 : 10).frame(minWidth: 28).frame(height: 28)
-            .background(Capsule().fill(on ? Color.white.opacity(0.92) : Theme.raised))
+            .background(Capsule().fill(on ? Color.white.opacity(0.92) : DockInk.raised))
             .scaleEffect(hovered == key ? 1.05 : 1)
             .contentShape(Capsule())
         }
