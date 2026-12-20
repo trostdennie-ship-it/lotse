@@ -184,7 +184,7 @@ struct ToClaudeView: View {
                 HStack(spacing: 8) {
                     folderMenu
                     Spacer(minLength: 6)
-                    Button("Abbrechen") { withAnimation(IslandModel.spring) { model.claudeFiles = [] } }
+                    Button("Abbrechen") { model.cancelForClaude() }
                         .buttonStyle(CapsuleStyle(compact: true))
                     Button("Starten") { ToClaude.start(model, task: task, folder: folder, files: files) }
                         .buttonStyle(CapsuleStyle(primary: true, compact: true))

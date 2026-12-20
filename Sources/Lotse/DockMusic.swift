@@ -9,16 +9,27 @@ import Combine
 struct DockSpot {
     static let gap: CGFloat = 8
     static let width: CGFloat = 300
+    /// Schmale Fassung, wenn neben dem Dock für die volle Breite kein Platz ist (eingebauter MacBook-Bildschirm).
+    static let narrowWidth: CGFloat = 180
+    /// Ab dieser Breite zeigen die Widgets ihre volle Fassung.
+    static func isNarrow(_ w: CGFloat) -> Bool { w < (width + narrowWidth) / 2 }
 
     /// `dock`: Rahmen der Dock-Leiste (Cocoa-Koordinaten) oder nil, wenn er sich nicht lesen lässt – dann die Ecke unten rechts.
     /// nil, wenn das Dock nicht dauerhaft unten steht (seitlich, automatisch ausgeblendet, Vollbild) oder kein Platz ist.
+    /// Passt die volle Breite nicht, kommt die schmale.
     static func frame(dock: CGRect?, screen: CGRect, visible: CGRect) -> CGRect? {
         place(dock: dock, screen: screen, visible: visible, width: width, leftSide: false)
+            ?? place(dock: dock, screen: screen, visible: visible, width: narrowWidth, leftSide: false)
     }
 
     /// Dasselbe links vom Dock (Ablage), mit eigener Breite.
     static func left(dock: CGRect?, screen: CGRect, visible: CGRect, width: CGFloat) -> CGRect? {
         place(dock: dock, screen: screen, visible: visible, width: width, leftSide: true)
+    }
+
+    /// Termin links vom Dock: volle Breite, sonst die schmale.
+    static func leftFit(dock: CGRect?, screen: CGRect, visible: CGRect) -> CGRect? {
+        left(dock: dock, screen: screen, visible: visible, width: width) ?? left(dock: dock, screen: screen, visible: visible, width: narrowWidth)
     }
 
     private static func place(dock: CGRect?, screen: CGRect, visible: CGRect, width w: CGFloat, leftSide: Bool) -> CGRect? {
@@ -59,7 +70,15 @@ struct DockSpot {
               CGRect(x: 1108, y: 4, width: 300, height: 72))
         check("Ersatz-Ecke", frame(dock: nil, screen: screen, visible: visible), CGRect(x: 1512 - 300 - 8, y: 0, width: 300, height: 76))
         check("Dock versteckt", frame(dock: nil, screen: screen, visible: screen), nil)
-        check("zu breit", frame(dock: CGRect(x: 400, y: 10, width: 1000, height: 70), screen: screen, visible: visible), nil)
+        check("zu breit", frame(dock: CGRect(x: 300, y: 10, width: 1100, height: 70), screen: screen, visible: visible), nil)
+        // MacBook-Bildschirm, Dock 1000 breit: Für 300 kein Platz, die schmale Fassung passt.
+        check("schmal rechts", frame(dock: CGRect(x: 256, y: 10, width: 1000, height: 70), screen: screen, visible: visible),
+              CGRect(x: 1264, y: 4, width: 180, height: 72))
+        check("schmal links", leftFit(dock: CGRect(x: 256, y: 10, width: 1000, height: 70), screen: screen, visible: visible),
+              CGRect(x: 68, y: 4, width: 180, height: 72))
+        check("breit links", leftFit(dock: CGRect(x: 400, y: 10, width: 700, height: 70), screen: screen, visible: visible),
+              CGRect(x: 92, y: 4, width: 300, height: 72))
+        if !isNarrow(narrowWidth) || isNarrow(width) { out.append("Dock-Musik: Schwelle schmal/breit falsch") }
         check("Ausblenden-Streifen", frame(dock: nil, screen: screen, visible: CGRect(x: 0, y: 4, width: 1512, height: 948)), nil)
         check("Dock unter dem Rand", frame(dock: CGRect(x: 400, y: -66, width: 700, height: 70), screen: screen, visible: visible), nil)
         // Zweiter Bildschirm rechts daneben, das Dock steht dort.
@@ -123,12 +142,19 @@ struct DockMusicView: View {
     @ObservedObject var model: IslandModel
     @State private var hovered: String?
 
+    /// Schmale Fassung (MacBook-Bildschirm): kleineres Cover, ohne Raumwahl und „Zurück“ – die gibt es in der Insel.
+    var narrow = false
+
     var body: some View {
+        GeometryReader { g in content(narrow: narrow || DockSpot.isNarrow(g.size.width)) }
+    }
+
+    @ViewBuilder private func content(narrow: Bool) -> some View {
         if let t = model.track {
-            HStack(spacing: 10) {
+            HStack(spacing: narrow ? 6 : 10) {
                 Button { Apps.activate("com.spotify.client") } label: {
-                    HStack(spacing: 10) {
-                        Cover(image: t.artwork, size: 46, radius: 9)
+                    HStack(spacing: narrow ? 8 : 10) {
+                        Cover(image: t.artwork, size: narrow ? 36 : 46, radius: narrow ? 7 : 9)
                             .scaleEffect(hovered == "cover" ? 1.04 : 1)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(model.discreet ? (t.isPlaying ? "Musik läuft" : "Pausiert") : t.title)
@@ -144,15 +170,18 @@ struct DockMusicView: View {
                 }
                 .buttonStyle(.plain).help("Spotify öffnen")
                 .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovered = h ? "cover" : (hovered == "cover" ? nil : hovered) } }
-                Spacer(minLength: 4)
-                HStack(spacing: 2) {
-                    rooms
-                    key("backward.fill", "Zurück", 11) { model.musicAction?("previous track") }
+                Spacer(minLength: narrow ? 0 : 4)
+                HStack(spacing: narrow ? 0 : 2) {
+                    if !narrow {
+                        rooms
+                        key("backward.fill", "Zurück", 11) { model.musicAction?("previous track") }
+                    }
                     key(t.isPlaying ? "pause.fill" : "play.fill", t.isPlaying ? "Pause" : "Abspielen", 15) { model.musicAction?("playpause") }
                     key("forward.fill", "Weiter", 11) { model.musicAction?("next track") }
                 }
+                .fixedSize()
             }
-            .padding(.leading, 12).padding(.trailing, 8)
+            .padding(.leading, narrow ? 10 : 12).padding(.trailing, narrow ? 4 : 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: 17, style: .continuous)))
         }

@@ -323,6 +323,7 @@ final class ClaudeSource {
     private func handle(_ j: [String: Any], file: String) {
         // Beispiel-Hinweise zum Ansehen (ausgelöst über eine Datei im Ereignis-Ordner).
         if j["hook_event_name"] as? String == "LotseTour" { model.runTour(); return }
+        if j["hook_event_name"] as? String == "LotseDrive" { Driver.shared?.run(j); return }
         if j["hook_event_name"] as? String == "LotseFleet" { model.runFleet(); return }
         if j["hook_event_name"] as? String == "LotseLeave" {
             // Vorführung „Losgehen" mit erfundenem Termin; `minutes` = Minuten bis zum Losgehen (negativ = spät).
