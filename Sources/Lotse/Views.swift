@@ -182,9 +182,20 @@ struct GlassPiece<S: InsettableShape>: ViewModifier {
 /// Einheitliche Abstände in der Insel (gemessen und vereinheitlicht): Inhalt hält zu jedem Rand der Fläche
 /// `edge` Abstand – links, rechts und unten gleich –, Karten untereinander `gap`.
 /// Seitlich kommt die Breite der „Ohren“ der Notch-Form hinzu: Die Fläche ist dort um `NotchShape.earWidth` schmaler als das Fenster.
+/// Messmodus für Probebilder (`LOTSE_PROBE=1`): Inselfläche einfarbig, damit sich Abstände pixelgenau ablesen lassen.
+enum LayoutProbe {
+    static var active = ProcessInfo.processInfo.environment["LOTSE_PROBE"] == "1"
+    static let surface = Color(red: 0, green: 0, blue: 1)
+}
+
 enum Raster {
     static let edge: CGFloat = 12
     static let gap: CGFloat = 10
+    /// Beginnt der Inhalt mit einer Textzeile, liegt deren Schrift rund 3 pt unter der Zeilenoberkante (gemessen bei 12–13 pt).
+    /// Damit der sichtbare Abstand zum Notch-Streifen `edge` ist, fängt solcher Inhalt um so viel früher an.
+    static let textTop: CGFloat = edge - 3
+    /// Endet der Inhalt mit einer Textzeile, liegt deren Unterlänge rund 2 pt über der Zeilenunterkante.
+    static let textBottom: CGFloat = edge - 2
     /// Ecken der Karten.
     static let cardRadius: CGFloat = 17
     /// Ecken der Insel, wenn Karten darin liegen: konzentrisch zu den Karten (Kartenradius + Rand),
@@ -397,6 +408,7 @@ struct Cover: View {
 struct AppIcon: View {
     var id: String?
     var size: CGFloat
+    static let canvas: CGFloat = 1024 / 824
     var body: some View {
         if let id, Apps.url(id) == nil {
             Image(systemName: "gearshape.fill").font(.system(size: size * 0.5, weight: .regular)).foregroundStyle(Theme.soft)
@@ -405,7 +417,10 @@ struct AppIcon: View {
             Image(systemName: "timer").font(.system(size: size * 0.5, weight: .medium)).foregroundStyle(Theme.accent)
                 .frame(width: size, height: size).background(Circle().fill(Theme.raised))
         } else {
-            Image(nsImage: Apps.icon(id)).resizable().interpolation(.high).frame(width: size, height: size)
+            // macOS-Symbole haben einen durchsichtigen Rand (Raster 824 von 1024 px). Größer zeichnen, damit die
+            // sichtbare Kachel genau `size` groß ist und bündig mit Text und Karten an der Kante steht.
+            Image(nsImage: Apps.icon(id)).resizable().interpolation(.high)
+                .frame(width: size * Self.canvas, height: size * Self.canvas).frame(width: size, height: size)
         }
     }
 }
@@ -793,7 +808,7 @@ struct IslandView: View {
                     }
                 }
                 // Fläche unter der Kopfzeile = contentWidth minus Ohren; darin überall `Raster.edge` Rand.
-                .padding(.horizontal, Raster.edge).padding(.top, shoulder > 0 ? 14 : 6).padding(.bottom, Raster.edge)
+                .padding(.horizontal, Raster.edge).padding(.top, Raster.edge).padding(.bottom, Raster.edge)
                 .frame(width: contentWidth - 2 * NotchShape.earWidth)
                 .frame(maxWidth: .infinity)
                 .id(model.tab)
@@ -991,7 +1006,10 @@ struct IslandSurface: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        if #available(macOS 26.0, *), style == .liquid {
+        if LayoutProbe.active, !(notch && compact) {
+            // Zum Ausmessen: Fläche einfarbig blau, Notch-Streifen schwarz, ohne Kante und Schatten.
+            content.background(notchBand).clipShape(shape).background(shape.fill(LayoutProbe.surface))
+        } else if #available(macOS 26.0, *), style == .liquid {
             if notch && compact {
                 content.background(Color.black).clipShape(shape)      // der Notch selbst ist Hardware, kein Glas
             } else {
@@ -1456,7 +1474,7 @@ struct PeekView: View {
                         .lineLimit(1).truncationMode(.tail)
                 }
             }
-            .padding(.horizontal, Raster.side).padding(.top, 5).padding(.bottom, Raster.edge)
+            .padding(.horizontal, Raster.side).padding(.top, Raster.textTop).padding(.bottom, Raster.textBottom)
         } else {
             Group {
                 if let ask = model.peekAsk {
@@ -1472,7 +1490,7 @@ struct PeekView: View {
                     plain
                 }
             }
-            .padding(.horizontal, Raster.side).padding(.top, 8).padding(.bottom, Raster.edge)
+            .padding(.horizontal, Raster.side).padding(.top, Raster.textTop).padding(.bottom, Raster.edge)
         }
     }
 
@@ -1494,7 +1512,8 @@ struct PeekView: View {
                 // „Claude braucht dich" / „hat eine Frage": Boot mit blinkender Signalflagge.
                 StagedMascot(size: 42) { _ in notice.title.contains("braucht") ? .waiting : .idle }
             } else {
-                AppIcon(id: notice.appID, size: 34)
+                // Die Kachel hat keine Zeilenluft wie der Text daneben: um diese tiefer, dann stehen beide auf `edge`.
+                AppIcon(id: notice.appID, size: 34).padding(.top, Raster.edge - Raster.textTop)
             }
             VStack(alignment: .leading, spacing: 9) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -1670,7 +1689,7 @@ struct DeviceCard: View {
                 }
             }
         }
-        .padding(.horizontal, Raster.side).padding(.top, 8).padding(.bottom, Raster.edge)
+        .padding(.horizontal, Raster.side).padding(.top, Raster.edge).padding(.bottom, Raster.edge)
         .onAppear { start = Date() }
     }
 
@@ -1824,7 +1843,8 @@ struct AskScene: View {
                 .modifier(SlideIn(delay: 0.98, active: staged))
                 }
             }
-            Spacer(minLength: 0)
+            // Füllt die Breite selbst: Ein Spacer daneben bekäme die 16 pt HStack-Abstand und rückte den Rand rechts ein.
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -1917,7 +1937,7 @@ struct DropHint: View {
         .frame(maxWidth: .infinity).frame(height: 54)
         .background(RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)
             .strokeBorder(Theme.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1.2, dash: [5, 4])))
-        .padding(.horizontal, Raster.side).padding(.top, 8).padding(.bottom, Raster.edge)
+        .padding(.horizontal, Raster.side).padding(.top, Raster.edge).padding(.bottom, Raster.edge)
     }
 }
 
@@ -1939,7 +1959,7 @@ struct DropTargets: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, Raster.side).padding(.top, 8).padding(.bottom, Raster.edge)
+            .padding(.horizontal, Raster.side).padding(.top, Raster.edge).padding(.bottom, Raster.edge)
             .coordinateSpace(name: "drop")
         }
     }

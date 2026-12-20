@@ -135,7 +135,7 @@ struct AwayView: View {
                 .buttonStyle(CapsuleStyle(primary: true, compact: true))
             }
         }
-        .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 16)
+        .padding(.horizontal, Raster.side).padding(.top, Raster.textTop).padding(.bottom, Raster.edge)
     }
 
     private var rowsList: [AnyView] {
