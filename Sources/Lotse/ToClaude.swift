@@ -192,7 +192,7 @@ struct ToClaudeView: View {
                         .help("Öffnet eine neue Session in der Claude-App (⌘↩)")
                 }
             }
-            .padding(13)
+            .padding(Raster.cardPad)
             .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
         }
         .onAppear {
@@ -234,7 +234,7 @@ struct ToClaudeView: View {
                 Spacer(minLength: 0)
             }
         }
-        .padding(12)
+        .padding(Raster.cardPad)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
     }

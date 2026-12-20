@@ -262,7 +262,7 @@ enum LipSpot {
     static let depth: CGFloat = 9
     /// Rand im Menü, rundum gleich. Die Höhe ergibt sich aus dem Inhalt (siehe `coverSize` …); gerade, damit Menü und
     /// Lippe (80) dieselbe Mitte haben und nichts auf halben Punkten liegt.
-    static let menuPad: CGFloat = 14
+    static let menuPad: CGFloat = 16
     /// Ohren am Bildschirmrand: Lippe und Menü wachsen mit nach innen gerundeten Übergängen aus dem Rand, wie die Insel aus
     /// dem Notch (`NotchShape.earWidth`). Die Fenster sind oben und unten um `ear` höher als die Fläche.
     static let ear: CGFloat = NotchShape.earWidth
@@ -273,7 +273,7 @@ enum LipSpot {
     static let roomsOptical: CGFloat = 5
     /// Senkrechter Aufbau des Menüs (pt): Cover-Zeile, Fortschritt mit Zeiten, Knöpfe.
     static let coverSize: CGFloat = 46
-    static let coverToBar: CGFloat = 12
+    static let coverToBar: CGFloat = 16
     static let barHeight: CGFloat = 4
     static let barToTimes: CGFloat = 4
     static let timesHeight: CGFloat = 12
@@ -334,7 +334,7 @@ enum LipSpot {
         let s = CGRect(x: 0, y: 0, width: 1512, height: 982)
         let l = lip(screen: s), m = menu(screen: s)
         check("Lippe falsch: \(l)", l == CGRect(x: 1503, y: 444, width: 9, height: 94))
-        check("Menü falsch: \(m)", m == CGRect(x: 1262, y: 418, width: 250, height: 146))
+        check("Menü falsch: \(m)", m == CGRect(x: 1262, y: 414, width: 250, height: 154))
         check("Menühöhe ungerade", Int(menuSize.height) % 2 == 0)
         check("Menü nicht genau mittig zur Lippe", m.midY == l.midY)
         check("Menü deckt die Lippe nicht", m.contains(l))

@@ -189,8 +189,11 @@ enum LayoutProbe {
 /// `edge` Abstand – links, rechts und unten gleich –, Karten untereinander `gap`.
 /// Seitlich kommt die Breite der „Ohren“ der Notch-Form hinzu: Die Fläche ist dort um `NotchShape.earWidth` schmaler als das Fenster.
 enum Raster {
-    static let edge: CGFloat = 12
-    static let gap: CGFloat = 10
+    /// 8-pt-Raster: Rand 16, Abstand zwischen Karten 8, kleine Abstände 4/8.
+    static let edge: CGFloat = 16
+    static let gap: CGFloat = 8
+    /// Innenrand der Karten (halber Schritt des Rasters, 4 × 3).
+    static let cardPad: CGFloat = 12
     /// Beginnt der Inhalt mit einer Textzeile, liegt deren Schrift rund 3 pt unter der Zeilenoberkante (gemessen bei 12–13 pt).
     /// Damit der sichtbare Abstand zum Notch-Streifen `edge` ist, fängt solcher Inhalt um so viel früher an.
     static let textTop: CGFloat = edge - 3
@@ -382,7 +385,7 @@ private struct Tile<Content: View>: View {
             }
             content
         }
-        .padding(13)
+        .padding(Raster.cardPad)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
     }
@@ -779,7 +782,7 @@ struct IslandView: View {
     private var radius: CGFloat {
         switch model.mode {
         case .compact: return 11
-        case .peek: return model.peekNotice?.small == true ? 13 : 20
+        case .peek: return model.peekNotice?.small == true ? 13 : 10 + Raster.edge   // Knöpfe (Kapsel, Radius 10) in den Ecken: konzentrisch
         case .drop, .expanded: return Raster.islandRadius      // Karten in den Ecken: konzentrisch
 
         }
@@ -2044,7 +2047,7 @@ private struct StripTile<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         content
-            .padding(.horizontal, 13).padding(.vertical, 11)
+            .padding(.horizontal, Raster.cardPad).padding(.vertical, 11)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
     }
@@ -2136,7 +2139,7 @@ struct ForecastRow: View {
             }
             .buttonStyle(.plain).modifier(HoverGlow()).help("Wetter-App öffnen").accessibilityLabel("Wetter-App öffnen")
         }
-        .padding(.horizontal, 10).padding(.vertical, 11)
+        .padding(.horizontal, Raster.cardPad).padding(.vertical, 11)
         .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
     }
 }
@@ -2200,7 +2203,7 @@ struct WeekRow: View {
                 }
             }
         }
-        .padding(13)
+        .padding(Raster.cardPad)
         .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
     }
 
@@ -2800,7 +2803,7 @@ struct MusicTile: View {
                     control("forward.fill", "next track", "Nächster Titel")
                 }
             }
-            .padding(.horizontal, 13).padding(.vertical, 9)
+            .padding(.horizontal, Raster.cardPad).padding(.vertical, 9)
             .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
             .accessibilityElement(children: .contain)
         }
@@ -2933,7 +2936,7 @@ struct ShelfView: View {
                 Text("und \(model.shelf.count - 12) weitere").font(Theme.font(11)).foregroundStyle(Theme.faint)
             }
         }
-        .padding(13)
+        .padding(Raster.cardPad)
         .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
     }
 
