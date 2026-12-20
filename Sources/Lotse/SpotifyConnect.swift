@@ -43,7 +43,20 @@ final class SpotifyConnect {
         set { UserDefaults.standard.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "spotifyClientID") }
     }
 
-    var connected: Bool { Keychain.read("spotify-refresh") != nil }
+    /// Beim Start nur aus den Einstellungen geschätzt, ohne Schlüsselbund: Ein Zugriff darauf kann nach einem Neubau
+    /// ein macOS-Fenster öffnen und den Start blockieren. Der Token wird erst gelesen, wenn die Raumwahl ihn braucht.
+    var likelyConnected: Bool { Self.startGuess(clientID: clientID, signedOut: UserDefaults.standard.bool(forKey: "spotifySignedOut")) }
+    nonisolated static func startGuess(clientID: String, signedOut: Bool) -> Bool { !clientID.isEmpty && !signedOut }
+
+    private var refreshToken: String?
+    /// Liest den Token einmal, und zwar nicht auf dem Hauptthread.
+    private func storedRefresh() async -> String? {
+        if let r = refreshToken { return r }
+        let r = await Task.detached(priority: .utility) { Keychain.read("spotify-refresh") }.value
+        refreshToken = r
+        if r == nil, model?.spotifyConnected == true { model?.spotifyConnected = false }
+        return r
+    }
 
     // MARK: Anmelden
 
@@ -66,6 +79,8 @@ final class SpotifyConnect {
 
     func signOut() {
         Keychain.delete("spotify-refresh")
+        refreshToken = nil
+        UserDefaults.standard.set(true, forKey: "spotifySignedOut")
         access = nil
         model?.spotifyDevices = []
         model?.spotifyConnected = false
@@ -125,14 +140,15 @@ final class SpotifyConnect {
             log("Spotify: Token abgelehnt"); return false
         }
         access = (t, Date().addingTimeInterval(TimeInterval((j["expires_in"] as? Int ?? 3600) - 60)))
-        if let rt = j["refresh_token"] as? String { Keychain.write("spotify-refresh", rt) }
+        if let rt = j["refresh_token"] as? String { Keychain.write("spotify-refresh", rt); refreshToken = rt }
+        UserDefaults.standard.set(false, forKey: "spotifySignedOut")
         model?.spotifyConnected = true
         return true
     }
 
     private func bearer() async -> String? {
         if let a = access, a.until > Date() { return a.token }
-        guard let rt = Keychain.read("spotify-refresh"), !clientID.isEmpty else { return nil }
+        guard !clientID.isEmpty, let rt = await storedRefresh() else { return nil }
         return await token(["grant_type": "refresh_token", "refresh_token": rt, "client_id": clientID]) ? access?.token : nil
     }
 
@@ -234,6 +250,12 @@ final class SpotifyConnect {
 
     nonisolated static func selfTest() -> [String] {
         var bad: [String] = []
+        // Start ohne Schlüsselbund: die Schätzung liest ihn nicht.
+        let before = Keychain.reads
+        if !startGuess(clientID: "abc", signedOut: false) || startGuess(clientID: "", signedOut: false) || startGuess(clientID: "abc", signedOut: true) {
+            bad.append("Spotify: Startschätzung falsch")
+        }
+        if Keychain.reads != before { bad.append("Spotify: Startschätzung liest den Schlüsselbund") }
         // Gegengerechnet mit openssl (SHA-256, Base64url ohne „=“).
         if challenge("dBjftJeZ4CVP-mJ92K9ehv7S7Qb7Fe8qDmY_CKwUiZqQ") != "FOqum1LbL5TA1c37ZuJGL2hRpV2lnaJRdSXsl0yYUcw" {
             bad.append("Spotify: PKCE-Prüfwert falsch")
@@ -251,7 +273,11 @@ final class SpotifyConnect {
 enum Keychain {
     private static let service = "local.lotse.app"
 
+    /// Zählt Lesezugriffe, damit der Selbsttest prüfen kann, dass der Start ohne Schlüsselbund auskommt.
+    nonisolated(unsafe) static var reads = 0
+
     static func read(_ key: String) -> String? {
+        reads += 1
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                 kSecAttrAccount as String: key, kSecReturnData as String: true]
         var out: CFTypeRef?
