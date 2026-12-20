@@ -222,17 +222,80 @@ extension Track {
     }
 }
 
+/// Was „Spotify fortsetzen“ tut. Reine Entscheidung, damit sie sich prüfen lässt.
+enum ResumePlan: Equatable {
+    case sonos          // der gewählte Sonos-Raum ist im Netz: dort weiterspielen
+    case playNow        // Spotify läuft: nach vorn holen und weiterspielen
+    case launchThenPlay // Spotify läuft nicht: starten, warten bis bereit, weiterspielen
+
+    /// Ein gemerkter Sonos-Raum zählt nur, wenn er gerade gefunden wird – sonst (anderes Netz, Raum aus) Spotify am Mac.
+    static func decide(sonosActive: String?, rooms: [String], spotifyRunning: Bool) -> ResumePlan {
+        if let id = sonosActive, rooms.contains(id) { return .sonos }
+        return spotifyRunning ? .playNow : .launchThenPlay
+    }
+
+    static func selfTest() -> [String] {
+        var out: [String] = []
+        func check(_ name: String, _ got: ResumePlan, _ want: ResumePlan) { if got != want { out.append("Spotify fortsetzen \(name): \(got) statt \(want)") } }
+        check("Sonos-Raum da", decide(sonosActive: "R1", rooms: ["R1"], spotifyRunning: false), .sonos)
+        check("Sonos-Raum gemerkt, aber nicht im Netz", decide(sonosActive: "R1", rooms: [], spotifyRunning: false), .launchThenPlay)
+        check("Sonos-Raum weg, Spotify läuft", decide(sonosActive: "R1", rooms: ["R2"], spotifyRunning: true), .playNow)
+        check("Spotify läuft", decide(sonosActive: nil, rooms: [], spotifyRunning: true), .playNow)
+        check("Spotify aus", decide(sonosActive: nil, rooms: [], spotifyRunning: false), .launchThenPlay)
+        return out
+    }
+}
+
 extension IslandModel {
     /// „Spotify fortsetzen“: spielt weiter, wo Spotify (oder der gewählte Sonos-Raum) stehen geblieben ist.
-    /// Läuft Spotify nicht, startet es im Hintergrund und spielt danach.
+    /// Spotify kommt dabei sichtbar nach vorn; läuft es nicht, startet es, und Lotse wartet, bis es bereit ist.
     func resumeMusic() {
-        if sonosActive != nil || !NSRunningApplication.runningApplications(withBundleIdentifier: Apps.spotify).isEmpty {
-            musicAction?("play"); return
+        musicHint = nil
+        let running = !NSRunningApplication.runningApplications(withBundleIdentifier: Apps.spotify).isEmpty
+        let plan = ResumePlan.decide(sonosActive: sonosActive, rooms: sonosRooms.map(\.id), spotifyRunning: running)
+        log("Musik-Lippe: Spotify fortsetzen (\(plan))")
+        switch plan {
+        case .sonos:
+            musicAction?("play")
+        case .playNow:
+            Apps.activate(Apps.spotify)
+            spotifyPlay(tries: 1)
+        case .launchThenPlay:
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Apps.spotify) else {
+                musicHint = "Spotify ist auf diesem Mac nicht installiert."; log("Musik-Lippe: Spotify nicht installiert"); return
+            }
+            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { [weak self] _, err in
+                DispatchQueue.main.async {
+                    if let err { self?.musicHint = "Spotify ließ sich nicht starten."; log("Musik-Lippe: Start fehlgeschlagen – \(err.localizedDescription)"); return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self?.spotifyPlay(tries: 6) }
+                }
+            }
         }
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Apps.spotify) else { log("Musik-Lippe: Spotify nicht installiert"); return }
-        let cfg = NSWorkspace.OpenConfiguration(); cfg.activates = false
-        NSWorkspace.shared.openApplication(at: url, configuration: cfg) { [weak self] _, _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { self?.musicAction?("play") }
+    }
+
+    /// Schickt Spotify „play“ und prüft, ob es spielt. Frisch gestartet ist Spotify oft noch nicht bereit – dann nochmal.
+    /// Fehlt die Freigabe unter Automation, sagt das Menü es, statt still nichts zu tun.
+    private func spotifyPlay(tries: Int) {
+        // Läuft die Musik auf dem Mac, gehört sie nicht mehr dem gemerkten Sonos-Raum.
+        sonosActive = nil
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var err: NSDictionary?
+            let state = NSAppleScript(source: "tell application \"Spotify\"\nplay\ndelay 0.4\nreturn player state as string\nend tell")?
+                .executeAndReturnError(&err).stringValue
+            let code = err?[NSAppleScript.errorNumber] as? Int
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if code == -1743 {
+                    self.musicHint = "Lotse darf Spotify nicht steuern: Systemeinstellungen → Datenschutz & Sicherheit → Automation → Lotse → Spotify einschalten."
+                    log("Musik-Lippe: Automation-Freigabe für Spotify fehlt")
+                } else if state == "playing" {
+                    log("Musik-Lippe: Spotify spielt")
+                } else if tries > 1 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.spotifyPlay(tries: tries - 1) }
+                } else {
+                    log("Musik-Lippe: Spotify spielt nicht (\(state ?? "–"), Fehler \(code.map(String.init) ?? "–"))")
+                }
+            }
         }
     }
 }
@@ -391,6 +454,9 @@ struct MusicLipMenu: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Nichts läuft").font(Theme.font(13, .medium)).foregroundStyle(Theme.text)
                     Text("Spotify ist gerade still").font(Theme.font(11)).foregroundStyle(Theme.muted)
+                    if let h = model.musicHint {
+                        Text(h).font(Theme.font(10)).foregroundStyle(Theme.accent).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer(minLength: 0)
             }
