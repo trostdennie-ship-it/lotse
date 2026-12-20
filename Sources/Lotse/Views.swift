@@ -158,7 +158,9 @@ struct GlassPiece<S: InsettableShape>: ViewModifier {
     var dim: Double = 0.0       // zusätzliche Abdunklung hinter klarem Glas, damit weiße Schrift lesbar bleibt
 
     func body(content: Content) -> some View {
-        if style == .liquid {
+        if LayoutProbe.active {
+            content.background(shape.fill(LayoutProbe.card))   // Messbild: Karten einfarbig grün
+        } else if style == .liquid {
             // Weicher Schiefer-Verlauf: heller oben links, dunkler unten rechts, dazu eine kaum sichtbare Lichtkante.
             // (Echtes Glas wirkt auf der dunklen Fläche nur flach grau – der Verlauf gibt den Kacheln Tiefe.)
             content
@@ -183,6 +185,7 @@ struct GlassPiece<S: InsettableShape>: ViewModifier {
 enum LayoutProbe {
     static var active = ProcessInfo.processInfo.environment["LOTSE_PROBE"] == "1"
     static let surface = Color(red: 0, green: 0, blue: 1)
+    static let card = Color(red: 0, green: 1, blue: 0)
 }
 
 /// Einheitliche Abstände in der Insel (gemessen und vereinheitlicht): Inhalt hält zu jedem Rand der Fläche
@@ -194,6 +197,8 @@ enum Raster {
     static let gap: CGFloat = 8
     /// Innenrand der Karten (halber Schritt des Rasters, 4 × 3).
     static let cardPad: CGFloat = 12
+    /// Beginnt eine Karte mit einer Überschrift, fängt sie um die Zeilenluft (3 pt) früher an.
+    static let cardTextTop: CGFloat = cardPad - 3
     /// Beginnt der Inhalt mit einer Textzeile, liegt deren Schrift rund 3 pt unter der Zeilenoberkante (gemessen bei 12–13 pt).
     /// Damit der sichtbare Abstand zum Notch-Streifen `edge` ist, fängt solcher Inhalt um so viel früher an.
     static let textTop: CGFloat = edge - 3
@@ -398,7 +403,7 @@ private struct Tile<Content: View>: View {
             }
             content
         }
-        .padding(Raster.cardPad)
+        .padding([.horizontal, .bottom], Raster.cardPad).padding(.top, Raster.cardTextTop)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
     }
@@ -1893,7 +1898,7 @@ struct AskScene: View {
     /// Der Befehl steht immer vollständig da – kurze direkt, lange in einem scrollbaren Feld.
     @ViewBuilder private var command: some View {
         let long = ask.detail.count > 260 || ask.detail.filter { $0 == "\n" }.count > 3
-        let text = Text(ask.detail).font(Theme.mono(12)).foregroundStyle(Theme.soft)
+        let text = Text(ask.detail).font(Theme.mono(TypeScale.small)).foregroundStyle(Theme.soft)
             .frame(maxWidth: .infinity, alignment: .leading)
             .textSelection(.enabled)
         Group {
@@ -2949,7 +2954,7 @@ struct ShelfView: View {
                 Text("und \(model.shelf.count - 12) weitere").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
             }
         }
-        .padding(Raster.cardPad)
+        .padding([.horizontal, .bottom], Raster.cardPad).padding(.top, Raster.cardTextTop)
         .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
     }
 
@@ -3091,7 +3096,7 @@ struct ClipTile: View {
                 case .text:
                     EmptyView()
                 }
-                Text(Self.line(clip.text)).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.tail).layoutPriority(1)
+                Text(Self.line(clip.text)).font(Theme.font(TypeScale.body)).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.tail).layoutPriority(1)
                 Spacer(minLength: 6)
                 if copied == clip.id {
                     Label("kopiert", systemImage: "checkmark").font(Theme.font(TypeScale.small, .medium)).foregroundStyle(Theme.accent)
@@ -3451,7 +3456,7 @@ struct MixerView: View {
                 .accessibilityLabel(model.muted ? "Ton einschalten" : "Ton ausschalten")
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 18).padding(.vertical, 14)
+            .padding(Raster.cardPad)
             .frame(maxHeight: .infinity)
             .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
             .modifier(Rise(index: 0))
@@ -3480,7 +3485,7 @@ struct MixerView: View {
                 if let t = model.track { playing(t) }
                 if model.outputs.count > 1 { outputs }
             }
-            .padding(14)
+            .padding([.horizontal, .bottom], Raster.cardPad).padding(.top, Raster.cardTextTop)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
             .modifier(Rise(index: 1))
@@ -3554,7 +3559,7 @@ struct MixerView: View {
                 else { Image(systemName: "app.fill").resizable().foregroundStyle(Theme.faint) }
             }
             .frame(width: 22, height: 22)
-            Text(app.name).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.text).lineLimit(1).frame(width: 104, alignment: .leading)
+            Text(app.name).font(Theme.font(TypeScale.body)).foregroundStyle(Theme.text).lineLimit(1).frame(width: 104, alignment: .leading)
             if app.scriptable, let level = app.level {
                 LevelSlider(value: level) { model.setAppLevel?(app.id, $0) }
                 Text("\(Int((level * 100).rounded())) %").font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.soft)

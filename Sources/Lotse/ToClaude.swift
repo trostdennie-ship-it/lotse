@@ -171,7 +171,7 @@ struct ToClaudeView: View {
                         Button { task = p.text(files.count) } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: p.symbol).font(.system(size: 10, weight: .semibold))
-                                Text(p.rawValue).font(Theme.font(TypeScale.body, .medium))
+                                Text(p.rawValue).font(Theme.font(TypeScale.small, .medium))
                             }
                             .foregroundStyle(on ? Theme.onIce : Theme.soft)
                             .lineLimit(1).fixedSize()
@@ -192,7 +192,7 @@ struct ToClaudeView: View {
                         .help("Öffnet eine neue Session in der Claude-App (⌘↩)")
                 }
             }
-            .padding(Raster.cardPad)
+            .padding([.horizontal, .bottom], Raster.cardPad).padding(.top, Raster.cardTextTop)
             .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
         }
         .onAppear {

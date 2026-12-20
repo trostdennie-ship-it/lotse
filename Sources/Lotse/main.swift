@@ -563,9 +563,9 @@ enum Demo {
         }
         let narrow = mode.hasSuffix("-narrow")
         let base = narrow ? String(mode.dropLast(7)) : mode
-        if base == "dock-event" || base == "dock-event-leave" || base == "dock-event-ooo" {
-            if base == "dock-event-ooo" {
-                let start = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date()))!
+        if base == "dock-event" || base == "dock-event-leave" || base == "dock-event-ooo" || base == "dock-event-ooo-laeuft" {
+            if base.hasPrefix("dock-event-ooo") {
+                let start = Calendar.current.date(byAdding: .day, value: base.hasSuffix("laeuft") ? -1 : 1, to: Calendar.current.startOfDay(for: Date()))!
                 m.events = [CalEvent(id: "ooo", title: "OOO", start: start, end: Calendar.current.date(byAdding: .day, value: 14, to: start)!,
                                      color: Theme.accent, joinURL: nil)]
             }
