@@ -45,7 +45,7 @@ struct DockShelfView: View {
         let items = Array(model.shelf.prefix(DockShelfLayout.shown))
         HStack(spacing: DockShelfLayout.spacing) {
             if items.isEmpty {
-                HStack(spacing: 7) {
+                HStack(spacing: 8) {
                     Image(systemName: "tray.and.arrow.down.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
                     Text("Hier ablegen").font(Theme.font(TypeScale.body, .medium)).foregroundStyle(DockInk.primary)
                 }

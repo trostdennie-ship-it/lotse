@@ -392,8 +392,8 @@ private struct Tile<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 Image(systemName: icon).font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.soft)
                 Text(title).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text).lineLimit(1).fixedSize()
                 Spacer(minLength: 4)
@@ -849,7 +849,7 @@ struct IslandView: View {
                     if model.wave == .outline {
                         OutlineGlow(radius: radius)
                     } else {
-                        WorkWave(style: model.wave).frame(height: 22).padding(.horizontal, 10).offset(y: 19 + (model.hasNotch ? IslandView.chin : 0))
+                        WorkWave(style: model.wave).frame(height: 22).padding(.horizontal, 12).offset(y: 19 + (model.hasNotch ? IslandView.chin : 0))
                     }
                 }
                 .allowsHitTesting(false).transition(.opacity)
@@ -1211,7 +1211,7 @@ struct TopRow: View {
     }
 
     private var tabs: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 4) {
             tab(.home, "house.fill", "Überblick")
             if model.shows("tab.work") { tab(.work, "timer", "Fokus, Zwischenablage, Termine") }
             if model.shows("tab.mix") { tab(.mix, "slider.horizontal.3", "Lautstärke") }
@@ -1275,7 +1275,7 @@ struct TopRow: View {
                     Text(note.range(of: "fertig in ").map { String(note[$0.lowerBound...]) } ?? note).fixedSize()
                     Text(note)
                 }
-                .font(Theme.system(TypeScale.small)).foregroundStyle(Theme.faint).lineLimit(1).padding(.trailing, 6)
+                .font(Theme.system(TypeScale.small)).foregroundStyle(Theme.faint).lineLimit(1).padding(.trailing, 8)
             }
             tool("wifi", "WLAN-Einstellungen öffnen") {
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.wifi-settings-extension")!)
@@ -1284,7 +1284,7 @@ struct TopRow: View {
         } else if case .recording(let since) = model.recState, model.mode == .compact {
             // Ein laufender Mitschnitt hat Vorrang vor allem anderen – er darf nie unbemerkt weiterlaufen.
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                HStack(spacing: 5) {
+                HStack(spacing: 4) {
                     Circle().fill(RecordTile.red).frame(width: 7, height: 7)
                     Text(Fmt.elapsed(ctx.date.timeIntervalSince(since))).font(Theme.bar).monospacedDigit().foregroundStyle(Theme.text)
                 }
@@ -1298,7 +1298,7 @@ struct TopRow: View {
         } else if model.unread > 0, model.mode == .compact {
             Text("\(min(model.unread, 99))")
                 .font(Theme.system(TypeScale.small, .semibold)).monospacedDigit().foregroundStyle(Theme.onIce)
-                .padding(.horizontal, 5).frame(minWidth: 17, minHeight: 17)
+                .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
                 .background(Capsule().fill(Theme.ice))
         } else if model.focusRunning, model.mode == .compact {
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
@@ -1309,7 +1309,7 @@ struct TopRow: View {
                 }
             }
         } else if model.mode == .compact, let s = workingForTrail {
-            HStack(spacing: 7) {
+            HStack(spacing: 8) {
                 // Hat Claude einen Plan, füllt sich mit jedem erledigten Schritt ein schmaler Balken.
                 if s.planTotal > 0 {
                     PlanFill(done: s.planDone, total: s.planTotal)
@@ -1490,9 +1490,9 @@ struct PeekView: View {
                 } else if notice.kind == .calendar, let e = notice.event {
                     CalendarPeek(model: model, notice: notice, event: e)
                 } else if let s = doneSession {
-                    VStack(alignment: .leading, spacing: 11) {
+                    VStack(alignment: .leading, spacing: 12) {
                         DoneScene(model: model, session: s, staged: true)
-                        buttons.padding(.leading, 62).modifier(SlideIn(delay: 0.95))
+                        buttons.padding(.leading, 60).modifier(SlideIn(delay: 0.95))
                     }
                 } else {
                     plain
@@ -1523,8 +1523,8 @@ struct PeekView: View {
                 // Die Kachel hat keine Zeilenluft wie der Text daneben: um diese tiefer, dann stehen beide auf `edge`.
                 AppIcon(id: notice.appID, size: 34).padding(.top, Raster.edge - Raster.textTop)
             }
-            VStack(alignment: .leading, spacing: 9) {
-                VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
                     if model.hasNotch || notice.kind == .system {
                         Text(notice.title).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
                     } else {
@@ -1570,15 +1570,15 @@ struct CalendarPeek: View {
 
     /// Eine Kennzeile (wie bald, von wann bis wann), der Titel groß, Eckdaten als Marken, Knöpfe rechts.
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 Circle().fill(event.color).frame(width: 7, height: 7)
                 Text((started ? "BEGINNT JETZT" : "IN \(minutes) MIN") + " · " + span)
                     .font(Theme.font(TypeScale.caption, .semibold)).tracking(0.7).monospacedDigit().foregroundStyle(Theme.accent)
             }
             Text(title).font(Theme.font(TypeScale.display, .semibold)).foregroundStyle(Theme.text)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            HStack(alignment: .center, spacing: 6) {
+            HStack(alignment: .center, spacing: 8) {
                 if let s = event.role.symbol { chip(s, event.role.title) }
                 if !place.isEmpty { chip(event.joinURL != nil ? "video.fill" : "mappin.and.ellipse", place) }
                 chip("clock", duration)
@@ -1727,7 +1727,7 @@ struct DeviceCard: View {
             }
             .frame(width: 62, height: 37)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(Theme.font(TypeScale.title, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
                 Text(subtitle).font(Theme.font(TypeScale.small)).foregroundStyle(kind == "mail" ? Theme.soft : Theme.accent).lineLimit(1)
             }
@@ -1772,8 +1772,8 @@ struct DoneScene: View {
             } else {
                 Mascot(size: 46, state: .arriving(since: session.doneAt ?? .distantPast))
             }
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 7) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
                     Dot(color: Theme.accent)
                     Text(session.project).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
                     Text(took).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
@@ -1805,8 +1805,8 @@ struct AskScene: View {
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             if staged { StagedMascot(size: 60) { _ in .waiting } } else { Mascot(size: 60, state: .waiting) }
-            VStack(alignment: .leading, spacing: 9) {
-                HStack(spacing: 7) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
                     Dot(pulsing: true)
                     Text(ask.project).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
                     Text(sentence).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
@@ -1814,7 +1814,7 @@ struct AskScene: View {
                 .modifier(SlideIn(delay: 0.78, active: staged))
                 if ask.isQuestion {
                     questions.modifier(SlideIn(delay: 0.86, active: staged))
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Button("In Claude beantworten") { openInClaude() }
                             .buttonStyle(CapsuleStyle(primary: true, compact: true))
                         Text("⌃⌥J").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
@@ -1828,7 +1828,7 @@ struct AskScene: View {
                 }
                 if !ask.isQuestion, !ask.detail.isEmpty { command.modifier(SlideIn(delay: 0.9, active: staged)) }
                 if risky {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11))
                         Text("Vorsicht: \(ask.tool == "Bash" ? "Dieser Befehl" : "Diese Aktion") \(ask.risk). Bitte erst lesen.")
                             .font(Theme.font(TypeScale.small)).fixedSize(horizontal: false, vertical: true)
@@ -1864,15 +1864,15 @@ struct AskScene: View {
     /// Claudes Fragen im Wortlaut, darunter die Antwortmöglichkeiten – bewusst als schlichte Liste ohne
     /// Auswahlzeichen: Beantwortet wird in Claude, weil Lotse die Auswahl nicht zurückgeben kann.
     private var questions: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(ask.questions.prefix(3).enumerated()), id: \.element.id) { i, q in
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text(q.text).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text)
                         .lineLimit(4).fixedSize(horizontal: false, vertical: true)
                     if !q.options.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(Array(q.options.prefix(4).enumerated()), id: \.offset) { _, o in
-                                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
                                     Text("–").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
                                     Text(o).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.soft).lineLimit(1)
                                 }
@@ -1891,7 +1891,7 @@ struct AskScene: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 11).padding(.vertical, 9)
+        .padding(.horizontal, 12).padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.raised))
     }
 
@@ -1903,9 +1903,9 @@ struct AskScene: View {
             .textSelection(.enabled)
         Group {
             if long {
-                ScrollView { text.padding(.horizontal, 10).padding(.vertical, 7) }.frame(height: 104)
+                ScrollView { text.padding(.horizontal, 12).padding(.vertical, 8) }.frame(height: 104)
             } else {
-                text.fixedSize(horizontal: false, vertical: true).padding(.horizontal, 10).padding(.vertical, 7)
+                text.fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.vertical, 8)
             }
         }
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.raised))
@@ -1916,7 +1916,7 @@ struct AskScene: View {
 
     /// Knopftext mit leise danebengestelltem Tastenkürzel.
     private func keyed(_ title: String, _ keys: String) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             Text(title)
             if !keys.isEmpty { Text(keys).font(Theme.font(TypeScale.small)).opacity(0.6) }
         }
@@ -1938,7 +1938,7 @@ struct AskScene: View {
 
 struct DropHint: View {
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Image(systemName: "tray.and.arrow.down.fill").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.accent)
             Text("Hier loslassen, um zu parken").font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text)
         }
@@ -1958,9 +1958,9 @@ struct DropTargets: View {
         if list.isEmpty {
             DropHint()
         } else {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: 8) {
                 park.frame(width: 170)
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text("AN SESSION GEBEN").font(Theme.font(TypeScale.caption, .semibold)).tracking(0.7).foregroundStyle(Theme.faint)
                         .padding(.leading, 4).padding(.bottom, 1)
                     ForEach(list) { s in row(s) }
@@ -1989,9 +1989,9 @@ struct DropTargets: View {
     private func row(_ s: ClaudeSession) -> some View {
         let on = model.dropTarget == s.id
         let state = s.status == .working ? "arbeitet" : s.status == .waiting ? "wartet auf dich" : "fertig · " + Fmt.ago(s.doneAt ?? s.updated, now: model.now)
-        return HStack(spacing: 10) {
+        return HStack(spacing: 8) {
             Mascot(size: 26, state: s.status == .waiting ? .waiting : s.status == .working ? .sailing : .idle, lit: true)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(s.project).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(on ? Theme.onIce : Theme.text).lineLimit(1)
                 Text(state).font(Theme.font(TypeScale.small)).foregroundStyle(on ? Theme.onIce.opacity(0.7) : Theme.faint).lineLimit(1)
             }
@@ -2000,7 +2000,7 @@ struct DropTargets: View {
                 Image(systemName: "arrow.turn.down.left").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.onIce)
             }
         }
-        .padding(.horizontal, 10).frame(height: 38)
+        .padding(.horizontal, 12).frame(height: 38)
         .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(on ? Theme.ice : Theme.raised))
         .background(GeometryReader { g in
             Color.clear.onAppear { model.dropFrames[s.id] = g.frame(in: .global) }
@@ -2065,7 +2065,7 @@ private struct StripTile<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         content
-            .padding(.horizontal, Raster.cardPad).padding(.vertical, 11)
+            .padding(.horizontal, Raster.cardPad).padding(.vertical, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
     }
@@ -2076,12 +2076,12 @@ struct StripMusic: View {
     var body: some View {
         StripTile {
             if let t = model.track {
-                HStack(spacing: 11) {
+                HStack(spacing: 12) {
                     Cover(image: t.artwork, size: 52, radius: 9)
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(t.title).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
                         Text(t.artist).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
-                        HStack(spacing: 2) {
+                        HStack(spacing: 4) {
                             control(t.isPlaying ? "pause.fill" : "play.fill", "playpause", t.isPlaying ? "Pause" : "Wiedergabe")
                             control("forward.fill", "next track", "Nächster Titel")
                         }
@@ -2140,7 +2140,7 @@ struct ForecastRow: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(Array(model.forecast.prefix(8).enumerated()), id: \.element.id) { i, h in
-                VStack(spacing: 5) {
+                VStack(spacing: 4) {
                     Text(i == 0 ? "jetzt" : Fmt.time.string(from: h.time).prefix(2) + " Uhr")
                         .font(Theme.font(TypeScale.small)).foregroundStyle(i == 0 ? Theme.text : Theme.muted)
                     Image(systemName: h.symbol).symbolRenderingMode(.multicolor).font(.system(size: 15)).frame(height: 18)
@@ -2157,7 +2157,7 @@ struct ForecastRow: View {
             }
             .buttonStyle(.plain).modifier(HoverGlow()).help("Wetter-App öffnen").accessibilityLabel("Wetter-App öffnen")
         }
-        .padding(.horizontal, Raster.cardPad).padding(.vertical, 11)
+        .padding(.horizontal, Raster.cardPad).padding(.vertical, 12)
         .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
     }
 }
@@ -2182,14 +2182,14 @@ struct WeekRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 Image(systemName: "calendar").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.soft)
                 Text("Die nächsten sieben Tage").font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text)
                 Spacer()
                 // Nur anbieten, wenn überhaupt ein Kalender als Arbeit oder privat markiert ist.
                 if model.week.contains(where: { $0.role != .none }) {
-                    HStack(spacing: 2) {
+                    HStack(spacing: 4) {
                         ForEach([CalRole.none, .work, .personal], id: \.self) { r in
                             Button { model.setWeekRole(r) } label: {
                                 Text(r == .none ? "Alle" : r.title).font(Theme.font(TypeScale.caption, .medium))
@@ -2216,7 +2216,7 @@ struct WeekRow: View {
             if model.calendarDenied {
                 Text("Kein Kalenderzugriff.").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted)
             } else {
-                HStack(alignment: .top, spacing: 6) {
+                HStack(alignment: .top, spacing: 8) {
                     ForEach(Array(days.enumerated()), id: \.element) { i, day in column(day, today: i == 0) }
                 }
             }
@@ -2231,7 +2231,7 @@ struct WeekRow: View {
         let all = events(on: day)
         let list = today ? all.filter { $0.allDay || $0.end > model.now } : all
         let gone = all.count - list.count
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 8) {
             Text(Self.head.string(from: day).replacingOccurrences(of: ".", with: "", options: [], range: nil).uppercased() + ".")
                 .font(Theme.font(TypeScale.caption, .semibold)).foregroundStyle(today ? Theme.accent : Theme.muted)
             Rectangle().fill(today ? Theme.accent.opacity(0.6) : Theme.line).frame(height: 1)
@@ -2289,7 +2289,7 @@ struct StripDate: View {
                     Text("\(Calendar.current.component(.day, from: model.now))")
                         .font(Theme.font(TypeScale.figure, .light)).monospacedDigit().foregroundStyle(Theme.text)
                 }
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 4) {
                     if let e = model.nextEvent {
                         e.marked(discreet: model.discreet).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(2)
                         Text(when(e)).font(Theme.font(TypeScale.small)).monospacedDigit()
@@ -2297,7 +2297,7 @@ struct StripDate: View {
                         if let url = e.joinURL, e.start.timeIntervalSince(model.now) < 15 * 60 {
                             // Erst in den letzten fünf Minuten wird er zum hellsten Knopf.
                             Button("Beitreten") { NSWorkspace.shared.open(url) }
-                                .buttonStyle(CapsuleStyle(primary: e.start.timeIntervalSince(model.now) < 5 * 60, compact: true)).padding(.top, 3)
+                                .buttonStyle(CapsuleStyle(primary: e.start.timeIntervalSince(model.now) < 5 * 60, compact: true)).padding(.top, 4)
                         }
                     } else {
                         Text(model.calendarDenied ? "Kein Kalenderzugriff" : "Nichts geplant").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted)
@@ -2322,7 +2322,7 @@ struct StripTimer: View {
     @ObservedObject var model: IslandModel
     var body: some View {
         StripTile {
-            VStack(spacing: 7) {
+            VStack(spacing: 8) {
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                     Text(Fmt.clock(model.focusRemaining(at: ctx.date)))
                         .font(Theme.font(TypeScale.display, .light)).monospacedDigit().foregroundStyle(Theme.text)
@@ -2342,7 +2342,7 @@ private struct Hint: View {
     var button: String
     var url: String
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(text).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             Button(button) { NSWorkspace.shared.open(URL(string: url)!) }.buttonStyle(CapsuleStyle(compact: true))
         }
@@ -2398,7 +2398,7 @@ struct ClaudeTile: View {
                 }
                 if !model.limits.isEmpty {
                     if !model.sessions.isEmpty { Rectangle().fill(Theme.line).frame(height: 1) }
-                    HStack(spacing: 18) {
+                    HStack(spacing: 16) {
                         ForEach(model.limits) { l in Meter(limit: l, now: model.now) }
                     }
                 }
@@ -2425,10 +2425,10 @@ struct ClaudeTile: View {
         let waiting = s.status == .waiting
         let second = waiting ? (s.message.isEmpty ? "Wartet auf deine Eingabe." : s.message)
             : s.status == .working ? s.detail : (s.summary.isEmpty ? "" : s.summary)
-        return HStack(alignment: .center, spacing: 11) {
+        return HStack(alignment: .center, spacing: 12) {
             Mascot(size: 25, state: s.status == .working ? .sailing : waiting ? .waiting : .idle)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 7) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
                     Text(s.project).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
                     Text(sentence(s)).font(Theme.font(TypeScale.small)).foregroundStyle(waiting ? Theme.accent : Theme.muted).lineLimit(1)
                 }
@@ -2454,7 +2454,7 @@ struct ClaudeTile: View {
                 Text(Fmt.ago(s.updated, now: model.now)).font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.faint)
             }
         }
-        .padding(.vertical, 1)
+        
         .contentShape(Rectangle())
         .opacity(s.status == .done ? 0.78 : 1)
     }
@@ -2493,7 +2493,7 @@ struct ClaudeTile: View {
         HStack(alignment: .center, spacing: 16) {
             if boat { Mascot(size: 54, state: s.status == .working ? .sailing : s.status == .waiting ? .waiting : .idle) }
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 7) {
+                HStack(spacing: 8) {
                     Dot(color: s.status == .done ? Theme.faint : Theme.accent, pulsing: s.status != .done).id("\(s.id)-\(s.status)")
                     Text(s.project).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
                     Text(sentence(s)).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
@@ -2502,7 +2502,7 @@ struct ClaudeTile: View {
                 if !chip.isEmpty {
                     Text(chip).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.soft)
                         .lineLimit(1).truncationMode(.tail)
-                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
                         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.raised))
                 }
                 Text(meta(s)).font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.faint).lineLimit(1)
@@ -2527,7 +2527,7 @@ struct ClaudeTile: View {
 
     /// Weitere Sessions: eine Zeile mit kleinem Boot.
     private func row(_ s: ClaudeSession) -> some View {
-        HStack(spacing: 9) {
+        HStack(spacing: 8) {
             Mascot(size: 25, state: s.status == .working ? .sailing : s.status == .waiting ? .waiting : .idle)
             Text(s.project).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text).lineLimit(1)
             Text(s.status == .working && !s.detail.isEmpty ? s.detail : sentence(s))
@@ -2669,8 +2669,8 @@ struct Meter: View {
     private var high: Bool { limit.percent >= 80 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
                 Text(limit.label).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
                 Spacer(minLength: 4)
                 Text("\(Int(limit.percent.rounded())) %").font(Theme.font(TypeScale.small, .semibold)).monospacedDigit()
@@ -2733,14 +2733,14 @@ struct CalendarTile: View {
                 let later = model.events.filter { cal.isDate($0.start, inSameDayAs: next) }
                 if d.events.count < 5, !later.isEmpty {
                     Text(d.label == "Heute" ? "MORGEN" : "ÜBERMORGEN").font(Theme.font(TypeScale.caption, .semibold)).tracking(0.6)
-                        .foregroundStyle(Theme.faint).padding(.top, 6)
+                        .foregroundStyle(Theme.faint).padding(.top, 8)
                     list(Array(later.prefix(6 - d.events.count)), lead: nil)
                 }
             } else {
                 if let e = open.first { lead(e) }
                 let rest = d.events.filter { $0.id != open.first?.id }
                 if !rest.isEmpty {
-                    if open.first != nil { Rectangle().fill(Theme.line).frame(height: 1).padding(.vertical, 1) }
+                    if open.first != nil { Rectangle().fill(Theme.line).frame(height: 1) }
                     list(rest, lead: nil)
                 }
             }
@@ -2756,7 +2756,7 @@ struct CalendarTile: View {
     /// Der nächste Termin groß, mit Countdown und – kurz vorher – dem Knopf zum Beitreten.
     private func lead(_ e: CalEvent) -> some View {
         HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text("\(Fmt.time.string(from: e.start)) bis \(Fmt.time.string(from: e.end))")
                     .font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.faint)
                 e.marked(discreet: model.discreet).font(Theme.font(TypeScale.title)).foregroundStyle(Theme.text).lineLimit(1)
@@ -2779,7 +2779,7 @@ struct CalendarTile: View {
 
     /// Alle Termine des Tages in Reihenfolge; Vergangenes tritt zurück. Bei vielen Terminen scrollbar.
     @ViewBuilder private func list(_ events: [CalEvent], lead: CalEvent?) -> some View {
-        let rows = VStack(alignment: .leading, spacing: 7) {
+        let rows = VStack(alignment: .leading, spacing: 8) {
             ForEach(events) { e in
                 let past = e.end <= model.now
                 HStack(spacing: 8) {
@@ -2808,20 +2808,20 @@ struct MusicTile: View {
 
     var body: some View {
         if let t = model.track {
-            HStack(spacing: 11) {
+            HStack(spacing: 12) {
                 Cover(image: t.artwork, size: 34, radius: 9)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(t.title).font(Theme.font(TypeScale.body)).foregroundStyle(Theme.text).lineLimit(1)
                     Text(t.artist).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     control("backward.fill", "previous track", "Vorheriger Titel")
                     control(t.isPlaying ? "pause.fill" : "play.fill", "playpause", t.isPlaying ? "Pause" : "Wiedergabe", size: 30)
                     control("forward.fill", "next track", "Nächster Titel")
                 }
             }
-            .padding(.horizontal, Raster.cardPad).padding(.vertical, 9)
+            .padding(.horizontal, Raster.cardPad).padding(.vertical, 8)
             .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
             .accessibilityElement(children: .contain)
         }
@@ -2851,7 +2851,7 @@ struct NotificationsTile: View {
                      button: "Einstellungen öffnen",
                      url: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
             } else if model.notices.isEmpty {
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     Text(model.cleared.isEmpty ? "Alles ruhig." : "Mitteilungen geleert.")
                         .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted)
                     if !model.cleared.isEmpty {
@@ -2862,19 +2862,19 @@ struct NotificationsTile: View {
                 VStack(spacing: 0) {
                     let items = Array(model.notices.prefix(all ? 8 : 3))
                     ForEach(Array(items.enumerated()), id: \.element.id) { i, n in
-                        if i > 0 { Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 34).padding(.vertical, 7) }
+                        if i > 0 { Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 32).padding(.vertical, 8) }
                         // Die Zeile selbst tut nichts – rechts stehen zwei kleine Knöpfe: öffnen oder abhaken.
-                        HStack(spacing: 6) {
-                            HStack(spacing: 10) {
+                        HStack(spacing: 8) {
+                            HStack(spacing: 8) {
                                 if n.card == "mail" {
                                     Image(systemName: "envelope.fill").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.accent)
                                         .frame(width: 24, height: 24).background(Circle().fill(Theme.raised))
                                 } else {
                                     AppIcon(id: n.appID, size: 24)
                                 }
-                                VStack(alignment: .leading, spacing: 1) {
+                                VStack(alignment: .leading, spacing: 4) {
                                     // Absender und Zeit stehen auf der Grundlinie des Titels, nicht mittig daneben.
-                                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                    HStack(alignment: .firstTextBaseline, spacing: 8) {
                                         Text(model.silent ? n.appName : n.title).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text).lineLimit(1)
                                         Spacer(minLength: 6)
                                         Text("\(n.appName) · \(Fmt.ago(n.date, now: model.now))")
@@ -2907,7 +2907,7 @@ struct NotificationsTile: View {
                         } label: {
                             Text(all ? "Weniger zeigen" : "\(min(model.notices.count, 8) - 3) weitere zeigen")
                                 .font(Theme.font(TypeScale.small, .medium)).foregroundStyle(Theme.muted)
-                                .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 34).padding(.top, 9)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 32).padding(.top, 8)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -2930,8 +2930,8 @@ struct ShelfView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 Image(systemName: "tray.full.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.soft)
                 Text("Ablage").font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text)
                 Text(note).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint).lineLimit(1)
@@ -2960,7 +2960,7 @@ struct ShelfView: View {
 
     private func tile(_ item: ShelfItem) -> some View {
         let on = hovered == item.id
-        return VStack(spacing: 5) {
+        return VStack(spacing: 4) {
             ZStack(alignment: .topTrailing) {
                 Group {
                     if Stow.isImage(item.url), let img = Stow.thumbnail(item.url, size: 160) {
@@ -2991,7 +2991,7 @@ struct ShelfView: View {
             Text(item.url.lastPathComponent).font(Theme.font(TypeScale.caption)).foregroundStyle(Theme.soft)
                 .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity)
         }
-        .padding(.vertical, 7).padding(.horizontal, 4)
+        .padding(.vertical, 8).padding(.horizontal, 4)
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(on ? 0.10 : 0)))
         .contentShape(Rectangle())
         .onHover { inside in hovered = inside ? item.id : (hovered == item.id ? nil : hovered) }
@@ -3040,7 +3040,7 @@ struct ClipTile: View {
                     .buttonStyle(.plain).font(Theme.font(TypeScale.small, .medium)).foregroundStyle(Theme.muted))) {
             // Die Suche erscheint erst, wenn es etwas zu durchsuchen gibt.
             if model.clipboardOn, model.clips.count > 4 {
-                HStack(spacing: 5) {
+                HStack(spacing: 4) {
                     Image(systemName: "magnifyingglass").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.faint)
                     TextField("Suchen", text: $query).textFieldStyle(.plain).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.text)
                         .accessibilityLabel("Zwischenablage durchsuchen")
@@ -3066,10 +3066,10 @@ struct ClipTile: View {
                 // Bis acht Einträge passen ohne Rollen; erst darüber wird die Liste rollbar.
                 Group {
                     if found.count <= 7 {
-                        VStack(spacing: 2) { ForEach(found) { clip in row(clip) } }
+                        VStack(spacing: 4) { ForEach(found) { clip in row(clip) } }
                     } else {
                         ScrollView(.vertical, showsIndicators: false) {
-                            VStack(spacing: 2) { ForEach(found) { clip in row(clip) } }
+                            VStack(spacing: 4) { ForEach(found) { clip in row(clip) } }
                         }
                     }
                 }
@@ -3105,7 +3105,7 @@ struct ClipTile: View {
                     Text(Fmt.ago(clip.date, now: model.now)).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint).fixedSize()
                 }
             }
-            .padding(.horizontal, 6).frame(height: 26)
+            .padding(.horizontal, 8).frame(height: 26)
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(hovered == clip.id ? 0.10 : 0)))
             .contentShape(Rectangle())
         }
@@ -3141,7 +3141,7 @@ struct RecordTile: View {
         Tile(icon: "waveform", title: "Mitschnitt", info: info) {
             switch model.recState {
             case .recording(let since):
-                HStack(spacing: 9) {
+                HStack(spacing: 8) {
                     Dot(color: Self.red, pulsing: true)
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
                         Text(Fmt.elapsed(ctx.date.timeIntervalSince(since)))
@@ -3155,15 +3155,15 @@ struct RecordTile: View {
                 Text(model.recState == .saving ? "Wird gespeichert …" : "Startet …")
                     .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).frame(maxHeight: .infinity)
             case .done(let url):
-                VStack(alignment: .leading, spacing: 7) {
+                VStack(alignment: .leading, spacing: 8) {
                     switch model.transcript {
                     case .working(let step):
-                        HStack(spacing: 6) {
+                        HStack(spacing: 8) {
                             ProgressView().controlSize(.small).scaleEffect(0.6).frame(width: 12, height: 12)
                             Text(step).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
                         }
                     case .ready(let text):
-                        HStack(spacing: 6) {
+                        HStack(spacing: 8) {
                             Button("Text") { NSWorkspace.shared.open(text) }.buttonStyle(CapsuleStyle(compact: true)).fixedSize()
                                 .help("Das Transkript öffnen")
                             Button("An Claude") { model.askClaude?(text) }.buttonStyle(CapsuleStyle(primary: true, compact: true)).fixedSize()
@@ -3175,20 +3175,20 @@ struct RecordTile: View {
                         Button("Mitschreiben") { model.transcribe?(url) }.buttonStyle(CapsuleStyle(compact: true))
                             .help("Schreibt den Mitschnitt auf diesem Mac mit")
                     }
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Button("Zeigen") { NSWorkspace.shared.activateFileViewerSelecting([url]) }.buttonStyle(CapsuleStyle(compact: true))
                         Button("Neu") { model.toggleRecording?() }.buttonStyle(CapsuleStyle(compact: true))
                     }
                 }
             case .failed(let why):
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text(why).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.warn).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     Button("Nochmal") { model.toggleRecording?() }.buttonStyle(CapsuleStyle(compact: true))
                 }
             case .idle:
-                VStack(alignment: .leading, spacing: 7) {
+                VStack(alignment: .leading, spacing: 8) {
                     Button { model.toggleRecording?() } label: {
-                        HStack(spacing: 6) { Circle().fill(Self.red).frame(width: 7, height: 7); Text("Ton aufnehmen") }
+                        HStack(spacing: 8) { Circle().fill(Self.red).frame(width: 7, height: 7); Text("Ton aufnehmen") }
                     }
                     .buttonStyle(CapsuleStyle(compact: true))
                     .help("Nimmt den Ton des Macs und dein Mikrofon auf – kein Bild")
@@ -3207,7 +3207,7 @@ struct FocusTile: View {
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
                 let left = model.focusRemaining(at: ctx.date)
                 let total = TimeInterval(model.focusMinutes * 60)
-                VStack(spacing: 10) {
+                VStack(spacing: 8) {
                     Text(Fmt.clock(left)).font(Theme.font(TypeScale.figureL, .light)).monospacedDigit().foregroundStyle(Theme.text)
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
@@ -3220,7 +3220,7 @@ struct FocusTile: View {
                 // Uhr, Balken und Knöpfe bilden einen Block in der Mitte statt oben und unten zu kleben.
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
-            HStack(spacing: 7) {
+            HStack(spacing: 8) {
                 if model.focusRunning || model.focusPaused != nil {
                     Button { model.focusReset() } label: { Image(systemName: "arrow.counterclockwise") }.buttonStyle(RoundStyle(size: 26))
                         .help("Zurücksetzen").accessibilityLabel("Fokus zurücksetzen")
@@ -3271,7 +3271,7 @@ struct StowView: View {
                         big("paperplane.fill", "Senden", "JPEG, 1280 px") { model.runStow(.send) }
                         big("printer.fill", "Drucken", "PDF, A4") { model.runStow(.print) }
                     }
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         ForEach(Stow.formats, id: \.ext) { f in
                             Button(f.label) { model.runStow(.format(f.ext)) }.buttonStyle(CapsuleStyle(compact: true, fill: true))
                         }
@@ -3298,7 +3298,7 @@ struct StowView: View {
     }
 
     private var stack: some View {
-        VStack(spacing: 9) {
+        VStack(spacing: 8) {
             ZStack {
                 ForEach(Array(model.stowFiles.prefix(3).enumerated().reversed()), id: \.offset) { i, url in
                     Group {
@@ -3315,7 +3315,7 @@ struct StowView: View {
             .frame(height: 92)
             Text(model.stowFiles.count == 1 ? model.stowFiles[0].lastPathComponent : "\(model.stowFiles.count) Bilder")
                 .font(Theme.font(TypeScale.small, .medium)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.middle)
-                .padding(.horizontal, 10).frame(height: 22).background(Capsule().fill(Theme.raised))
+                .padding(.horizontal, 12).frame(height: 22).background(Capsule().fill(Theme.raised))
         }
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -3326,7 +3326,7 @@ struct StowView: View {
         let on = hovered == title
         let shape = RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)
         return Button(action: action) {
-            VStack(spacing: 9) {
+            VStack(spacing: 8) {
                 Image(systemName: icon).font(.system(size: 15, weight: .medium))
                     .foregroundStyle(on ? Theme.onIce : Theme.accent)
                     .frame(width: 40, height: 40)
@@ -3338,7 +3338,7 @@ struct StowView: View {
                 }
                 .lineLimit(1)
             }
-            .frame(maxWidth: .infinity).padding(.vertical, 14)
+            .frame(maxWidth: .infinity).padding(.vertical, 16)
             .background {
                 if on {
                     shape.fill(LinearGradient(colors: Theme.tones.chosen,
@@ -3445,7 +3445,7 @@ struct MixerView: View {
         HStack(alignment: .top, spacing: Raster.gap) {
             // Links: die Gesamtlautstärke
             // Die Scheibe selbst ist der Regler, ein zweiter Schieber wäre doppelt.
-            VStack(spacing: 14) {
+            VStack(spacing: 16) {
                 Spacer(minLength: 0)
                 VolumeDial(value: model.volume, muted: model.muted, enabled: model.volumeAdjustable) { model.setVolume?($0) }
                 Button { model.setMuted?(!model.muted) } label: {
@@ -3496,9 +3496,9 @@ struct MixerView: View {
 
     /// Was gerade läuft – mit Cover und Steuerung.
     private func playing(_ t: Track) -> some View {
-        HStack(spacing: 11) {
+        HStack(spacing: 12) {
             Cover(image: t.artwork, size: 40, radius: 9)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(t.title).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
                 Text(t.artist).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
             }
@@ -3509,7 +3509,7 @@ struct MixerView: View {
                 control("forward.fill", "next track", "Nächster Titel")
             }
         }
-        .padding(.horizontal, 10).padding(.vertical, 8)
+        .padding(.horizontal, 12).padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.raised))
     }
 
@@ -3523,23 +3523,23 @@ struct MixerView: View {
 
     /// Wohin der Ton geht – ein Klick schaltet um.
     private var outputs: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 Image(systemName: "hifispeaker.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.soft)
                 Text("Ausgabe").font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text)
             }
             // Eine Zeile je Gerät, damit auch lange Namen ganz zu lesen sind.
-            VStack(spacing: 5) {
+            VStack(spacing: 4) {
                 ForEach(model.outputs.prefix(4)) { o in
                     Button { model.setOutput?(o) } label: {
-                        HStack(spacing: 7) {
+                        HStack(spacing: 8) {
                             Image(systemName: o.symbol).font(.system(size: 10, weight: .medium)).frame(width: 14)
                             Text(o.name).font(Theme.font(TypeScale.small, o.current ? .semibold : .regular)).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 0)
                             if o.current { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)) }
                         }
                         .foregroundStyle(o.current ? Theme.onIce : Theme.soft)
-                        .padding(.horizontal, 10).frame(height: 26)
+                        .padding(.horizontal, 12).frame(height: 26)
                         .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
                             .fill(o.current ? AnyShapeStyle(Theme.ice) : AnyShapeStyle(Theme.raised)))
                         .contentShape(Rectangle())
@@ -3553,7 +3553,7 @@ struct MixerView: View {
     }
 
     private func row(_ app: MixApp) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Group {
                 if let url = app.url { Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable() }
                 else { Image(systemName: "app.fill").resizable().foregroundStyle(Theme.faint) }

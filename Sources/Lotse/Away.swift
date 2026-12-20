@@ -182,7 +182,7 @@ struct AwayView: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 icon
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text).lineLimit(1)
                     Text(detail).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
                 }

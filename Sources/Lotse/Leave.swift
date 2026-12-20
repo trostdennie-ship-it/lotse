@@ -443,7 +443,7 @@ struct LeaveView: View {
             let now = FilmState.active ? model.now : ctx.date
             let late = now >= card.plan.leaveAt
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 7) {
+                HStack(spacing: 8) {
                     Circle().fill(Theme.accent).frame(width: 6, height: 6)
                     Text(Leave.headline(leaveAt: card.plan.leaveAt, start: card.event.start, end: card.event.end, now: now))
                         .font(Theme.font(TypeScale.caption, .semibold)).tracking(0.7).monospacedDigit().foregroundStyle(Theme.accent)
@@ -452,7 +452,7 @@ struct LeaveView: View {
                 HStack(spacing: 8) {
                     ForEach(TravelMode.allCases.filter { card.plan.times[$0] != nil }, id: \.self) { m in
                         Button { model.leavePick?(m) } label: {
-                            HStack(spacing: 6) {
+                            HStack(spacing: 8) {
                                 Image(systemName: m.symbol).font(.system(size: 11, weight: .semibold))
                                 Text(Leave.duration(card.plan.times[m] ?? 0)).monospacedDigit()
                             }
@@ -485,8 +485,8 @@ struct LeaveAskView: View {
     @ObservedObject var model: IslandModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 7) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 Circle().fill(Theme.accent).frame(width: 6, height: 6)
                 Text("LOSGEHEN").font(Theme.font(TypeScale.caption, .semibold)).tracking(0.7).foregroundStyle(Theme.accent)
             }

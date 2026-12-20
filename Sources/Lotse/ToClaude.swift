@@ -145,22 +145,22 @@ struct ToClaudeView: View {
     private var presets: [ToClaude.Preset] { files.count > 1 ? ToClaude.Preset.allCases : [.summary, .check] }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 8) {
             fileColumn.frame(width: 150)
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 7) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
                     Image(systemName: "sparkle").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent)
                     Text("An Claude geben").font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text)
                 }
                 ZStack(alignment: .topLeading) {
                     if task.isEmpty {
                         Text("Was soll Claude damit machen?").font(Theme.font(TypeScale.body)).foregroundStyle(Theme.faint)
-                            .padding(.horizontal, 11).padding(.vertical, 9).allowsHitTesting(false)
+                            .padding(.horizontal, 12).padding(.vertical, 8).allowsHitTesting(false)
                     }
                     TextField("", text: $task, axis: .vertical).textFieldStyle(.plain)
                         .font(Theme.font(TypeScale.body)).foregroundStyle(Theme.text).lineLimit(3...4)
                         .focused($typing)
-                        .padding(.horizontal, 11).padding(.vertical, 9)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
                         .accessibilityLabel("Auftrag an Claude")
                 }
                 .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading)

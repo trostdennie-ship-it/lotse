@@ -643,11 +643,11 @@ struct MusicLipMenu: View {
     /// darunter mittig ⏮ ⏯ ⏭. Alles eine Gruppe auf denselben Kanten (Rand `LipSpot.menuPad`).
     private func playing(_ t: Track) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Button { Apps.activate(Apps.spotify) } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Cover(image: t.artwork, size: LipSpot.coverSize, radius: LipSpot.itemRadius)
-                        VStack(alignment: .leading, spacing: 1) {
+                        VStack(alignment: .leading, spacing: 4) {
                             Text(model.discreet ? (t.isPlaying ? "Musik läuft" : "Pausiert") : t.title)
                                 .font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(DockInk.primary)
                             if !model.discreet { Text(t.artist).font(Theme.font(TypeScale.small)).foregroundStyle(DockInk.secondary) }
@@ -700,9 +700,9 @@ struct MusicLipMenu: View {
 
     private var idle: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Cover(image: nil, size: LipSpot.coverSize, radius: LipSpot.itemRadius).opacity(0.5)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text("Nichts läuft").font(Theme.font(TypeScale.body, .medium)).foregroundStyle(DockInk.primary)
                     Text("Spotify ist gerade still").font(Theme.font(TypeScale.small)).foregroundStyle(DockInk.secondary)
                     if let h = model.musicHint {
@@ -713,7 +713,7 @@ struct MusicLipMenu: View {
             }
             Spacer(minLength: 10)
             Button(action: model.resumeMusic) {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Image(systemName: "play.fill").font(.system(size: 11, weight: .bold))
                     Text("Spotify fortsetzen").font(Theme.font(TypeScale.body, .medium))
                 }

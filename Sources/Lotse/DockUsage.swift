@@ -73,7 +73,7 @@ struct DockUsageView: View {
             if shown.isEmpty {
                 Image(systemName: "gauge.with.dots.needle.33percent").font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(DockInk.secondary)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text("Claude-Nutzung").font(Theme.font(TypeScale.body, .medium)).foregroundStyle(DockInk.primary)
                     Text(model.usageHint.isEmpty ? "wird geladen …" : "Claude Code neu anmelden")
                         .font(Theme.font(TypeScale.small)).foregroundStyle(DockInk.secondary)

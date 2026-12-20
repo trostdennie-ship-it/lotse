@@ -110,7 +110,7 @@ struct DockEventView: View {
                     dayBlock
                     if let e = event {
                         RoundedRectangle(cornerRadius: 4, style: .continuous).fill(e.color).frame(width: 3, height: 34)
-                        VStack(alignment: .leading, spacing: 1) {
+                        VStack(alignment: .leading, spacing: 4) {
                             e.marked(discreet: model.discreet).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(DockInk.primary)
                             let l = DockEvent.line(e, now: model.now)
                             // Schmal reicht bei Einträgen über Tage das Ende („bis 3. Jan.“).
@@ -170,7 +170,7 @@ struct DockEventView: View {
     private func chip(_ symbol: String, _ title: String, key: String, strong: Bool, help: String, _ run: @escaping () -> Void) -> some View {
         let on = hovered == key || strong
         return Button(action: run) {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
                 if !title.isEmpty { Text(title).font(Theme.font(TypeScale.small, .medium)).monospacedDigit() }
             }
