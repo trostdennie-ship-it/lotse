@@ -554,6 +554,11 @@ final class IslandModel: ObservableObject {
     }
 
     /// - peek: Insel kurz aufklappen.  - count: im Zähler der zugeklappten Pille mitzählen.
+    /// Während eines Testlaufs: Nur Hinweise, die der Treiber selbst schickt, dürfen als Kurz-Hinweis erscheinen.
+    /// Echte Mitteilungen landen wie sonst in der Liste und werden nach dem Lauf nachgereicht (`heldPeeks`).
+    var peekGate: ((Notice) -> Bool)?
+    var heldPeeks: [Notice] = []
+
     func post(_ notice: Notice, peek: Bool = true, count: Bool? = nil) {
         // Eine (auch nachgereichte) Losgehen-Karte nur, solange ihr Termin noch aussteht und sie zu ihm gehört.
         if notice.card == "leave", !Leave.cardValid(leave, eventID: notice.event?.id, now: Date()) { return }
@@ -562,6 +567,7 @@ final class IslandModel: ObservableObject {
             if notices.count > 30 { notices.removeLast(notices.count - 30) }
             if mode != .expanded, count ?? peek { unread += 1 }
         }
+        if peek, let gate = peekGate, !gate(notice) { heldPeeks.append(notice); return }
         // Freigaben und kurze Bestätigungen kommen immer durch; alles andere schweigt, solange der Bildschirm geteilt wird.
         // Nur Lotses eigene kleine Meldungen (Laden, Kopfhörer) kommen immer durch – eine Mail-Karte nicht.
         // „Termin beginnt gleich" kommt auch beim Bildschirmteilen durch – dann ohne Titel.

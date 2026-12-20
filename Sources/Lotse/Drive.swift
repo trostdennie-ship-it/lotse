@@ -53,6 +53,10 @@ final class Driver {
         step = 0; passed = 0; failures = []; posted = []; entries = []
         startNotices = model.notices.count; startShelf = model.shelf; startUnread = model.unread
         startRole = model.weekRole; startFocus = model.focusMinutes
+        // Echte Mitteilungen dürfen den Lauf nicht stören: Ein offener fremder Kurz-Hinweis geht zu, neue warten bis zum Ende.
+        model.heldPeeks = []
+        model.peekGate = { [weak self] n in self?.posted.contains(n.id) ?? true }
+        if model.mode == .peek, let id = model.peekNotice?.id, !posted.contains(id) { model.dismissPeek() }
         log("Testtreiber: Lauf „\(runName)“ mit \(steps.count) Schritten")
         next(steps[...])
     }
@@ -246,7 +250,10 @@ final class Driver {
         model.weekRole = startRole
         if model.focusRunning || model.focusPaused != nil { model.focusReset() }
         if model.focusMinutes != startFocus { model.focusMinutes = startFocus }
-        model.unread = startUnread
+        // Was während des Laufs echt hereinkam, zählt weiter und wird jetzt als Kurz-Hinweis nachgereicht.
+        model.peekGate = nil
+        let held = model.heldPeeks; model.heldPeeks = []
+        model.unread = startUnread + held.filter { $0.kind == .system }.count
         if let t = tempFile { try? FileManager.default.removeItem(at: t); tempFile = nil }
         let result: [String: Any] = ["lauf": runName, "bestanden": passed, "fehler": failures, "schritte": step, "fertig": true]
         if let d = try? JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys]) {
@@ -256,6 +263,8 @@ final class Driver {
         busy = false
         controller.tick()
         if !queue.isEmpty { run(queue.removeFirst()) }
+        // Systemmitteilungen stehen schon in der Liste und im Zähler; nur Termin-, Claude- und Lotse-Hinweise kommen nach.
+        else if let last = held.last(where: { $0.kind != .system }) { model.post(last, count: false) }
     }
 }
 
@@ -361,6 +370,15 @@ enum IslandFlow {
         check(m.notices.isEmpty && m.cleared.count == 2, "Leeren leert nicht")
         m.restoreNotices()
         check(m.notices.count == 2 && m.cleared.isEmpty, "Rückgängig holt die Mitteilungen nicht zurück")
+
+        // 12b. Während eines Testlaufs halten fremde Mitteilungen still, eigene erscheinen.
+        let mine = Notice(kind: .system, appID: nil, appName: "Test", title: "Eigene", body: "")
+        m.peekGate = { $0.id == mine.id }
+        m.post(Notice(kind: .system, appID: nil, appName: "Mail", title: "Fremd", body: ""))
+        check(m.mode == .compact && m.heldPeeks.count == 1 && m.notices.first?.title == "Fremd", "fremde Mitteilung stört den Testlauf")
+        m.post(mine)
+        check(m.mode == .peek && m.peekNotice?.id == mine.id, "eigene Mitteilung erscheint im Testlauf nicht")
+        m.dismissPeek(); m.peekGate = nil; m.heldPeeks = []; spin(0.4)
 
         // 13. Fokus-Minuten bleiben zwischen 5 und 120.
         for _ in 0..<40 { m.focusAdjust(-5) }
