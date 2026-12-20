@@ -169,7 +169,9 @@ struct DockGlass: ViewModifier {
     }
 
     @ViewBuilder static func surface<S: InsettableShape>(_ shape: S) -> some View {
-        if #available(macOS 26.0, *) {
+        if LayoutProbe.active {
+            shape.fill(LayoutProbe.surface)      // nur zum Ausmessen (Probebilder): Fläche einfarbig
+        } else if #available(macOS 26.0, *) {
             Color.clear.glassEffect(.clear, in: shape)
                 .overlay(shape.fill(Color(white: darken)).blendMode(.plusDarker))
                 .overlay(shape.strokeBorder(Color(white: rim), lineWidth: 1).blendMode(.plusLighter))

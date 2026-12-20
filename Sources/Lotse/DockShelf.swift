@@ -12,6 +12,7 @@ enum DockShelfLayout {
     static let padding: CGFloat = 13      // = (70 − tile) / 2: seitlich wie oben und unten
     static let tileRadius: CGFloat = 9    // = Glasradius 22 − padding: Kachelecken konzentrisch zum Glas
     static let shown = 5
+    static let moreWidth: CGFloat = 24     // „+N“ (bis „+99“ bei 12 pt)
 
     static func selfTest() -> [String] {
         let url = URL(fileURLWithPath: "/System/Library/Desktop Pictures/Solid Colors/Teal.png")
@@ -31,7 +32,7 @@ enum DockShelfLayout {
     static func width(count: Int) -> CGFloat {
         guard count > 0 else { return 170 }
         let n = CGFloat(min(count, shown))
-        let more: CGFloat = count > shown ? spacing + 30 : 0
+        let more: CGFloat = count > shown ? spacing + moreWidth : 0
         return padding * 2 + n * tile + (n - 1) * spacing + more
     }
 }
@@ -53,7 +54,7 @@ struct DockShelfView: View {
                 ForEach(items) { tile($0) }
                 if model.shelf.count > DockShelfLayout.shown {
                     Text("+\(model.shelf.count - DockShelfLayout.shown)").font(Theme.font(12, .medium)).monospacedDigit()
-                        .foregroundStyle(DockInk.secondary).frame(width: 30)
+                        .foregroundStyle(DockInk.secondary).frame(width: DockShelfLayout.moreWidth, alignment: .trailing)   // bündig am Rand
                 }
             }
         }

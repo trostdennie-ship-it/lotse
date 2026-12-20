@@ -81,11 +81,17 @@ struct DockUsageView: View {
                 .lineLimit(1)
                 Spacer(minLength: 0)
             } else {
-                ForEach(shown) { l in column(l, narrow: narrow) }
+                // Erste Spalte an den linken, letzte an den rechten Rand: So ist rechts so viel Luft wie links,
+                // egal wie lang „frei …" gerade ist.
+                ForEach(Array(shown.enumerated()), id: \.element.id) { i, l in
+                    if i > 0 { Spacer(minLength: narrow ? 6 : 14) }
+                    column(l, narrow: narrow)
+                }
             }
         }
-        // Breit: seitlich so viel Rand wie über und unter den Ringen. Schmal reicht der Platz dafür nicht.
-        .padding(.horizontal, narrow ? 10 : DockSpot.inset(height: height, content: 36))
+        // Breit: seitlich so viel Rand wie über und unter dem Inhalt (Ringe mit Textspalte 38 – gemessen –, ohne Ringe die zwei Zeilen 26 –
+        // das Symbol davor hat selbst 2 pt Luft). Schmal reicht der Platz dafür nicht: dort 12 rundum seitlich.
+        .padding(.horizontal, narrow ? 12 : shown.isEmpty ? DockSpot.inset(height: height, content: 26) - 2 : DockSpot.inset(height: height, content: 38))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .modifier(DockGlass())
         .help(model.usageHint.isEmpty ? "Claude-Nutzung: verbraucht und übrig" : model.usageHint)
@@ -96,8 +102,9 @@ struct DockUsageView: View {
         let tint = high ? Theme.warn : Theme.accent
         return HStack(spacing: narrow ? 5 : 8) {
             ZStack {
-                Circle().stroke(DockInk.raised, lineWidth: 4)
-                Circle().trim(from: 0, to: min(1, max(0.02, l.percent / 100)))
+                // Ring innerhalb des Rahmens (inset 2): Die sichtbare Kante liegt genau auf dem Rahmen, nicht 2 pt davor.
+                Circle().inset(by: 2).stroke(DockInk.raised, lineWidth: 4)
+                Circle().inset(by: 2).trim(from: 0, to: min(1, max(0.02, l.percent / 100)))
                     .stroke(tint, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text("\(Int(l.percent.rounded()))").font(Theme.font(11, .semibold)).monospacedDigit()
@@ -116,7 +123,6 @@ struct DockUsageView: View {
             }
             .lineLimit(1)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(l.label): \(Int(l.percent.rounded())) Prozent verbraucht, noch \(UsageText.left(l.percent)) Prozent")
     }

@@ -94,9 +94,9 @@ struct DockEventView: View {
             if let e = event { action(e, narrow: narrow) }
         }
         // Breit: links so viel Rand wie über und unter dem Farbstrich (34 pt), rechts wie über und unter dem Knopf (28 pt).
-        // Schmal reicht der Platz dafür nicht.
-        .padding(.leading, narrow ? 10 : DockSpot.inset(height: height, content: 34))
-        .padding(.trailing, narrow ? 6 : DockSpot.inset(height: height, content: 28))
+        // Schmal reicht der Platz dafür nicht: dort 12 auf beiden Seiten.
+        .padding(.leading, narrow ? 12 : DockSpot.inset(height: height, content: 34))
+        .padding(.trailing, narrow ? 12 : DockSpot.inset(height: height, content: 28))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .modifier(DockGlass())
     }
@@ -112,7 +112,7 @@ struct DockEventView: View {
             Text("\(Calendar.current.component(.day, from: model.now))")
                 .font(Theme.font(22, .light)).monospacedDigit().foregroundStyle(DockInk.primary)
         }
-        .frame(width: 34)
+        .fixedSize()      // so breit wie die Ziffern: Der Rand links misst bis zur Schrift, nicht bis zu einem leeren Kasten
     }
 
     /// Rechts ein Knopf, wenn es etwas zu tun gibt: losgehen (Route) oder beitreten (Link). Sonst nichts.

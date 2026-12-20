@@ -179,15 +179,15 @@ struct GlassPiece<S: InsettableShape>: ViewModifier {
     }
 }
 
-/// Einheitliche Abstände in der Insel (gemessen und vereinheitlicht): Inhalt hält zu jedem Rand der Fläche
-/// `edge` Abstand – links, rechts und unten gleich –, Karten untereinander `gap`.
-/// Seitlich kommt die Breite der „Ohren“ der Notch-Form hinzu: Die Fläche ist dort um `NotchShape.earWidth` schmaler als das Fenster.
 /// Messmodus für Probebilder (`LOTSE_PROBE=1`): Inselfläche einfarbig, damit sich Abstände pixelgenau ablesen lassen.
 enum LayoutProbe {
     static var active = ProcessInfo.processInfo.environment["LOTSE_PROBE"] == "1"
     static let surface = Color(red: 0, green: 0, blue: 1)
 }
 
+/// Einheitliche Abstände in der Insel (gemessen und vereinheitlicht): Inhalt hält zu jedem Rand der Fläche
+/// `edge` Abstand – links, rechts und unten gleich –, Karten untereinander `gap`.
+/// Seitlich kommt die Breite der „Ohren“ der Notch-Form hinzu: Die Fläche ist dort um `NotchShape.earWidth` schmaler als das Fenster.
 enum Raster {
     static let edge: CGFloat = 12
     static let gap: CGFloat = 10
@@ -818,7 +818,6 @@ struct IslandView: View {
         .frame(width: width)
         .animation(model.hoverDriven ? IslandModel.hoverMotion : model.mode == .compact ? IslandModel.closeSpring : IslandModel.spring, value: width)
         .fixedSize(horizontal: false, vertical: true)
-        .modifier(GlassGroup(style: model.glass))
         .modifier(IslandSurface(style: model.glass, compact: model.mode == .compact, expanded: model.mode == .expanded,
                                 notch: model.hasNotch, topInset: model.topInset, radius: radius, shoulder: shoulder))
         // Arbeitet Claude, zeigt die Ruhe-Pille das mit einer Lichtspur am Rand.
@@ -846,18 +845,6 @@ struct IslandView: View {
         .environment(\.sea, sea)
         .id(model.palette)
         .environment(\.colorScheme, .dark)
-    }
-}
-
-/// Bündelt die Glasstücke der Insel, damit macOS sie gemeinsam zeichnet.
-struct GlassGroup: ViewModifier {
-    var style: GlassStyle
-    func body(content: Content) -> some View {
-        if #available(macOS 26.0, *), style == .liquid {
-            GlassEffectContainer(spacing: 4) { content }
-        } else {
-            content
-        }
     }
 }
 

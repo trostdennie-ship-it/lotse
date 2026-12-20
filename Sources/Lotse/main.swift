@@ -303,6 +303,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             return
         }
+        if let i = args.firstIndex(of: "--snapshot-settings"), args.count > i + 2 {
+            Demo.snapshotSettings(to: args[i + 1], tab: Int(args[i + 2]) ?? 0)
+            NSApp.terminate(nil)
+            return
+        }
         if let i = args.firstIndex(of: "--snapshot-setup"), args.count > i + 2 {
             Demo.snapshotSetup(to: args[i + 1], step: Int(args[i + 2]) ?? 0)
             NSApp.terminate(nil)
@@ -532,16 +537,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 // MARK: - Beispielbild (zum Prüfen des Layouts ohne Bildschirmaufnahme)
 
 enum Demo {
+    /// Hintergrund der Dock-Probebilder: Verlauf wie ein Schreibtisch, mit `LOTSE_BG=key` magenta zum Ausmessen.
+    @MainActor static var dockBackdrop: AnyView {
+        ProcessInfo.processInfo.environment["LOTSE_BG"] == "key" ? AnyView(Color(red: 1, green: 0, blue: 1))
+            : AnyView(LinearGradient(colors: [Color(red: 0.55, green: 0.62, blue: 0.78), Color(red: 0.80, green: 0.62, blue: 0.55)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+    }
+    /// Höhe des Dock-Glases auf dem Arbeitsbildschirm (Symbolliste laut Bedienungshilfen 70 pt), änderbar mit `LOTSE_DOCK_H`.
+    static var dockHeight: CGFloat { ProcessInfo.processInfo.environment["LOTSE_DOCK_H"].flatMap { Double($0) }.map { CGFloat($0) } ?? 70 }
+    static var dockScale: CGFloat { ProcessInfo.processInfo.environment["LOTSE_SCALE"].flatMap { Double($0) }.map { CGFloat($0) } ?? 2 }
     @MainActor static func snapshot(to path: String, mode: String, notch: Bool) {
         let (m, tall) = build(mode: mode, notch: notch)
         if mode == "dock-shelf" {
             m.shelf = ["/Applications/Safari.app", "/System/Library/Desktop Pictures/Solid Colors/Teal.png", "/etc/hosts",
                        "/Library/Fonts/Arial Unicode.ttf", "/System/Applications/Calendar.app", "/System/Applications/Notes.app",
                        "/System/Applications/Maps.app"].map { ShelfItem(url: URL(fileURLWithPath: $0), added: Date()) }
-            let r = ImageRenderer(content: DockShelfView(model: m).frame(width: DockShelfLayout.width(count: m.shelf.count), height: 72).padding(24)
-                .background(LinearGradient(colors: [Color(red: 0.55, green: 0.62, blue: 0.78), Color(red: 0.80, green: 0.62, blue: 0.55)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing)))
-            r.scale = 2
+            let r = ImageRenderer(content: DockShelfView(model: m).frame(width: DockShelfLayout.width(count: m.shelf.count), height: Demo.dockHeight).padding(24)
+                .background(dockBackdrop))
+            r.scale = dockScale
             if let img = r.nsImage, let tiff = img.tiffRepresentation,
                let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
                 try? png.write(to: URL(fileURLWithPath: path))
@@ -552,10 +565,9 @@ enum Demo {
         let base = narrow ? String(mode.dropLast(7)) : mode
         if base == "dock-event" || base == "dock-event-leave" {
             if base == "dock-event-leave" { m.leave = LeaveCard.demo(now: Date(), minutesToLeave: 5); m.events = [m.leave!.event] }
-            let r = ImageRenderer(content: DockEventView(model: m, narrow: narrow).frame(width: narrow ? DockSpot.narrowWidth : DockSpot.width, height: 64).padding(24)
-                .background(LinearGradient(colors: [Color(red: 0.55, green: 0.62, blue: 0.78), Color(red: 0.80, green: 0.62, blue: 0.55)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing)))
-            r.scale = 2
+            let r = ImageRenderer(content: DockEventView(model: m, narrow: narrow).frame(width: narrow ? DockSpot.narrowWidth : DockSpot.width, height: Demo.dockHeight).padding(24)
+                .background(dockBackdrop))
+            r.scale = dockScale
             if let img = r.nsImage, let tiff = img.tiffRepresentation,
                let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
                 try? png.write(to: URL(fileURLWithPath: path))
@@ -564,10 +576,9 @@ enum Demo {
         }
         if base == "dock-usage" || base == "dock-usage-login" {
             if base == "dock-usage-login" { m.limits = []; m.usageHint = "Nutzung: Claude Code im Terminal neu anmelden (claude, dann /login)." }
-            let r = ImageRenderer(content: DockUsageView(model: m, narrow: narrow).frame(width: narrow ? DockSpot.narrowWidth : DockSpot.width, height: 64).padding(24)
-                .background(LinearGradient(colors: [Color(red: 0.55, green: 0.62, blue: 0.78), Color(red: 0.80, green: 0.62, blue: 0.55)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing)))
-            r.scale = 2
+            let r = ImageRenderer(content: DockUsageView(model: m, narrow: narrow).frame(width: narrow ? DockSpot.narrowWidth : DockSpot.width, height: Demo.dockHeight).padding(24)
+                .background(dockBackdrop))
+            r.scale = dockScale
             if let img = r.nsImage, let tiff = img.tiffRepresentation,
                let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
                 try? png.write(to: URL(fileURLWithPath: path))

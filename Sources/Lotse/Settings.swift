@@ -29,11 +29,11 @@ final class SettingsWindow {
     }
 }
 
-private struct SettingsView: View {
+struct SettingsView: View {
     @ObservedObject var model: IslandModel
     let snap: WindowSnap
 
-    @State private var tab = 0
+    @State var tab = 0
     private static let tabs: [(String, String)] = [
         ("Allgemein", "gearshape"), ("Mitteilungen", "bell"), ("Kalender", "calendar"),
         ("Schnellzugriff und Ablage", "folder"), ("Fenster", "macwindow"), ("Hilfe", "questionmark.circle"),
@@ -445,5 +445,26 @@ private struct SpotifySection: View {
                     .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             }
         }
+    }
+}
+
+extension Demo {
+    /// Probebild der Einstellungen (`--snapshot-settings <png> <reiter 0…5>`): echtes Fenster außerhalb des Bildschirms,
+    /// damit AppKit-Bedienelemente mitgezeichnet werden.
+    @MainActor static func snapshotSettings(to path: String, tab: Int) {
+        let m = IslandModel(persist: false)
+        m.calendars = [CalendarChoice(id: "1", title: "Arbeit", account: "Google", enabled: true),
+                       CalendarChoice(id: "2", title: "Privat", account: "Google", enabled: true)]
+        let host = NSHostingView(rootView: SettingsView(model: m, snap: WindowSnap(), tab: tab))
+        host.frame = NSRect(x: 0, y: 0, width: 760, height: 540)
+        let w = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        w.appearance = NSAppearance(named: ProcessInfo.processInfo.environment["LOTSE_LIGHT"] == "1" ? .aqua : .darkAqua)
+        w.contentView = host
+        w.setFrameOrigin(NSPoint(x: -4000, y: -4000)); w.orderFront(nil)
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(1.0))
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 }
