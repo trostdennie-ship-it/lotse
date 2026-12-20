@@ -270,7 +270,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         if args.contains("--selftest") {
-            let problems = IslandFlow.selfTest() + Risk.selfTest() + WindowSnap.selfTest() + ClaudeHooks.selfTest() + Leave.selfTest() + DockSpot.selfTest() + UsageText.selfTest() + DockShelfLayout.selfTest() + DockEvent.selfTest() + SpotifyConnect.selfTest() + Sonos.selfTest()
+            let problems = IslandFlow.selfTest() + Risk.selfTest() + WindowSnap.selfTest() + ClaudeHooks.selfTest() + Leave.selfTest() + DockSpot.selfTest() + LipSpot.selfTest() + UsageText.selfTest() + DockShelfLayout.selfTest() + DockEvent.selfTest() + SpotifyConnect.selfTest() + Sonos.selfTest()
             print(problems.isEmpty ? "Selbsttest: Insel-Abläufe, Risiko-Regeln, Einrast-Zonen, Claude-Hooks, Losgehen und Dock-Musik in Ordnung" : problems.joined(separator: "\n"))
             exit(problems.isEmpty ? 0 : 1)
         }
@@ -570,11 +570,57 @@ enum Demo {
             }
             return
         }
-        if base == "dock-music" {
+        // Bewegung der Musik-Lippe als Einzelbilder (30 je Sekunde) in den Ordner `path`: aufklappen, kurz offen, zuklappen.
+        // Gerechnet mit derselben Feder wie in der App (`IslandModel.spring`) und denselben Einblend-Zeiten.
+        if base == "dock-music-lippe-film" {
             m.track?.artwork = NSWorkspace.shared.icon(forFile: "/Applications/Spotify.app")
-            let r = ImageRenderer(content: DockMusicView(model: m, narrow: narrow).frame(width: narrow ? DockSpot.narrowWidth : DockSpot.width, height: 64).padding(24)
-                .background(LinearGradient(colors: [Color(red: 0.55, green: 0.62, blue: 0.78), Color(red: 0.80, green: 0.62, blue: 0.55)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing)))
+            m.track?.isPlaying = true; m.track?.position = 92; m.track?.duration = 250; m.track?.positionAt = Date()
+            try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+            let spring = Spring(response: 0.42, dampingRatio: 0.95)
+            func ease(_ x: Double) -> Double { let c = min(max(x, 0), 1); return 1 - (1 - c) * (1 - c) }
+            var n = 0
+            func shot(open: Bool, t: Double) {
+                let p = open ? spring.value(target: 1.0, time: t) : 1 - spring.value(target: 1.0, time: t)
+                let menu = open ? ease((t - 0.16) / 0.22) : 1 - min(t / 0.09, 1)
+                let glyph = open ? 1 - min(t / 0.06, 1) : ease((t - 0.2) / 0.15)
+                let v = ZStack(alignment: .trailing) {
+                    LinearGradient(colors: [Color(red: 0.36, green: 0.42, blue: 0.58), Color(red: 0.62, green: 0.48, blue: 0.46)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    MusicLipShape(model: m, progress: p, menuOpacity: menu, glyphOpacity: glyph)
+                }.frame(width: 380, height: 240).clipped()
+                let r = ImageRenderer(content: v.environment(\.colorScheme, .dark)); r.scale = 1
+                if let img = r.nsImage, let tiff = img.tiffRepresentation,
+                   let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: path).appendingPathComponent(String(format: "%03d.png", n)))
+                }
+                n += 1
+            }
+            for _ in 0..<9 { shot(open: false, t: 1) }
+            for i in 0..<21 { shot(open: true, t: Double(i) / 30) }
+            for _ in 0..<15 { shot(open: true, t: 1) }
+            for i in 0..<18 { shot(open: false, t: Double(i) / 30) }
+            for _ in 0..<9 { shot(open: false, t: 1) }
+            return
+        }
+        // Musik-Lippe am rechten Rand: Ausschnitt eines Schreibtischs, rechts der Bildschirmrand.
+        // dock-music-lippe-zu (Musik läuft), -leer (keine Musik), -auf (Menü offen), -auf-leer; dock-music = nur das Menü.
+        if base == "dock-music" || base.hasPrefix("dock-music-lippe") {
+            let state = base.hasPrefix("dock-music-lippe-") ? String(base.dropFirst("dock-music-lippe-".count)) : "auf"
+            if state.hasSuffix("leer") { m.track = nil } else {
+                m.track?.artwork = NSWorkspace.shared.icon(forFile: "/Applications/Spotify.app")
+                m.track?.isPlaying = true; m.track?.position = 92; m.track?.duration = 250; m.track?.positionAt = Date()
+            }
+            let opened = state.hasPrefix("auf")
+            let piece = MusicLipMorph(model: m, state: LipState(open: opened))
+            let scene = base == "dock-music" ? AnyView(piece.padding(24).background(Color(red: 0.36, green: 0.42, blue: 0.58)))
+                : AnyView(ZStack(alignment: .trailing) {
+                    LinearGradient(colors: [Color(red: 0.36, green: 0.42, blue: 0.58), Color(red: 0.62, green: 0.48, blue: 0.46)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.10))
+                        .frame(width: 200, height: 170).offset(x: -110, y: 10)
+                    piece
+                }.frame(width: 380, height: 240).clipped())
+            let r = ImageRenderer(content: scene.environment(\.colorScheme, .dark))
             r.scale = 2
             if let img = r.nsImage, let tiff = img.tiffRepresentation,
                let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {

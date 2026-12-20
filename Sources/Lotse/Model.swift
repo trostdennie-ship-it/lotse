@@ -211,6 +211,10 @@ struct Track {
     var isPlaying: Bool
     var artworkURL: String?
     var artwork: NSImage?
+    /// Stelle im Titel (Sekunden) zum Zeitpunkt `positionAt` und Länge (Sekunden); fehlt bei Sonos.
+    var position: Double? = nil
+    var duration: Double? = nil
+    var positionAt = Date()
 }
 
 final class IslandModel: ObservableObject {
@@ -444,7 +448,7 @@ final class IslandModel: ObservableObject {
     var awayLater: (() -> Void)?
     /// „Losgehen": die Karte zum nächsten Aufbruch, die Erlaubnis-Karte und die Termine, deren 5-Minuten-Erinnerung entfällt.
     @Published var leave: LeaveCard?
-    /// Musik als Glas-Widget neben dem Dock (Einstellungen → Allgemein).
+    /// Musik-Lippe am rechten Bildschirmrand (Einstellungen → Dock).
     @Published var dockMusicOn: Bool = UserDefaults.standard.object(forKey: "dockMusicOn") as? Bool ?? true {
         didSet { UserDefaults.standard.set(dockMusicOn, forKey: "dockMusicOn") }
     }
@@ -471,14 +475,14 @@ final class IslandModel: ObservableObject {
     }
     /// Gerade wird irgendwo eine Datei gezogen.
     @Published var filesDragging = false
-    /// Das Widget ist gerade zu sehen.
+    /// Das Musik-Menü an der Lippe ist gerade herausgefahren.
     @Published var dockMusicShown = false
-    /// Claude-Nutzung rechts neben dem Dock (anstelle der Musik, die jetzt am rechten Rand wartet).
+    /// Claude-Nutzung rechts neben dem Dock.
     @Published var dockUsageOn: Bool = UserDefaults.standard.object(forKey: "dockUsageOn") as? Bool ?? true {
         didSet { UserDefaults.standard.set(dockUsageOn, forKey: "dockUsageOn") }
     }
     @Published var dockUsageShown = false
-    /// Schalter an und das Dock steht unten (auch im Vollbild): Die Pille zeigt dann nur das Cover.
+    /// Musik-Lippe eingeschaltet: Die Pille zeigt dann nur das Cover.
     @Published var dockMusicHint = false
     @Published var leaveOn: Bool = UserDefaults.standard.object(forKey: "leaveOn") as? Bool ?? true {
         didSet { UserDefaults.standard.set(leaveOn, forKey: "leaveOn") }

@@ -1034,7 +1034,9 @@ final class MusicSource {
             let same = self.model.track?.title == title && self.model.track?.artist == artist
             self.model.track = Track(title: title, artist: artist, isPlaying: state == "Playing",
                                      artworkURL: same ? self.model.track?.artworkURL : nil,
-                                     artwork: same ? self.model.track?.artwork : nil)
+                                     artwork: same ? self.model.track?.artwork : nil,
+                                     position: info["Playback Position"] as? Double,
+                                     duration: (info["Duration"] as? Double).map { $0 / 1000 })
             if !same { self.refresh() }
         }
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -1113,13 +1115,16 @@ final class MusicSource {
         let script = """
         tell application "Spotify"
             set t to current track
-            return (name of t) & linefeed & (artist of t) & linefeed & (player state as string) & linefeed & (artwork url of t)
+            return (name of t) & linefeed & (artist of t) & linefeed & (player state as string) & linefeed & (artwork url of t) & linefeed & (player position as string) & linefeed & ((duration of t) as string)
         end tell
         """
         run(script) { [weak self] out in
             guard let self, let parts = out?.components(separatedBy: "\n"), parts.count >= 4 else { return }
             if parts[2] == "stopped" { return }
-            var t = Track(title: parts[0], artist: parts[1], isPlaying: parts[2] == "playing", artworkURL: parts[3])
+            // Zahlen kommen je nach Sprache mit Komma.
+            func num(_ i: Int) -> Double? { parts.count > i ? Double(parts[i].replacingOccurrences(of: ",", with: ".")) : nil }
+            var t = Track(title: parts[0], artist: parts[1], isPlaying: parts[2] == "playing", artworkURL: parts[3],
+                          position: num(4), duration: num(5).map { $0 / 1000 })
             if self.model.track?.artworkURL == parts[3] { t.artwork = self.model.track?.artwork }
             self.model.track = t
             guard t.artwork == nil, let url = URL(string: parts[3]) else { return }

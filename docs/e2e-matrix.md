@@ -115,7 +115,8 @@ Wenn ein Knopf eine Funktion des Modells aufruft, ruft der Treiber genau diese F
 | Musik am Dock: Lage | `DockSpot.selfTest`; Fensterrahmen im Schritt-JSON (DockPanel) |
 | Claude-Nutzung rechts neben dem Dock: Ringe, übrig, „frei …“, Anmelde-Hinweis | `UsageText.selfTest`; P `dock-usage`, `dock-usage-narrow`, `dock-usage-login`; Fensterrahmen im Schritt-JSON (UsagePanel) |
 | Musik am rechten Rand: Maus an den Rand → fährt heraus, Maus weg → nach 0,6 s zu | `DockSpot.selfTest` (Rand, öffnen, halten, schließen) – echte Mausbewegung nicht simulierbar |
-| Schmale Fassung (180 Punkt), wenn 300 nicht neben das Dock passen | `DockSpot.selfTest` (schmal rechts/links); P `dock-music-narrow`, `dock-event-narrow` |
+| Schmale Fassung (180 Punkt), wenn 300 nicht neben das Dock passen | `DockSpot.selfTest` (schmal rechts/links); P `dock-usage-narrow`, `dock-event-narrow` |
+| Musik-Lippe rechts mittig (9 × 80), öffnet nur auf der Lippe, hält offen über dem Menü, Bildschirm mit Dock sonst Hauptbildschirm, Fortschritt | `LipSpot.selfTest`; P `dock-music-lippe-zu`, `-leer`, `-auf`, `-auf-leer` |
 | Ablage am Dock: Datei ablegen, ✕, ✦ | – braucht echtes Ziehen; Lage: `DockShelfLayout.selfTest` |
 
 ## Andere Fenster

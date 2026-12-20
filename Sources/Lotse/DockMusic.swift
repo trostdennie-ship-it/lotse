@@ -3,7 +3,7 @@ import ApplicationServices
 import SwiftUI
 import Combine
 
-// MARK: - Musik neben dem Dock
+// MARK: - Lage der Dock-Widgets
 
 /// Wo das Musik-Widget hinkommt: rechts neben dem Dock, gleich hoch. Reine Rechnung, damit sie sich prüfen lässt.
 struct DockSpot {
@@ -47,27 +47,6 @@ struct DockSpot {
         return r.minX >= screen.minX && r.maxX <= screen.maxX ? r : nil
     }
 
-    /// Musik am rechten Bildschirmrand, auf Höhe des Docks. Sie fährt dort nur heraus, wenn die Maus an den Rand kommt.
-    /// nil wie bei `frame`, wenn das Dock nicht dauerhaft unten steht.
-    static func edge(dock: CGRect?, screen: CGRect, visible: CGRect) -> CGRect? {
-        guard visible.minX <= screen.minX, visible.maxX >= screen.maxX else { return nil }
-        let strip = visible.minY - screen.minY
-        guard strip >= minStrip else { return nil }
-        let h = dock.map { $0.height + 2 } ?? strip
-        return CGRect(x: screen.maxX - width - gap, y: visible.minY - h, width: width, height: h)
-    }
-
-    /// Der Streifen am Bildschirmrand, der die Musik herausholt: die letzten Punkte rechts, auf Höhe des Widgets.
-    static func edgeZone(_ r: CGRect) -> CGRect {
-        CGRect(x: r.maxX + gap - 4, y: r.minY, width: 8, height: r.height)
-    }
-
-    /// Bleibt die Musik offen? Am Rand geht sie auf; danach hält die Maus sie, solange sie über dem Widget ist.
-    static func edgeOpen(mouse: CGPoint, widget r: CGRect, open: Bool) -> Bool {
-        if edgeZone(r).contains(mouse) { return true }
-        return open && r.insetBy(dx: -12, dy: -12).contains(mouse)
-    }
-
     /// Mindesthöhe des Dock-Streifens: Ein automatisch ausgeblendetes Dock lässt nur ein paar Punkte frei.
     static let minStrip: CGFloat = 20
 
@@ -100,16 +79,6 @@ struct DockSpot {
         check("breit links", leftFit(dock: CGRect(x: 400, y: 10, width: 700, height: 70), screen: screen, visible: visible),
               CGRect(x: 92, y: 4, width: 300, height: 72))
         if !isNarrow(narrowWidth) || isNarrow(width) { out.append("Dock-Musik: Schwelle schmal/breit falsch") }
-        // Musik am rechten Rand: gleiche Höhe wie das Dock, bündig rechts; der Rand holt sie, das Widget hält sie.
-        let e = edge(dock: CGRect(x: 400, y: 10, width: 700, height: 70), screen: screen, visible: visible)
-        check("am Rand", e, CGRect(x: 1204, y: 4, width: 300, height: 72))
-        check("Rand bei verstecktem Dock", edge(dock: nil, screen: screen, visible: screen), nil)
-        if let e {
-            if !edgeOpen(mouse: CGPoint(x: 1511, y: 40), widget: e, open: false) { out.append("Dock-Musik: Rand öffnet nicht") }
-            if edgeOpen(mouse: CGPoint(x: 1300, y: 40), widget: e, open: false) { out.append("Dock-Musik: öffnet ohne Rand") }
-            if !edgeOpen(mouse: CGPoint(x: 1300, y: 40), widget: e, open: true) { out.append("Dock-Musik: schließt unter der Maus") }
-            if edgeOpen(mouse: CGPoint(x: 700, y: 400), widget: e, open: true) { out.append("Dock-Musik: bleibt offen ohne Maus") }
-        }
         check("Ausblenden-Streifen", frame(dock: nil, screen: screen, visible: CGRect(x: 0, y: 4, width: 1512, height: 948)), nil)
         check("Dock unter dem Rand", frame(dock: CGRect(x: 400, y: -66, width: 700, height: 70), screen: screen, visible: visible), nil)
         // Zweiter Bildschirm rechts daneben, das Dock steht dort.
@@ -167,58 +136,281 @@ enum DockReader {
     }
 }
 
-// MARK: - Das Widget
 
-struct DockMusicView: View {
+// MARK: - Musik-Lippe am rechten Bildschirmrand
+
+/// Lage und Verhalten der Musik-Lippe: eine schmale schwarze Lippe senkrecht in der Mitte des rechten Bildschirmrands.
+/// Maus darauf → das Musik-Menü fährt heraus, Maus weg → es fährt wieder ein. Reine Rechnung, damit sie sich prüfen lässt.
+enum LipSpot {
+    static let length: CGFloat = 80
+    static let depth: CGFloat = 9
+    static let menuSize = CGSize(width: 250, height: 148)
+    /// So lange darf die Maus das offene Menü verlassen, bevor es einfährt.
+    static let closeDelay: TimeInterval = 0.6
+
+    /// Auf welchem Bildschirm: dem mit dem Dock, sonst dem Hauptbildschirm (dem ersten, mit der Menüleiste).
+    static func screenIndex(dock: CGRect?, screens: [(frame: CGRect, visible: CGRect)]) -> Int? {
+        guard !screens.isEmpty else { return nil }
+        if let d = dock, let i = screens.firstIndex(where: { $0.frame.contains(CGPoint(x: d.midX, y: d.midY)) }) { return i }
+        return DockSpot.pick(dock: nil, screens: screens) ?? 0
+    }
+
+    /// Die Lippe: 9 × 80 pt, bündig am rechten Rand, senkrecht mittig.
+    static func lip(screen s: CGRect) -> CGRect {
+        CGRect(x: s.maxX - depth, y: (s.midY - length / 2).rounded(), width: depth, height: length)
+    }
+
+    /// Das aufgeklappte Menü: ebenfalls bündig rechts und mittig, deckt die Lippe zu.
+    static func menu(screen s: CGRect) -> CGRect {
+        CGRect(x: s.maxX - menuSize.width, y: (s.midY - menuSize.height / 2).rounded(), width: menuSize.width, height: menuSize.height)
+    }
+
+    /// Bleibt das Menü offen? Auf der Lippe geht es auf; danach hält die Maus es, solange sie über dem Menü ist.
+    /// Die Maus am äußersten Rand zählt zur Lippe (der Zeiger steht dort auf der letzten Spalte).
+    static func wantsOpen(mouse m: CGPoint, lip: CGRect, menu: CGRect, open: Bool) -> Bool {
+        if CGRect(x: lip.minX, y: lip.minY, width: lip.width + 1, height: lip.height).contains(m) { return true }
+        return open && menu.insetBy(dx: -12, dy: -12).contains(m)
+    }
+
+    static func selfTest() -> [String] {
+        var out: [String] = []
+        func check(_ name: String, _ ok: Bool) { if !ok { out.append("Musik-Lippe: \(name)") } }
+        let s = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let l = lip(screen: s), m = menu(screen: s)
+        check("Lippe falsch: \(l)", l == CGRect(x: 1503, y: 451, width: 9, height: 80))
+        check("Menü falsch: \(m)", m == CGRect(x: 1262, y: 417, width: 250, height: 148))
+        check("Menü deckt die Lippe nicht", m.contains(l))
+        // Öffnen nur auf der Lippe, nicht daneben oder darüber.
+        check("öffnet nicht auf der Lippe", wantsOpen(mouse: CGPoint(x: 1507, y: 490), lip: l, menu: m, open: false))
+        check("öffnet nicht am äußersten Rand", wantsOpen(mouse: CGPoint(x: 1512, y: 490), lip: l, menu: m, open: false))
+        check("öffnet 10 pt neben der Lippe", !wantsOpen(mouse: CGPoint(x: 1493, y: 490), lip: l, menu: m, open: false))
+        check("öffnet über der Lippe", !wantsOpen(mouse: CGPoint(x: 1510, y: 540), lip: l, menu: m, open: false))
+        check("öffnet unten rechts (alter Ort)", !wantsOpen(mouse: CGPoint(x: 1511, y: 40), lip: l, menu: m, open: false))
+        // Offen hält die Maus das Menü; weit weg fährt es ein.
+        check("schließt unter der Maus", wantsOpen(mouse: CGPoint(x: 1300, y: 430), lip: l, menu: m, open: true))
+        check("bleibt offen ohne Maus", !wantsOpen(mouse: CGPoint(x: 700, y: 400), lip: l, menu: m, open: true))
+        // Bildschirmwahl: Dock auf dem zweiten Bildschirm → dort; Dock unbekannt (ausgeblendet, seitlich) → Hauptbildschirm.
+        let main = (frame: s, visible: CGRect(x: 0, y: 0, width: 1512, height: 952))
+        let second = (frame: CGRect(x: 1512, y: 0, width: 1920, height: 1080), visible: CGRect(x: 1512, y: 70, width: 1920, height: 980))
+        check("Dock-Bildschirm nicht gewählt", screenIndex(dock: CGRect(x: 2000, y: 0, width: 600, height: 70), screens: [main, second]) == 1)
+        check("Dock-Streifen nicht gewählt", screenIndex(dock: nil, screens: [main, second]) == 1)
+        check("Hauptbildschirm nicht gewählt", screenIndex(dock: nil, screens: [main, (frame: second.frame, visible: second.frame)]) == 0)
+        check("Dock außerhalb → nicht Hauptbildschirm", screenIndex(dock: CGRect(x: 400, y: -80, width: 700, height: 70), screens: [main]) == 0)
+        check("ohne Bildschirm", screenIndex(dock: nil, screens: []) == nil)
+        // Zweiter Bildschirm: Lippe an dessen rechtem Rand, mittig.
+        check("Lippe zweiter Bildschirm", lip(screen: second.frame) == CGRect(x: 3423, y: 500, width: 9, height: 80))
+        // Fortschritt: läuft mit der Zeit weiter, steht in der Pause, bleibt in 0…1.
+        let t0 = Date(timeIntervalSince1970: 0)
+        var t = Track(title: "", artist: "", isPlaying: true, position: 60, duration: 240, positionAt: t0)
+        check("Fortschritt läuft", t.progress(at: t0.addingTimeInterval(60)) == 0.5)
+        t.isPlaying = false
+        check("Fortschritt in der Pause", t.progress(at: t0.addingTimeInterval(60)) == 0.25)
+        t.isPlaying = true
+        check("Fortschritt über das Ende", t.progress(at: t0.addingTimeInterval(1000)) == 1)
+        t.duration = nil
+        check("Fortschritt ohne Länge", t.progress(at: t0) == nil)
+        return out
+    }
+}
+
+extension Track {
+    /// Anteil des Titels, der gespielt ist (0…1), oder nil, wenn die Länge fehlt (Sonos).
+    func progress(at now: Date) -> Double? {
+        guard let d = duration, d > 0, let p = position else { return nil }
+        let cur = p + (isPlaying ? now.timeIntervalSince(positionAt) : 0)
+        return min(max(cur / d, 0), 1)
+    }
+}
+
+extension IslandModel {
+    /// „Spotify fortsetzen“: spielt weiter, wo Spotify (oder der gewählte Sonos-Raum) stehen geblieben ist.
+    /// Läuft Spotify nicht, startet es im Hintergrund und spielt danach.
+    func resumeMusic() {
+        if sonosActive != nil || !NSRunningApplication.runningApplications(withBundleIdentifier: Apps.spotify).isEmpty {
+            musicAction?("play"); return
+        }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Apps.spotify) else { log("Musik-Lippe: Spotify nicht installiert"); return }
+        let cfg = NSWorkspace.OpenConfiguration(); cfg.activates = false
+        NSWorkspace.shared.openApplication(at: url, configuration: cfg) { [weak self] _, _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { self?.musicAction?("play") }
+        }
+    }
+}
+
+/// Haut von Lippe und Menü: schwarz wie die Ruhe-Pille, mit feiner Lichtkante; nur links gerundet, rechts liegt der Rand.
+private struct LipSkin: ViewModifier {
+    var radius: CGFloat
+    func body(content: Content) -> some View {
+        let shape = UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: radius, style: .continuous)
+        content
+            .background(shape.fill(LinearGradient(colors: [Color(white: 0.07), Color.black], startPoint: .leading, endPoint: .trailing)))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.03)],
+                                                       startPoint: .leading, endPoint: .trailing), lineWidth: 0.5))
+            .clipShape(shape)
+    }
+}
+
+/// Das ▶ in der Lippe: gedämpft grau ohne Musik, blau, wenn Musik läuft.
+private struct LipGlyph: View {
+    @ObservedObject var model: IslandModel
+    var body: some View {
+        let playing = model.track?.isPlaying == true
+        Image(systemName: "play.fill")
+            .font(.system(size: 5.5, weight: .bold))
+            .foregroundStyle(playing ? Theme.accent : Color.white.opacity(0.32))
+            .shadow(color: playing ? Theme.accent.opacity(0.6) : .clear, radius: 1.5)
+            .frame(width: LipSpot.depth, height: LipSpot.length)
+            .accessibilityLabel(playing ? "Musik läuft" : "Musik")
+    }
+}
+
+/// Die eingeklappte Lippe.
+struct MusicLipView: View {
+    @ObservedObject var model: IslandModel
+    var body: some View { LipGlyph(model: model).modifier(LipSkin(radius: LipSpot.depth / 2)) }
+}
+
+/// Offen oder zu – wird animiert umgeschaltet.
+final class LipState: ObservableObject {
+    @Published var open: Bool
+    init(open: Bool = false) { self.open = open }
+}
+
+/// Lippe und Menü als eine Fläche: Beim Öffnen wächst die schwarze Lippe wie die Insel oben mit derselben Feder
+/// (`IslandModel.spring`) zum Menü auf, der Inhalt taucht kurz danach weich auf; beim Schließen umgekehrt.
+struct MusicLipMorph: View {
+    @ObservedObject var model: IslandModel
+    @ObservedObject var state: LipState
+    var body: some View {
+        let open = state.open
+        ZStack(alignment: .trailing) {
+            Color.clear
+            ZStack(alignment: .trailing) {
+                if open {
+                    MusicLipMenu(model: model)
+                        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.22).delay(0.16)),
+                                                removal: .opacity.animation(.easeOut(duration: 0.09))))
+                } else {
+                    LipGlyph(model: model)
+                        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.15).delay(0.2)),
+                                                removal: .opacity.animation(.easeOut(duration: 0.06))))
+                }
+            }
+            .modifier(LipForm(progress: open ? 1 : 0))
+        }
+        .frame(width: LipSpot.menuSize.width, height: LipSpot.menuSize.height)
+        .animation(IslandModel.spring, value: open)
+    }
+}
+
+/// Die Form zwischen Lippe (0) und Menü (1): Breite, Höhe und Ecken wandern gemeinsam. Animierbar, damit die Feder
+/// alles in einem Zug verformt.
+private struct LipForm: ViewModifier, Animatable {
+    var progress: CGFloat
+    var animatableData: CGFloat { get { progress } set { progress = newValue } }
+    func body(content: Content) -> some View {
+        let p = progress
+        content
+            .frame(width: LipSpot.depth + (LipSpot.menuSize.width - LipSpot.depth) * p,
+                   height: LipSpot.length + (LipSpot.menuSize.height - LipSpot.length) * p, alignment: .trailing)
+            .modifier(LipSkin(radius: LipSpot.depth / 2 + (18 - LipSpot.depth / 2) * p))
+    }
+}
+
+/// Ein Einzelbild der Bewegung (Probebilder): Form bei `progress`, Inhalt und ▶ mit eigener Deckkraft.
+struct MusicLipShape: View {
+    @ObservedObject var model: IslandModel
+    var progress: Double
+    var menuOpacity: Double
+    var glyphOpacity: Double
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            Color.clear
+            ZStack(alignment: .trailing) {
+                MusicLipMenu(model: model).opacity(menuOpacity)
+                LipGlyph(model: model).opacity(glyphOpacity)
+            }
+            .modifier(LipForm(progress: progress))
+        }
+        .frame(width: LipSpot.menuSize.width, height: LipSpot.menuSize.height)
+    }
+}
+
+/// Das herausgefahrene Musik-Menü: Cover, Titel, Raumwahl, ⏮ ⏯ ⏭, Fortschritt. Ohne Musik „Nichts läuft“.
+struct MusicLipMenu: View {
     @ObservedObject var model: IslandModel
     @State private var hovered: String?
 
-    /// Schmale Fassung (MacBook-Bildschirm): kleineres Cover, ohne Raumwahl und „Zurück“ – die gibt es in der Insel.
-    var narrow = false
-
     var body: some View {
-        GeometryReader { g in content(narrow: narrow || DockSpot.isNarrow(g.size.width)) }
+        Group {
+            if let t = model.track { playing(t) } else { idle }
+        }
+        .padding(14)
+        .frame(width: LipSpot.menuSize.width, height: LipSpot.menuSize.height)
     }
 
-    @ViewBuilder private func content(narrow: Bool) -> some View {
-        if let t = model.track {
-            HStack(spacing: narrow ? 6 : 10) {
-                Button { Apps.activate("com.spotify.client") } label: {
-                    HStack(spacing: narrow ? 8 : 10) {
-                        Cover(image: t.artwork, size: narrow ? 36 : 46, radius: narrow ? 7 : 9)
-                            .scaleEffect(hovered == "cover" ? 1.04 : 1)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(model.discreet ? (t.isPlaying ? "Musik läuft" : "Pausiert") : t.title)
-                                .font(Theme.font(13, .medium)).foregroundStyle(Theme.text)
-                            if !model.discreet {
-                                Text(t.artist).font(Theme.font(11)).foregroundStyle(Theme.muted)
-                            }
-                        }
-                        .lineLimit(1)
+    private func playing(_ t: Track) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button { Apps.activate(Apps.spotify) } label: {
+                HStack(spacing: 10) {
+                    Cover(image: t.artwork, size: 46, radius: 9)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(model.discreet ? (t.isPlaying ? "Musik läuft" : "Pausiert") : t.title)
+                            .font(Theme.font(13, .medium)).foregroundStyle(Theme.text)
+                        if !model.discreet { Text(t.artist).font(Theme.font(11)).foregroundStyle(Theme.muted) }
                     }
-                    .opacity(hovered == "cover" ? 1 : 0.92)
-                    .contentShape(Rectangle())
+                    .lineLimit(1)
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.plain).help("Spotify öffnen")
-                .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovered = h ? "cover" : (hovered == "cover" ? nil : hovered) } }
-                Spacer(minLength: narrow ? 0 : 4)
-                HStack(spacing: narrow ? 0 : 2) {
-                    if !narrow {
-                        rooms
-                        key("backward.fill", "Zurück", 11) { model.musicAction?("previous track") }
-                    }
-                    key(t.isPlaying ? "pause.fill" : "play.fill", t.isPlaying ? "Pause" : "Abspielen", 15) { model.musicAction?("playpause") }
-                    key("forward.fill", "Weiter", 11) { model.musicAction?("next track") }
-                }
-                .fixedSize()
+                .contentShape(Rectangle())
             }
-            .padding(.leading, narrow ? 10 : 12).padding(.trailing, narrow ? 4 : 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: 17, style: .continuous)))
+            .buttonStyle(.plain).help("Spotify öffnen")
+            HStack(spacing: 2) {
+                rooms
+                Spacer(minLength: 0)
+                key("backward.fill", "Zurück", 11) { model.musicAction?("previous track") }
+                key(t.isPlaying ? "pause.fill" : "play.fill", t.isPlaying ? "Pause" : "Abspielen", 15) { model.musicAction?("playpause") }
+                key("forward.fill", "Weiter", 11) { model.musicAction?("next track") }
+            }
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                let p = t.progress(at: ctx.date)
+                GeometryReader { g in
+                    Capsule().fill(Color.white.opacity(0.12))
+                        .overlay(alignment: .leading) { Capsule().fill(Theme.accent).frame(width: g.size.width * (p ?? 0)) }
+                }
+                .frame(height: 3)
+                .opacity(p == nil ? 0.4 : 1)
+            }
         }
     }
 
-    /// Raumwahl über Spotify Connect: Ein Klick zeigt die Geräte (Sonos-Räume, dieser Mac …) und schickt die Musik dorthin.
+    private var idle: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Cover(image: nil, size: 46, radius: 9).opacity(0.5)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Nichts läuft").font(Theme.font(13, .medium)).foregroundStyle(Theme.text)
+                    Text("Spotify ist gerade still").font(Theme.font(11)).foregroundStyle(Theme.muted)
+                }
+                Spacer(minLength: 0)
+            }
+            Spacer(minLength: 0)
+            Button(action: model.resumeMusic) {
+                HStack(spacing: 6) {
+                    Image(systemName: "play.fill").font(.system(size: 11, weight: .bold))
+                    Text("Spotify fortsetzen").font(Theme.font(12, .medium))
+                }
+                .foregroundStyle(hovered == "resume" ? Theme.onIce : Theme.text)
+                .frame(maxWidth: .infinity).frame(height: 32)
+                .background(Capsule().fill(hovered == "resume" ? Color.white.opacity(0.92) : Color.white.opacity(0.10)))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovered = h ? "resume" : nil } }
+        }
+    }
+
+    /// Raumwahl über Spotify Connect und Sonos: Ein Klick zeigt die Geräte und schickt die Musik dorthin.
     private var rooms: some View {
         let on = hovered == "rooms"
         let elsewhere = model.sonosActive != nil || model.spotifyDevices.contains { $0.active && $0.type.lowercased() != "computer" }
@@ -246,23 +438,19 @@ struct DockMusicView: View {
                         }
                     }
                 }
-                if model.sonosRooms.isEmpty && others.isEmpty {
-                    Text("Keine Räume gefunden")
-                }
+                if model.sonosRooms.isEmpty && others.isEmpty { Text("Keine Räume gefunden") }
             }
         } label: {
             Image(systemName: elsewhere ? "hifispeaker.2.fill" : "hifispeaker.fill").font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(on ? Theme.onIce : elsewhere ? Theme.accent : Theme.text)
                 .frame(width: 30, height: 30)
                 .background(Circle().fill(on ? Color.white.opacity(0.92) : .clear))
-                .scaleEffect(on ? 1.08 : 1)
                 .contentShape(Circle())
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .help("Raum wählen").accessibilityLabel("Raum wählen")
         .onHover { h in
             withAnimation(.easeOut(duration: 0.15)) { hovered = h ? "rooms" : (hovered == "rooms" ? nil : hovered) }
-            // Beim Darüberfahren die Geräteliste auffrischen, damit sie beim Klick stimmt.
             if h, model.spotifyConnected {
                 Task { await SpotifyConnect.shared.refreshDevices() }
                 Task { await SpotifyConnect.shared.refreshRooms() }
@@ -286,129 +474,149 @@ struct DockMusicView: View {
 }
 
 /// Ein randloses Fenster, das nie aktiv wird: Klicks auf die Knöpfe nehmen der vorderen App nicht den Fokus.
-private final class DockPanel: NSPanel {
+private final class LipPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }
 
 /// Der erste Klick zählt sofort, auch wenn Lotse nicht vorne ist.
-private final class DockHost: NSHostingView<DockMusicView> {
+private final class LipHost<V: View>: NSHostingView<V> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
+/// Lippe und Menü am rechten Rand. Die Lippe steht immer (Schalter in Einstellungen → Dock), nur nicht in Vollbild-Spaces:
+/// Wie die Insel tritt sie allen Spaces bei, aber nicht den Vollbild-Spaces. Das Menü ist nur im Fenster, solange es offen ist,
+/// und nimmt sonst keinen Klick weg; die Lippe selbst ist genau 9 pt breit.
 final class DockMusicWindow {
     private let model: IslandModel
-    private let panel: DockPanel
+    private let lipPanel: LipPanel
+    private let menuPanel: LipPanel
     private var timer: Timer?
-    private var bag: [Any] = []
-    private var lastReason = ""
     private var hover: Timer?
-    private var edgeSpot: CGRect?
+    private var bag: [Any] = []
+    private var lastState = ""
+    private var lipFrame: CGRect?
+    private var menuFrame: CGRect?
     private var open = false
     private var leftAt: Date?
+    /// Ein Aufklappmenü (Raumwahl) ist offen: Es reicht oft über den Rand des Menüs hinaus, also nicht einfahren.
+    private var menuTracking = false
+    private let lipState = LipState()
 
     init(model: IslandModel) {
         self.model = model
-        panel = DockPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.hidesOnDeactivate = false
-        panel.becomesKeyOnlyIfNeeded = true
-        panel.contentView = DockHost(rootView: DockMusicView(model: model))
+        func panel() -> LipPanel {
+            let p = LipPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+            p.level = .statusBar
+            p.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
+            p.isOpaque = false
+            p.backgroundColor = .clear
+            p.hasShadow = false
+            p.hidesOnDeactivate = false
+            p.becomesKeyOnlyIfNeeded = true
+            return p
+        }
+        lipPanel = panel()
+        menuPanel = panel()
+        lipPanel.contentView = LipHost(rootView: MusicLipView(model: model))
+        menuPanel.contentView = LipHost(rootView: MusicLipMorph(model: model, state: lipState))
     }
 
     func start() {
         let ws = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
-                     NSWorkspace.activeSpaceDidChangeNotification] {
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didLaunchApplicationNotification,
+                     NSWorkspace.didTerminateApplicationNotification] {
             bag.append(ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self?.update() }   // das Dock rückt animiert nach
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self?.update() }
             })
         }
         bag.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.update() })
-        bag.append(model.$track.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.update() } })
+        bag.append(NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in self?.menuTracking = true })
+        bag.append(NotificationCenter.default.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.menuTracking = false; self?.leftAt = nil
+        })
         bag.append(model.$dockMusicOn.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.update() } })
         update()
     }
 
-    /// Rechnet die Lage neu und blendet ein oder aus. Der Takt läuft nur, solange es etwas zu zeigen gibt.
+    /// Rechnet die Lage neu und blendet die Lippe ein oder aus.
     func update() {
-        let active = model.dockMusicOn && model.track != nil
-        if active, timer == nil {
-            timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.update() }
-        } else if !active { timer?.invalidate(); timer = nil }
-
+        let on = model.dockMusicOn
+        if model.dockMusicHint != on { model.dockMusicHint = on }   // oben in der Pille bleibt dann nur das Cover
         let screens = NSScreen.screens
-        guard !screens.isEmpty else { return }
-        let normal = Self.dockNormallyBottom
-        let dock = model.dockMusicOn && normal && active ? DockReader.frame() : nil
-        let index = normal ? DockSpot.pick(dock: dock, screens: screens.map { ($0.frame, $0.visibleFrame) }) : nil
-        // Rechts neben dem Dock steht jetzt die Claude-Nutzung; die Musik wartet am rechten Bildschirmrand.
-        let spot = active ? index.flatMap { DockSpot.edge(dock: dock, screen: screens[$0].frame, visible: screens[$0].visibleFrame) } : nil
-        // Im Vollbild ist das Dock weg, die Pille soll aber trotzdem nur das Cover zeigen: Kein Bildschirm hat gerade
-        // einen Dock-Streifen, obwohl das Dock laut Einstellung unten steht.
-        let fullscreen = normal && index == nil
-        let hint = model.dockMusicOn && (spot != nil || fullscreen)
-        if model.dockMusicHint != hint { model.dockMusicHint = hint }
-
-        let reason = !model.dockMusicOn ? "abgeschaltet" : model.track == nil ? "keine Musik"
-            : fullscreen ? "Vollbild" : !normal ? "Dock seitlich oder ausgeblendet" : spot == nil ? "kein Dock-Streifen" : ""
-        edgeSpot = spot
-        if spot != nil, hover == nil {
-            hover = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.trackMouse() }
-        } else if spot == nil {
-            hover?.invalidate(); hover = nil
-            setOpen(false)
+        guard on, !screens.isEmpty else {
+            timer?.invalidate(); timer = nil; hover?.invalidate(); hover = nil
+            setOpen(false); lipPanel.orderOut(nil); lipFrame = nil
+            report(on ? "kein Bildschirm" : "abgeschaltet")
+            return
         }
-        if let r = spot, open, panel.frame != r { panel.setFrame(r, display: true) }
-        let state = spot != nil ? "am rechten Rand bereit" : "ausgeblendet (\(reason))"
-        if state != lastReason {
-            lastReason = state
-            log("Dock-Musik: \(state)")
-        }
+        if timer == nil { timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.update() } }
+        if hover == nil { hover = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.trackMouse() } }
+        let list = screens.map { (frame: $0.frame, visible: $0.visibleFrame) }
+        let dock = DockReader.frame()
+        let i = LipSpot.screenIndex(dock: dock, screens: list) ?? 0
+        let l = LipSpot.lip(screen: list[i].frame), m = LipSpot.menu(screen: list[i].frame)
+        if lipFrame != l { lipPanel.setFrame(l, display: true) }
+        lipFrame = l; menuFrame = m
+        if !lipPanel.isVisible, !menuPanel.isVisible { lipPanel.orderFrontRegardless() }
+        if open, menuPanel.frame != m { menuPanel.setFrame(m, display: true) }
+        report(lipPanel.isOnActiveSpace ? "Lippe am rechten Rand (Bildschirm \(i + 1))" : "ausgeblendet (Vollbild)")
     }
 
-    /// Maus an den rechten Rand: Die Musik fährt heraus. Verlässt die Maus das Widget, fährt sie nach kurzer Zeit wieder weg.
+    private func report(_ s: String) {
+        guard s != lastState else { return }
+        lastState = s
+        log("Musik-Lippe: \(s)")
+    }
+
+    /// Maus auf die Lippe: Das Menü fährt heraus. Verlässt die Maus es, fährt es nach kurzer Zeit wieder ein.
     private func trackMouse() {
-        guard let r = edgeSpot else { return }
-        let m = NSEvent.mouseLocation
-        if DockSpot.edgeOpen(mouse: m, widget: r, open: open) {
+        guard let l = lipFrame, let m = menuFrame else { return }
+        // In Vollbild-Spaces ist die Lippe nicht zu sehen – dann holt auch der Rand nichts heraus.
+        guard lipPanel.isOnActiveSpace else { leftAt = nil; setOpen(false); return }
+        if menuTracking { leftAt = nil; return }
+        if LipSpot.wantsOpen(mouse: NSEvent.mouseLocation, lip: l, menu: m, open: open) {
             leftAt = nil
             setOpen(true)
         } else if open {
             let now = Date()
             if leftAt == nil { leftAt = now }
-            if now.timeIntervalSince(leftAt!) > 0.6 { setOpen(false) }
+            if now.timeIntervalSince(leftAt!) > LipSpot.closeDelay { setOpen(false) }
         }
     }
 
+    /// Öffnen: Das Menü-Fenster legt sich mit der Lippe darin genau über die Lippe, dann wächst sie zum Menü auf.
+    /// Schließen: Das Menü schrumpft zurück zur Lippe; erst danach geht das Fenster weg und die echte Lippe ist wieder da.
     private func setOpen(_ on: Bool) {
         guard on != open else { return }
         open = on
         if model.dockMusicShown != on { model.dockMusicShown = on }
-        guard let r = edgeSpot else { panel.orderOut(nil); return }
-        let out = r.offsetBy(dx: r.width + DockSpot.gap, dy: 0)
+        guard let m = menuFrame else { menuPanel.orderOut(nil); lipState.open = false; return }
         if on {
-            panel.setFrame(out, display: false)
-            panel.alphaValue = 0
-            panel.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup { c in
-                c.duration = 0.22; c.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                panel.animator().setFrame(r, display: true); panel.animator().alphaValue = 1
+            log("Musik-Lippe: Menü auf")
+            menuPanel.ignoresMouseEvents = false
+            if !menuPanel.isVisible {
+                lipState.open = false
+                menuPanel.setFrame(m, display: true)
+                menuPanel.alphaValue = 1
+                menuPanel.ignoresMouseEvents = false
+                menuPanel.orderFrontRegardless()
+                lipPanel.orderOut(nil)
             }
+            DispatchQueue.main.async { [weak self] in if self?.open == true { self?.lipState.open = true } }
         } else {
-            NSAnimationContext.runAnimationGroup({ c in
-                c.duration = 0.18; c.timingFunction = CAMediaTimingFunction(name: .easeIn)
-                panel.animator().setFrame(out, display: true); panel.animator().alphaValue = 0
-            }, completionHandler: { [weak self] in if self?.open == false { self?.panel.orderOut(nil) } })
+            lipState.open = false
+            menuPanel.ignoresMouseEvents = true   // beim Schrumpfen nimmt die leere Fläche keine Klicks mehr weg
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+                guard let self, !self.open else { return }
+                if self.lipFrame != nil, self.model.dockMusicOn { self.lipPanel.orderFrontRegardless() }
+                self.menuPanel.orderOut(nil)
+            }
         }
     }
 
     deinit {
-        timer?.invalidate()
+        timer?.invalidate(); hover?.invalidate()
         bag.forEach { if !($0 is AnyCancellable) { NSWorkspace.shared.notificationCenter.removeObserver($0); NotificationCenter.default.removeObserver($0) } }
     }
 
