@@ -51,7 +51,7 @@ final class Driver {
         try? FileManager.default.removeItem(at: out)
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         step = 0; passed = 0; failures = []; posted = []; entries = []
-        startNotices = model.notices.count; startShelf = model.shelf; startUnread = model.unread
+        startNotices = model.notices.filter { $0.appName == Self.testApp }.count; startShelf = model.shelf; startUnread = model.unread
         startRole = model.weekRole; startFocus = model.focusMinutes
         // Echte Mitteilungen dürfen den Lauf nicht stören: Ein offener fremder Kurz-Hinweis geht zu, neue warten bis zum Ende.
         model.heldPeeks = []
@@ -129,7 +129,7 @@ final class Driver {
         case "post":
             var n: Notice
             switch arg {
-            case "system": n = Notice(kind: .system, appID: nil, appName: "Lotse-Test", title: "Testmitteilung", body: "vom Testtreiber")
+            case "system": n = Notice(kind: .system, appID: nil, appName: Self.testApp, title: "Testmitteilung", body: "vom Testtreiber")
             case "brief": n = Notice(kind: .info, appID: nil, appName: "", title: "Test", body: "kurz", brief: true, symbol: "checkmark")
             case "card": n = Notice(kind: .info, appName: "Lotse-Test", title: "Testkarte", body: "", card: "away", hold: 30)
             default: return fail("unbekannte Mitteilung \(arg)")
@@ -161,7 +161,10 @@ final class Driver {
             "mode": "\(m.mode)", "tab": m.tab.rawValue, "week": "\(m.showWeek)", "forecast": "\(m.showForecast)",
             "pinned": "\(m.pinned)", "pinnedOpen": "\(m.pinnedOpen)", "role": m.weekRole.rawValue, "unread": "\(m.unread)",
             "hovering": "\(m.isHovering)", "peek": m.mode == .peek ? (m.peekNotice?.title ?? "") : "none",
-            "notices": "\(m.notices.count - startNotices)", "noticesEmpty": "\(m.notices.isEmpty)", "claudeFiles": "\(m.claudeFiles.count)",
+            // Nur die eigenen Testmitteilungen zählen: echte Mitteilungen, die während des Laufs eintreffen, landen auch
+            // in der Liste und machten Zählungen sonst zufällig falsch (so fiel „19-leeren-rueckgaengig“ einmal durch).
+            "notices": "\(m.notices.filter { $0.appName == Self.testApp }.count - startNotices)",
+            "noticesEmpty": "\(!m.notices.contains { $0.appName == Self.testApp })", "claudeFiles": "\(m.claudeFiles.count)",
             "dragging": "\(m.filesDragging)", "shelf": "\(m.shelf.count - startShelf.count)",
             "focusMinutes": "\(m.focusMinutes)", "focusRunning": "\(m.focusRunning)", "cleared": "\(m.cleared.count)",
             "pill": "\(Int(m.pillSize.width))x\(Int(m.pillSize.height))",
@@ -199,8 +202,11 @@ final class Driver {
 
     // MARK: Prüfen
 
+    static let testApp = "Lotse-Test"
+
     private func fail(_ s: String) -> String {
         failures.append("Schritt \(step): \(s)")
+        log("Testtreiber: Schritt \(step) – \(s)")
         return "FEHLER: " + s
     }
 
