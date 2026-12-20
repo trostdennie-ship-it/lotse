@@ -620,8 +620,11 @@ enum Demo {
                         .frame(width: 200, height: 170).offset(x: -110, y: 10)
                     piece
                 }.frame(width: 380, height: 240).clipped())
-            let r = ImageRenderer(content: scene.environment(\.colorScheme, .dark))
-            r.scale = 2
+            // Zum Ausmessen: LOTSE_BG=key → nur das Menü-Fenster auf Magenta, LOTSE_SCALE=1 → 1 Pixel = 1 pt.
+            let env = ProcessInfo.processInfo.environment
+            let measured = env["LOTSE_BG"] == "key" ? AnyView(piece.background(Color(red: 1, green: 0, blue: 1))) : scene
+            let r = ImageRenderer(content: measured.environment(\.colorScheme, .dark))
+            r.scale = env["LOTSE_SCALE"].flatMap { Double($0) }.map { CGFloat($0) } ?? 2
             if let img = r.nsImage, let tiff = img.tiffRepresentation,
                let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
                 try? png.write(to: URL(fileURLWithPath: path))

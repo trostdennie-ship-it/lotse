@@ -258,21 +258,30 @@ enum DockInk {
 enum LipSpot {
     static let length: CGFloat = 80
     static let depth: CGFloat = 9
-    /// Rand im Menü, rundum gleich. Die Höhe ergibt sich aus dem Inhalt (Cover 46 + 10 + Knöpfe 30 + 10 + Fortschritt 3).
+    /// Rand im Menü, rundum gleich. Die Höhe ergibt sich aus dem Inhalt (siehe `coverSize` …); gerade, damit Menü und
+    /// Lippe (80) dieselbe Mitte haben und nichts auf halben Punkten liegt.
     static let menuPad: CGFloat = 14
     /// Ohren am Bildschirmrand: Lippe und Menü wachsen mit nach innen gerundeten Übergängen aus dem Rand, wie die Insel aus
     /// dem Notch (`NotchShape.earWidth`). Die Fenster sind oben und unten um `ear` höher als die Fläche.
     static let ear: CGFloat = NotchShape.earWidth
     /// An der schmalen Lippe passen nur kleinere Ohren (Tiefe − Eckradius).
-    static let lipEar: CGFloat = depth / 2
-    /// Mitte der Knopf-Symbole im 30-pt-Kreis: so weit nach außen geschoben, dass die Symbole bündig mit Cover und
-    /// Fortschritt stehen (gemessen: Lautsprecher 5 pt, ⏭ 7 pt eingerückt).
+    static let lipEar: CGFloat = 4
+    /// Das Lautsprecher-Symbol sitzt im 30-pt-Kreis 5 pt eingerückt (gemessen); so weit nach außen geschoben steht es
+    /// bündig mit dem Ende des Fortschritts.
     static let roomsOptical: CGFloat = 5
-    static let skipOptical: CGFloat = 7
+    /// Senkrechter Aufbau des Menüs (pt): Cover-Zeile, Fortschritt mit Zeiten, Knöpfe.
+    static let coverSize: CGFloat = 46
+    static let coverToBar: CGFloat = 12
+    static let barHeight: CGFloat = 4
+    static let barToTimes: CGFloat = 4
+    static let timesHeight: CGFloat = 12
+    static let timesToKeys: CGFloat = 6
+    static let keySize: CGFloat = 30
+    static let keySpacing: CGFloat = 16
     /// Ecken im Menü: Cover und Knopf `itemRadius`, das Menü konzentrisch dazu (+ Rand).
     static let itemRadius: CGFloat = 9
     static let menuRadius: CGFloat = itemRadius + menuPad
-    static let menuSize = CGSize(width: 250, height: 46 + 10 + 30 + 10 + 3 + 2 * menuPad)
+    static let menuSize = CGSize(width: 250, height: coverSize + coverToBar + barHeight + barToTimes + timesHeight + timesToKeys + keySize + 2 * menuPad)
     /// Wie das Dock mit „automatisch ausblenden“: Die Maus muss kurz auf der Lippe ruhen (vorbeistreifen öffnet nichts) …
     /// Zeiten und Bewegung teilt sie mit der Insel (`IslandModel.hoverOpenDelay` …).
     static let openDelay = IslandModel.hoverOpenDelay
@@ -320,8 +329,9 @@ enum LipSpot {
         let s = CGRect(x: 0, y: 0, width: 1512, height: 982)
         let l = lip(screen: s), m = menu(screen: s)
         check("Lippe falsch: \(l)", l == CGRect(x: 1503, y: 444, width: 9, height: 94))
-        check("Menü falsch: \(m)", m == CGRect(x: 1262, y: 421, width: 250, height: 141))
-        check("Menü nicht mittig zur Lippe", abs(m.midY - l.midY) < 1)
+        check("Menü falsch: \(m)", m == CGRect(x: 1262, y: 413, width: 250, height: 156))
+        check("Menühöhe ungerade", Int(menuSize.height) % 2 == 0)
+        check("Menü nicht genau mittig zur Lippe", m.midY == l.midY)
         check("Menü deckt die Lippe nicht", m.contains(l))
         // Öffnen nur auf der Lippe, nicht daneben oder darüber.
         check("öffnet nicht auf der Lippe", wantsOpen(mouse: CGPoint(x: 1507, y: 490), lip: l, menu: m, open: false))
@@ -624,46 +634,69 @@ struct MusicLipMenu: View {
         .frame(width: LipSpot.menuSize.width, height: LipSpot.menuSize.height)
     }
 
+    /// Wie „Jetzt läuft“ im Kontrollzentrum: oben Cover, Titel und Raumwahl, darunter der Fortschritt mit Zeiten,
+    /// darunter mittig ⏮ ⏯ ⏭. Alles eine Gruppe auf denselben Kanten (Rand `LipSpot.menuPad`).
     private func playing(_ t: Track) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button { Apps.activate(Apps.spotify) } label: {
-                HStack(spacing: 10) {
-                    Cover(image: t.artwork, size: 46, radius: LipSpot.itemRadius)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(model.discreet ? (t.isPlaying ? "Musik läuft" : "Pausiert") : t.title)
-                            .font(Theme.font(13, .medium)).foregroundStyle(DockInk.primary)
-                        if !model.discreet { Text(t.artist).font(Theme.font(11)).foregroundStyle(DockInk.secondary) }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Button { Apps.activate(Apps.spotify) } label: {
+                    HStack(spacing: 10) {
+                        Cover(image: t.artwork, size: LipSpot.coverSize, radius: LipSpot.itemRadius)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(model.discreet ? (t.isPlaying ? "Musik läuft" : "Pausiert") : t.title)
+                                .font(Theme.font(13, .semibold)).foregroundStyle(DockInk.primary)
+                            if !model.discreet { Text(t.artist).font(Theme.font(11)).foregroundStyle(DockInk.secondary) }
+                        }
+                        .lineLimit(1)
+                        Spacer(minLength: 0)
                     }
-                    .lineLimit(1)
-                    Spacer(minLength: 0)
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
+                .buttonStyle(.plain).help("Spotify öffnen")
+                rooms.padding(.trailing, -LipSpot.roomsOptical)
             }
-            .buttonStyle(.plain).help("Spotify öffnen")
-            HStack(spacing: 2) {
-                rooms
-                Spacer(minLength: 0)
-                key("backward.fill", "Zurück", 11) { model.musicAction?("previous track") }
-                key(t.isPlaying ? "pause.fill" : "play.fill", t.isPlaying ? "Pause" : "Abspielen", 15) { model.musicAction?("playpause") }
-                key("forward.fill", "Weiter", 11) { model.musicAction?("next track") }
-            }
-            .padding(.leading, -LipSpot.roomsOptical).padding(.trailing, -LipSpot.skipOptical)
+            .frame(height: LipSpot.coverSize)
+            Spacer().frame(height: LipSpot.coverToBar)
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
                 let p = t.progress(at: ctx.date)
-                GeometryReader { g in
-                    Capsule().fill(DockInk.raised)
-                        .overlay(alignment: .leading) { Capsule().fill(Theme.accent).frame(width: g.size.width * (p ?? 0)) }
+                VStack(spacing: LipSpot.barToTimes) {
+                    GeometryReader { g in
+                        Capsule().fill(DockInk.raised)
+                            .overlay(alignment: .leading) { Capsule().fill(Theme.accent).frame(width: g.size.width * (p ?? 0)) }
+                    }
+                    .frame(height: LipSpot.barHeight)
+                    .opacity(p == nil ? 0.4 : 1)
+                    HStack {
+                        Text(Self.clock(p.flatMap { q in t.duration.map { q * $0 } }))
+                        Spacer(minLength: 0)
+                        Text(Self.clock(p.flatMap { q in t.duration.map { (1 - q) * $0 } }, minus: true))
+                    }
+                    .font(Theme.font(10, .medium)).monospacedDigit().foregroundStyle(DockInk.secondary)
+                    .frame(height: LipSpot.timesHeight)
                 }
-                .frame(height: 3)
-                .opacity(p == nil ? 0.4 : 1)
             }
+            .frame(height: LipSpot.barHeight + LipSpot.barToTimes + LipSpot.timesHeight)
+            Spacer().frame(height: LipSpot.timesToKeys)
+            HStack(spacing: LipSpot.keySpacing) {
+                key("backward.fill", "Zurück", 13) { model.musicAction?("previous track") }
+                key(t.isPlaying ? "pause.fill" : "play.fill", t.isPlaying ? "Pause" : "Abspielen", 18) { model.musicAction?("playpause") }
+                key("forward.fill", "Weiter", 13) { model.musicAction?("next track") }
+            }
+            .frame(maxWidth: .infinity).frame(height: LipSpot.keySize)
         }
     }
 
+    /// Minuten:Sekunden; ohne Wert Striche, damit die Zeile ihre Breite behält.
+    static func clock(_ seconds: Double?, minus: Bool = false) -> String {
+        guard let s = seconds, s.isFinite, s >= 0 else { return minus ? "−–:––" : "–:––" }
+        let n = Int(s.rounded())
+        return (minus ? "−" : "") + String(format: "%d:%02d", n / 60, n % 60)
+    }
+
     private var idle: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                Cover(image: nil, size: 46, radius: LipSpot.itemRadius).opacity(0.5)
+                Cover(image: nil, size: LipSpot.coverSize, radius: LipSpot.itemRadius).opacity(0.5)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Nichts läuft").font(Theme.font(13, .medium)).foregroundStyle(DockInk.primary)
                     Text("Spotify ist gerade still").font(Theme.font(11)).foregroundStyle(DockInk.secondary)
@@ -673,7 +706,7 @@ struct MusicLipMenu: View {
                 }
                 Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 10)
             Button(action: model.resumeMusic) {
                 HStack(spacing: 6) {
                     Image(systemName: "play.fill").font(.system(size: 11, weight: .bold))
