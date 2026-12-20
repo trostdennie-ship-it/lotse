@@ -185,6 +185,11 @@ struct GlassPiece<S: InsettableShape>: ViewModifier {
 enum Raster {
     static let edge: CGFloat = 12
     static let gap: CGFloat = 10
+    /// Ecken der Karten.
+    static let cardRadius: CGFloat = 17
+    /// Ecken der Insel, wenn Karten darin liegen: konzentrisch zu den Karten (Kartenradius + Rand),
+    /// sonst wäre der Abstand in den Rundungen größer als an den geraden Kanten.
+    static let islandRadius: CGFloat = cardRadius + edge
     /// Seitlicher Innenabstand, gemessen vom Fensterrand (Ohr + Rand).
     static var side: CGFloat { NotchShape.earWidth + edge }
 }
@@ -368,7 +373,7 @@ private struct Tile<Content: View>: View {
         }
         .padding(13)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: 17, style: .continuous)))
+        .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
     }
 }
 
@@ -759,8 +764,9 @@ struct IslandView: View {
     private var radius: CGFloat {
         switch model.mode {
         case .compact: return 11
-        case .peek, .drop: return model.peekNotice?.small == true && model.mode == .peek ? 13 : 20
-        case .expanded: return 22
+        case .peek: return model.peekNotice?.small == true ? 13 : 20
+        case .drop, .expanded: return Raster.islandRadius      // Karten in den Ecken: konzentrisch
+
         }
     }
 
@@ -1909,7 +1915,7 @@ struct DropHint: View {
             Text("Hier loslassen, um zu parken").font(Theme.font(13, .medium)).foregroundStyle(Theme.text)
         }
         .frame(maxWidth: .infinity).frame(height: 54)
-        .background(RoundedRectangle(cornerRadius: 17, style: .continuous)
+        .background(RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)
             .strokeBorder(Theme.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1.2, dash: [5, 4])))
         .padding(.horizontal, Raster.side).padding(.top, 8).padding(.bottom, Raster.edge)
     }
@@ -1948,7 +1954,7 @@ struct DropTargets: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .frame(minHeight: 120)
-        .background(RoundedRectangle(cornerRadius: 17, style: .continuous)
+        .background(RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)
             .strokeBorder(on ? Theme.accent.opacity(0.6) : Theme.line, style: StrokeStyle(lineWidth: 1.2, dash: [5, 4])))
     }
 
@@ -2033,7 +2039,7 @@ private struct StripTile<Content: View>: View {
         content
             .padding(.horizontal, 13).padding(.vertical, 11)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: 17, style: .continuous)))
+            .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
     }
 }
 
@@ -2124,7 +2130,7 @@ struct ForecastRow: View {
             .buttonStyle(.plain).modifier(HoverGlow()).help("Wetter-App öffnen").accessibilityLabel("Wetter-App öffnen")
         }
         .padding(.horizontal, 10).padding(.vertical, 11)
-        .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: 17, style: .continuous)))
+        .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
     }
 }
 
@@ -2188,7 +2194,7 @@ struct WeekRow: View {
             }
         }
         .padding(13)
-        .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: 17, style: .continuous)))
+        .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
     }
 
     private func column(_ day: Date, today: Bool) -> some View {
@@ -2788,7 +2794,7 @@ struct MusicTile: View {
                 }
             }
             .padding(.horizontal, 13).padding(.vertical, 9)
-            .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: 17, style: .continuous)))
+            .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
             .accessibilityElement(children: .contain)
         }
     }
@@ -2921,7 +2927,7 @@ struct ShelfView: View {
             }
         }
         .padding(13)
-        .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: 17, style: .continuous)))
+        .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
     }
 
     private func tile(_ item: ShelfItem) -> some View {
@@ -3225,7 +3231,7 @@ struct StowView: View {
                     .font(Theme.font(11)).foregroundStyle(Theme.faint)
             }
             .frame(maxWidth: .infinity).frame(height: 120)
-            .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: 17, style: .continuous)))
+            .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
         } else if model.stowFiles.isEmpty {
             ShelfView(model: model)
         } else {
@@ -3285,12 +3291,12 @@ struct StowView: View {
         }
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: 17, style: .continuous)))
+        .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
     }
 
     private func big(_ icon: String, _ title: String, _ result: String, _ action: @escaping () -> Void) -> some View {
         let on = hovered == title
-        let shape = RoundedRectangle(cornerRadius: 17, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)
         return Button(action: action) {
             VStack(spacing: 9) {
                 Image(systemName: icon).font(.system(size: 15, weight: .medium))
@@ -3424,7 +3430,7 @@ struct MixerView: View {
             }
             .padding(.horizontal, 18).padding(.vertical, 14)
             .frame(maxHeight: .infinity)
-            .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: 17, style: .continuous)))
+            .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
             .modifier(Rise(index: 0))
 
             // Rechts: was gerade Ton ausgibt
@@ -3453,7 +3459,7 @@ struct MixerView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: 17, style: .continuous)))
+            .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
             .modifier(Rise(index: 1))
         }
         .frame(minHeight: 216)

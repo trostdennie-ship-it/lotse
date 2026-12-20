@@ -193,7 +193,7 @@ struct ToClaudeView: View {
                 }
             }
             .padding(13)
-            .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: 17, style: .continuous)))
+            .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
         }
         .onAppear {
             if folder == nil { folder = ToClaude.folders(model, files: files).first }
@@ -236,7 +236,7 @@ struct ToClaudeView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: 17, style: .continuous)))
+        .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
     }
 
     private func icon(_ url: URL, size: CGFloat) -> some View {

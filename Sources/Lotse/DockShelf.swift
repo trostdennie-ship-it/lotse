@@ -10,6 +10,7 @@ enum DockShelfLayout {
     static let tile: CGFloat = 44
     static let spacing: CGFloat = 6
     static let padding: CGFloat = 13      // = (70 − tile) / 2: seitlich wie oben und unten
+    static let tileRadius: CGFloat = 9    // = Glasradius 22 − padding: Kachelecken konzentrisch zum Glas
     static let shown = 5
 
     static func selfTest() -> [String] {
@@ -73,7 +74,7 @@ struct DockShelfView: View {
                 if Stow.isImage(item.url) {
                     Image(nsImage: DockShelfLayout.picture(item.url)).resizable().aspectRatio(contentMode: .fill)
                         .frame(width: DockShelfLayout.tile, height: DockShelfLayout.tile)
-                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: DockShelfLayout.tileRadius, style: .continuous))
                 } else {
                     Image(nsImage: DockShelfLayout.picture(item.url)).resizable()
                         .frame(width: DockShelfLayout.tile - 4, height: DockShelfLayout.tile - 4)

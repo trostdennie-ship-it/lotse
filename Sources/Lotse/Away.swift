@@ -122,7 +122,7 @@ struct AwayView: View {
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 4)
-            .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: 17, style: .continuous)))
+            .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
             HStack(spacing: 8) {
                 Spacer()
                 Button("Später") { model.awayLater?(); model.dismissPeek() }.buttonStyle(CapsuleStyle(compact: true))

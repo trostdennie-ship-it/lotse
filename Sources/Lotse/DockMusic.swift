@@ -168,7 +168,7 @@ struct DockGlass: ViewModifier {
         }
     }
 
-    @ViewBuilder static func surface(_ shape: RoundedRectangle) -> some View {
+    @ViewBuilder static func surface<S: InsettableShape>(_ shape: S) -> some View {
         if #available(macOS 26.0, *) {
             Color.clear.glassEffect(.clear, in: shape)
                 .overlay(shape.fill(Color(white: darken)).blendMode(.plusDarker))
@@ -260,6 +260,9 @@ enum LipSpot {
     static let depth: CGFloat = 9
     /// Rand im Menü, rundum gleich. Die Höhe ergibt sich aus dem Inhalt (Cover 46 + 10 + Knöpfe 30 + 10 + Fortschritt 3).
     static let menuPad: CGFloat = 14
+    /// Ecken im Menü: Cover und Knopf `itemRadius`, das Menü konzentrisch dazu (+ Rand).
+    static let itemRadius: CGFloat = 9
+    static let menuRadius: CGFloat = itemRadius + menuPad
     static let menuSize = CGSize(width: 250, height: 46 + 10 + 30 + 10 + 3 + 2 * menuPad)
     /// Wie das Dock mit „automatisch ausblenden“: Die Maus muss kurz auf der Lippe ruhen (vorbeistreifen öffnet nichts) …
     /// Zeiten und Bewegung teilt sie mit der Insel (`IslandModel.hoverOpenDelay` …).
@@ -448,15 +451,14 @@ extension IslandModel {
     }
 }
 
-/// Haut von Lippe und Menü: schwarz wie die Ruhe-Pille, mit feiner Lichtkante; nur links gerundet, rechts liegt der Rand.
+/// Haut von Lippe und Menü: dasselbe Glas wie das Dock (`DockGlass.surface`), nur links gerundet, rechts liegt der
+/// Bildschirmrand. Die Fläche reicht 2 pt über den Fensterrand hinaus, damit dort keine Lichtkante steht.
 private struct LipSkin: ViewModifier {
     var radius: CGFloat
     func body(content: Content) -> some View {
         let shape = UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: radius, style: .continuous)
         content
-            .background(shape.fill(LinearGradient(colors: [Color(white: 0.07), Color.black], startPoint: .leading, endPoint: .trailing)))
-            .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.03)],
-                                                       startPoint: .leading, endPoint: .trailing), lineWidth: 0.5))
+            .background(DockGlass.surface(shape).padding(.trailing, -2))
             .clipShape(shape)
     }
 }
@@ -468,7 +470,7 @@ private struct LipGlyph: View {
         let playing = model.track?.isPlaying == true
         Image(systemName: "play.fill")
             .font(.system(size: 5.5, weight: .bold))
-            .foregroundStyle(playing ? Theme.accent : Color.white.opacity(0.32))
+            .foregroundStyle(playing ? Theme.accent : DockInk.faint)
             .shadow(color: playing ? Theme.accent.opacity(0.6) : .clear, radius: 1.5)
             .frame(width: LipSpot.depth, height: LipSpot.length)
             .accessibilityLabel(playing ? "Musik läuft" : "Musik")
@@ -524,7 +526,7 @@ private struct LipForm: ViewModifier, Animatable {
         content
             .frame(width: LipSpot.depth + (LipSpot.menuSize.width - LipSpot.depth) * p,
                    height: LipSpot.length + (LipSpot.menuSize.height - LipSpot.length) * p, alignment: .trailing)
-            .modifier(LipSkin(radius: LipSpot.depth / 2 + (18 - LipSpot.depth / 2) * p))
+            .modifier(LipSkin(radius: LipSpot.depth / 2 + (LipSpot.menuRadius - LipSpot.depth / 2) * p))
     }
 }
 
@@ -564,11 +566,11 @@ struct MusicLipMenu: View {
         VStack(alignment: .leading, spacing: 10) {
             Button { Apps.activate(Apps.spotify) } label: {
                 HStack(spacing: 10) {
-                    Cover(image: t.artwork, size: 46, radius: 9)
+                    Cover(image: t.artwork, size: 46, radius: LipSpot.itemRadius)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(model.discreet ? (t.isPlaying ? "Musik läuft" : "Pausiert") : t.title)
-                            .font(Theme.font(13, .medium)).foregroundStyle(Theme.text)
-                        if !model.discreet { Text(t.artist).font(Theme.font(11)).foregroundStyle(Theme.muted) }
+                            .font(Theme.font(13, .medium)).foregroundStyle(DockInk.primary)
+                        if !model.discreet { Text(t.artist).font(Theme.font(11)).foregroundStyle(DockInk.secondary) }
                     }
                     .lineLimit(1)
                     Spacer(minLength: 0)
@@ -586,7 +588,7 @@ struct MusicLipMenu: View {
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
                 let p = t.progress(at: ctx.date)
                 GeometryReader { g in
-                    Capsule().fill(Color.white.opacity(0.12))
+                    Capsule().fill(DockInk.raised)
                         .overlay(alignment: .leading) { Capsule().fill(Theme.accent).frame(width: g.size.width * (p ?? 0)) }
                 }
                 .frame(height: 3)
@@ -598,10 +600,10 @@ struct MusicLipMenu: View {
     private var idle: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Cover(image: nil, size: 46, radius: 9).opacity(0.5)
+                Cover(image: nil, size: 46, radius: LipSpot.itemRadius).opacity(0.5)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Nichts läuft").font(Theme.font(13, .medium)).foregroundStyle(Theme.text)
-                    Text("Spotify ist gerade still").font(Theme.font(11)).foregroundStyle(Theme.muted)
+                    Text("Nichts läuft").font(Theme.font(13, .medium)).foregroundStyle(DockInk.primary)
+                    Text("Spotify ist gerade still").font(Theme.font(11)).foregroundStyle(DockInk.secondary)
                     if let h = model.musicHint {
                         Text(h).font(Theme.font(10)).foregroundStyle(Theme.accent).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     }
@@ -614,10 +616,11 @@ struct MusicLipMenu: View {
                     Image(systemName: "play.fill").font(.system(size: 11, weight: .bold))
                     Text("Spotify fortsetzen").font(Theme.font(12, .medium))
                 }
-                .foregroundStyle(hovered == "resume" ? Theme.onIce : Theme.text)
+                .foregroundStyle(hovered == "resume" ? Theme.onIce : DockInk.primary)
                 .frame(maxWidth: .infinity).frame(height: 32)
-                .background(Capsule().fill(hovered == "resume" ? Color.white.opacity(0.92) : Color.white.opacity(0.10)))
-                .contentShape(Capsule())
+                .background(RoundedRectangle(cornerRadius: LipSpot.itemRadius, style: .continuous)
+                    .fill(hovered == "resume" ? Color.white.opacity(0.92) : DockInk.raised))
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovered = h ? "resume" : nil } }
@@ -656,7 +659,7 @@ struct MusicLipMenu: View {
             }
         } label: {
             Image(systemName: elsewhere ? "hifispeaker.2.fill" : "hifispeaker.fill").font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(on ? Theme.onIce : elsewhere ? Theme.accent : Theme.text)
+                .foregroundStyle(on ? Theme.onIce : elsewhere ? Theme.accent : DockInk.primary)
                 .frame(width: 30, height: 30)
                 .background(Circle().fill(on ? Color.white.opacity(0.92) : .clear))
                 .contentShape(Circle())
@@ -676,7 +679,7 @@ struct MusicLipMenu: View {
         let on = hovered == symbol
         return Button(action: action) {
             Image(systemName: symbol).font(.system(size: size, weight: .semibold))
-                .foregroundStyle(on ? Theme.onIce : Theme.text)
+                .foregroundStyle(on ? Theme.onIce : DockInk.primary)
                 .frame(width: 30, height: 30)
                 .background(Circle().fill(on ? Color.white.opacity(0.92) : .clear))
                 .scaleEffect(on ? 1.08 : 1)
