@@ -27,7 +27,8 @@ final class UsageSource {
         if model.limits.contains(where: { ($0.resets ?? .distantFuture) < now }) {
             model.limits.removeAll { ($0.resets ?? .distantFuture) < now }
         }
-        let active = model.sessions.contains { now.timeIntervalSince($0.updated) < 15 * 60 }
+        // Steht die Nutzung am Dock, wird sie auch ohne laufende Session aktuell gehalten.
+        let active = model.dockUsageShown || model.sessions.contains { now.timeIntervalSince($0.updated) < 15 * 60 }
         guard !running, force || active, now.timeIntervalSince(lastTry) >= pause else { return }
         lastTry = now
         running = true
@@ -137,7 +138,10 @@ final class UsageSource {
         guard let j else { return .failed(timedOut ? "keine Antwort innerhalb von 25 s" : "Claude Code hat sich ohne Antwort beendet") }
         guard let outer = j["response"] as? [String: Any], outer["subtype"] as? String == "success",
               let r = outer["response"] as? [String: Any] else { return .failed("unerwartete Antwort") }
-        if r["rate_limits_available"] as? Bool == false { return .notApplicable }
+        // Ohne Anmeldung meldet Claude Code ebenfalls „keine Limits“ – dann fehlt aber auch die Abo-Art.
+        if r["rate_limits_available"] as? Bool == false {
+            return r["subscription_type"] is NSNull || r["subscription_type"] == nil ? .needsLogin : .notApplicable
+        }
         guard let limits = r["rate_limits"] as? [String: Any] else { return .needsLogin }
         return .limits(parse(limits))
     }

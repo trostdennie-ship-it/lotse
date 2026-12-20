@@ -113,6 +113,8 @@ Wenn ein Knopf eine Funktion des Modells aufruft, ruft der Treiber genau diese F
 | Termin am Dock: wann es steht | `DockEvent.selfTest`; Lage und Sichtbarkeit in jedem Schritt-JSON unter `fenster` (EventPanel) |
 | Musik am Dock: ⏮ ⏯ ⏭, Raumwahl, Spotify öffnen | G – nichts auf Sonos oder Spotify auslösen |
 | Musik am Dock: Lage | `DockSpot.selfTest`; Fensterrahmen im Schritt-JSON (DockPanel) |
+| Claude-Nutzung rechts neben dem Dock: Ringe, übrig, „frei …“, Anmelde-Hinweis | `UsageText.selfTest`; P `dock-usage`, `dock-usage-narrow`, `dock-usage-login`; Fensterrahmen im Schritt-JSON (UsagePanel) |
+| Musik am rechten Rand: Maus an den Rand → fährt heraus, Maus weg → nach 0,6 s zu | `DockSpot.selfTest` (Rand, öffnen, halten, schließen) – echte Mausbewegung nicht simulierbar |
 | Schmale Fassung (180 Punkt), wenn 300 nicht neben das Dock passen | `DockSpot.selfTest` (schmal rechts/links); P `dock-music-narrow`, `dock-event-narrow` |
 | Ablage am Dock: Datei ablegen, ✕, ✦ | – braucht echtes Ziehen; Lage: `DockShelfLayout.selfTest` |
 

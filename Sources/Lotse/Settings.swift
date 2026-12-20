@@ -126,8 +126,11 @@ private struct GeneralPane: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Dock") {
-                Toggle("Musik neben dem Dock", isOn: $model.dockMusicOn)
-                Text("Zeigt laufende Musik als Glas-Widget rechts neben dem Dock. Oben bleibt dann nur das Cover.")
+                Toggle("Claude-Nutzung neben dem Dock", isOn: $model.dockUsageOn)
+                Text("Zeigt rechts neben dem Dock, wie viel vom 5-Stunden- und vom Wochenlimit verbraucht ist und wann es wieder frei wird.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Musik am rechten Bildschirmrand", isOn: $model.dockMusicOn)
+                Text("Fahr mit der Maus unten rechts an den Bildschirmrand, dann kommt die laufende Musik heraus. Oben bleibt nur das Cover.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Nächster Termin neben dem Dock", isOn: $model.dockEventOn)
                 Text("Zeigt den nächsten Termin links neben dem Dock, mit Knopf zum Beitreten oder Losgehen. Oben in der Insel steht er dann nicht noch einmal.")

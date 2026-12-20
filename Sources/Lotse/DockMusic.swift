@@ -47,6 +47,27 @@ struct DockSpot {
         return r.minX >= screen.minX && r.maxX <= screen.maxX ? r : nil
     }
 
+    /// Musik am rechten Bildschirmrand, auf Höhe des Docks. Sie fährt dort nur heraus, wenn die Maus an den Rand kommt.
+    /// nil wie bei `frame`, wenn das Dock nicht dauerhaft unten steht.
+    static func edge(dock: CGRect?, screen: CGRect, visible: CGRect) -> CGRect? {
+        guard visible.minX <= screen.minX, visible.maxX >= screen.maxX else { return nil }
+        let strip = visible.minY - screen.minY
+        guard strip >= minStrip else { return nil }
+        let h = dock.map { $0.height + 2 } ?? strip
+        return CGRect(x: screen.maxX - width - gap, y: visible.minY - h, width: width, height: h)
+    }
+
+    /// Der Streifen am Bildschirmrand, der die Musik herausholt: die letzten Punkte rechts, auf Höhe des Widgets.
+    static func edgeZone(_ r: CGRect) -> CGRect {
+        CGRect(x: r.maxX + gap - 4, y: r.minY, width: 8, height: r.height)
+    }
+
+    /// Bleibt die Musik offen? Am Rand geht sie auf; danach hält die Maus sie, solange sie über dem Widget ist.
+    static func edgeOpen(mouse: CGPoint, widget r: CGRect, open: Bool) -> Bool {
+        if edgeZone(r).contains(mouse) { return true }
+        return open && r.insetBy(dx: -12, dy: -12).contains(mouse)
+    }
+
     /// Mindesthöhe des Dock-Streifens: Ein automatisch ausgeblendetes Dock lässt nur ein paar Punkte frei.
     static let minStrip: CGFloat = 20
 
@@ -79,6 +100,16 @@ struct DockSpot {
         check("breit links", leftFit(dock: CGRect(x: 400, y: 10, width: 700, height: 70), screen: screen, visible: visible),
               CGRect(x: 92, y: 4, width: 300, height: 72))
         if !isNarrow(narrowWidth) || isNarrow(width) { out.append("Dock-Musik: Schwelle schmal/breit falsch") }
+        // Musik am rechten Rand: gleiche Höhe wie das Dock, bündig rechts; der Rand holt sie, das Widget hält sie.
+        let e = edge(dock: CGRect(x: 400, y: 10, width: 700, height: 70), screen: screen, visible: visible)
+        check("am Rand", e, CGRect(x: 1204, y: 4, width: 300, height: 72))
+        check("Rand bei verstecktem Dock", edge(dock: nil, screen: screen, visible: screen), nil)
+        if let e {
+            if !edgeOpen(mouse: CGPoint(x: 1511, y: 40), widget: e, open: false) { out.append("Dock-Musik: Rand öffnet nicht") }
+            if edgeOpen(mouse: CGPoint(x: 1300, y: 40), widget: e, open: false) { out.append("Dock-Musik: öffnet ohne Rand") }
+            if !edgeOpen(mouse: CGPoint(x: 1300, y: 40), widget: e, open: true) { out.append("Dock-Musik: schließt unter der Maus") }
+            if edgeOpen(mouse: CGPoint(x: 700, y: 400), widget: e, open: true) { out.append("Dock-Musik: bleibt offen ohne Maus") }
+        }
         check("Ausblenden-Streifen", frame(dock: nil, screen: screen, visible: CGRect(x: 0, y: 4, width: 1512, height: 948)), nil)
         check("Dock unter dem Rand", frame(dock: CGRect(x: 400, y: -66, width: 700, height: 70), screen: screen, visible: visible), nil)
         // Zweiter Bildschirm rechts daneben, das Dock steht dort.
@@ -271,6 +302,10 @@ final class DockMusicWindow {
     private var timer: Timer?
     private var bag: [Any] = []
     private var lastReason = ""
+    private var hover: Timer?
+    private var edgeSpot: CGRect?
+    private var open = false
+    private var leftAt: Date?
 
     init(model: IslandModel) {
         self.model = model
@@ -311,7 +346,8 @@ final class DockMusicWindow {
         let normal = Self.dockNormallyBottom
         let dock = model.dockMusicOn && normal && active ? DockReader.frame() : nil
         let index = normal ? DockSpot.pick(dock: dock, screens: screens.map { ($0.frame, $0.visibleFrame) }) : nil
-        let spot = active ? index.flatMap { DockSpot.frame(dock: dock, screen: screens[$0].frame, visible: screens[$0].visibleFrame) } : nil
+        // Rechts neben dem Dock steht jetzt die Claude-Nutzung; die Musik wartet am rechten Bildschirmrand.
+        let spot = active ? index.flatMap { DockSpot.edge(dock: dock, screen: screens[$0].frame, visible: screens[$0].visibleFrame) } : nil
         // Im Vollbild ist das Dock weg, die Pille soll aber trotzdem nur das Cover zeigen: Kein Bildschirm hat gerade
         // einen Dock-Streifen, obwohl das Dock laut Einstellung unten steht.
         let fullscreen = normal && index == nil
@@ -319,23 +355,56 @@ final class DockMusicWindow {
         if model.dockMusicHint != hint { model.dockMusicHint = hint }
 
         let reason = !model.dockMusicOn ? "abgeschaltet" : model.track == nil ? "keine Musik"
-            : fullscreen ? "Vollbild" : !normal ? "Dock seitlich oder ausgeblendet" : spot == nil ? "kein Platz neben dem Dock" : ""
-        if let r = spot {
-            if panel.frame != r { panel.setFrame(r, display: true) }
-            if !panel.isVisible {
-                panel.alphaValue = 0
-                panel.orderFrontRegardless()
-                NSAnimationContext.runAnimationGroup { $0.duration = 0.2; panel.animator().alphaValue = 1 }
-            }
-        } else if panel.isVisible {
-            panel.orderOut(nil)
+            : fullscreen ? "Vollbild" : !normal ? "Dock seitlich oder ausgeblendet" : spot == nil ? "kein Dock-Streifen" : ""
+        edgeSpot = spot
+        if spot != nil, hover == nil {
+            hover = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.trackMouse() }
+        } else if spot == nil {
+            hover?.invalidate(); hover = nil
+            setOpen(false)
         }
-        let state = spot != nil ? "sichtbar" + (dock.map { " Dock \(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))×\(Int($0.height)), Streifen \(Int(screens[index ?? 0].visibleFrame.minY))" } ?? " (Ecke, ohne Dock-Rahmen)") : "ausgeblendet (\(reason))"
+        if let r = spot, open, panel.frame != r { panel.setFrame(r, display: true) }
+        let state = spot != nil ? "am rechten Rand bereit" : "ausgeblendet (\(reason))"
         if state != lastReason {
             lastReason = state
             log("Dock-Musik: \(state)")
         }
-        if model.dockMusicShown != (spot != nil) { model.dockMusicShown = spot != nil }
+    }
+
+    /// Maus an den rechten Rand: Die Musik fährt heraus. Verlässt die Maus das Widget, fährt sie nach kurzer Zeit wieder weg.
+    private func trackMouse() {
+        guard let r = edgeSpot else { return }
+        let m = NSEvent.mouseLocation
+        if DockSpot.edgeOpen(mouse: m, widget: r, open: open) {
+            leftAt = nil
+            setOpen(true)
+        } else if open {
+            let now = Date()
+            if leftAt == nil { leftAt = now }
+            if now.timeIntervalSince(leftAt!) > 0.6 { setOpen(false) }
+        }
+    }
+
+    private func setOpen(_ on: Bool) {
+        guard on != open else { return }
+        open = on
+        if model.dockMusicShown != on { model.dockMusicShown = on }
+        guard let r = edgeSpot else { panel.orderOut(nil); return }
+        let out = r.offsetBy(dx: r.width + DockSpot.gap, dy: 0)
+        if on {
+            panel.setFrame(out, display: false)
+            panel.alphaValue = 0
+            panel.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { c in
+                c.duration = 0.22; c.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                panel.animator().setFrame(r, display: true); panel.animator().alphaValue = 1
+            }
+        } else {
+            NSAnimationContext.runAnimationGroup({ c in
+                c.duration = 0.18; c.timingFunction = CAMediaTimingFunction(name: .easeIn)
+                panel.animator().setFrame(out, display: true); panel.animator().alphaValue = 0
+            }, completionHandler: { [weak self] in if self?.open == false { self?.panel.orderOut(nil) } })
+        }
     }
 
     deinit {

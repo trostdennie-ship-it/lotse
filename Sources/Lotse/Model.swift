@@ -473,6 +473,11 @@ final class IslandModel: ObservableObject {
     @Published var filesDragging = false
     /// Das Widget ist gerade zu sehen.
     @Published var dockMusicShown = false
+    /// Claude-Nutzung rechts neben dem Dock (anstelle der Musik, die jetzt am rechten Rand wartet).
+    @Published var dockUsageOn: Bool = UserDefaults.standard.object(forKey: "dockUsageOn") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(dockUsageOn, forKey: "dockUsageOn") }
+    }
+    @Published var dockUsageShown = false
     /// Schalter an und das Dock steht unten (auch im Vollbild): Die Pille zeigt dann nur das Cover.
     @Published var dockMusicHint = false
     @Published var leaveOn: Bool = UserDefaults.standard.object(forKey: "leaveOn") as? Bool ?? true {

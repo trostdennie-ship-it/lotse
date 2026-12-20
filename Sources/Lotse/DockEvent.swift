@@ -190,7 +190,7 @@ final class DockEventWindow {
             })
         }
         bag.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.update() })
-        for p in [model.$dockEventOn.map { _ in () }.eraseToAnyPublisher(), model.$dockMusicShown.map { _ in () }.eraseToAnyPublisher(),
+        for p in [model.$dockEventOn.map { _ in () }.eraseToAnyPublisher(), model.$dockUsageShown.map { _ in () }.eraseToAnyPublisher(),
                   model.$dockShelfCovers.map { _ in () }.eraseToAnyPublisher(), model.$events.map { _ in () }.eraseToAnyPublisher()] {
             bag.append(p.receive(on: RunLoop.main).sink { [weak self] in DispatchQueue.main.async { self?.update() } })
         }
@@ -205,7 +205,7 @@ final class DockEventWindow {
         let screens = NSScreen.screens
         guard !screens.isEmpty else { return }
         let now = Date()
-        let wanted = model.dockEventOn && DockEvent.wanted(DockEvent.pick(model.events, now: now), now: now, musicShown: model.dockMusicShown)
+        let wanted = model.dockEventOn && DockEvent.wanted(DockEvent.pick(model.events, now: now), now: now, musicShown: model.dockUsageShown)
         var spot: CGRect?
         // Warum nichts steht, genau benennen – „Dock nicht unten oder kein Platz“ allein hilft bei der Fehlersuche nicht.
         var why = "Dock seitlich oder automatisch ausgeblendet"
