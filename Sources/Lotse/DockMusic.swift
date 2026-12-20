@@ -260,6 +260,15 @@ enum LipSpot {
     static let depth: CGFloat = 9
     /// Rand im Menü, rundum gleich. Die Höhe ergibt sich aus dem Inhalt (Cover 46 + 10 + Knöpfe 30 + 10 + Fortschritt 3).
     static let menuPad: CGFloat = 14
+    /// Ohren am Bildschirmrand: Lippe und Menü wachsen mit nach innen gerundeten Übergängen aus dem Rand, wie die Insel aus
+    /// dem Notch (`NotchShape.earWidth`). Die Fenster sind oben und unten um `ear` höher als die Fläche.
+    static let ear: CGFloat = NotchShape.earWidth
+    /// An der schmalen Lippe passen nur kleinere Ohren (Tiefe − Eckradius).
+    static let lipEar: CGFloat = depth / 2
+    /// Mitte der Knopf-Symbole im 30-pt-Kreis: so weit nach außen geschoben, dass die Symbole bündig mit Cover und
+    /// Fortschritt stehen (gemessen: Lautsprecher 5 pt, ⏭ 7 pt eingerückt).
+    static let roomsOptical: CGFloat = 5
+    static let skipOptical: CGFloat = 7
     /// Ecken im Menü: Cover und Knopf `itemRadius`, das Menü konzentrisch dazu (+ Rand).
     static let itemRadius: CGFloat = 9
     static let menuRadius: CGFloat = itemRadius + menuPad
@@ -289,12 +298,13 @@ enum LipSpot {
 
     /// Die Lippe: 9 × 80 pt, bündig am rechten Rand, senkrecht mittig.
     static func lip(screen s: CGRect) -> CGRect {
-        CGRect(x: s.maxX - depth, y: (s.midY - length / 2).rounded(), width: depth, height: length)
+        CGRect(x: s.maxX - depth, y: (s.midY - length / 2).rounded() - ear, width: depth, height: length + 2 * ear)
     }
 
     /// Das aufgeklappte Menü: ebenfalls bündig rechts und mittig, deckt die Lippe zu.
     static func menu(screen s: CGRect) -> CGRect {
-        CGRect(x: s.maxX - menuSize.width, y: (s.midY - menuSize.height / 2).rounded(), width: menuSize.width, height: menuSize.height)
+        CGRect(x: s.maxX - menuSize.width, y: (s.midY - menuSize.height / 2).rounded() - ear,
+               width: menuSize.width, height: menuSize.height + 2 * ear)
     }
 
     /// Bleibt das Menü offen? Auf der Lippe geht es auf; danach hält die Maus es, solange sie über dem Menü ist.
@@ -309,8 +319,9 @@ enum LipSpot {
         func check(_ name: String, _ ok: Bool) { if !ok { out.append("Musik-Lippe: \(name)") } }
         let s = CGRect(x: 0, y: 0, width: 1512, height: 982)
         let l = lip(screen: s), m = menu(screen: s)
-        check("Lippe falsch: \(l)", l == CGRect(x: 1503, y: 451, width: 9, height: 80))
-        check("Menü falsch: \(m)", m == CGRect(x: 1262, y: 428, width: 250, height: 127))
+        check("Lippe falsch: \(l)", l == CGRect(x: 1503, y: 444, width: 9, height: 94))
+        check("Menü falsch: \(m)", m == CGRect(x: 1262, y: 421, width: 250, height: 141))
+        check("Menü nicht mittig zur Lippe", abs(m.midY - l.midY) < 1)
         check("Menü deckt die Lippe nicht", m.contains(l))
         // Öffnen nur auf der Lippe, nicht daneben oder darüber.
         check("öffnet nicht auf der Lippe", wantsOpen(mouse: CGPoint(x: 1507, y: 490), lip: l, menu: m, open: false))
@@ -330,7 +341,7 @@ enum LipSpot {
         check("Dock außerhalb → nicht Hauptbildschirm", screenIndex(dock: CGRect(x: 400, y: -80, width: 700, height: 70), screens: [main]) == 0)
         check("ohne Bildschirm", screenIndex(dock: nil, screens: []) == nil)
         // Zweiter Bildschirm: Lippe an dessen rechtem Rand, mittig.
-        check("Lippe zweiter Bildschirm", lip(screen: second.frame) == CGRect(x: 3423, y: 500, width: 9, height: 80))
+        check("Lippe zweiter Bildschirm", lip(screen: second.frame) == CGRect(x: 3423, y: 500 - ear, width: 9, height: 80 + 2 * ear))
         // Zeiten: Öffnen erst nach kurzem Verweilen, Schließen zügig.
         check("öffnet beim Vorbeistreifen", !decide(open: false, wants: true, held: 0.3))
         check("öffnet nicht nach 0,4 s", decide(open: false, wants: true, held: 0.4))
@@ -455,11 +466,56 @@ extension IslandModel {
 /// Bildschirmrand. Die Fläche reicht 2 pt über den Fensterrand hinaus, damit dort keine Lichtkante steht.
 private struct LipSkin: ViewModifier {
     var radius: CGFloat
+    var ear: CGFloat
+    /// Das Glas reicht so weit über den Bildschirmrand, dass seine Randbrechung dort nicht mehr zu sehen ist.
+    static let overhang: CGFloat = 16
     func body(content: Content) -> some View {
-        let shape = UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: radius, style: .continuous)
         content
-            .background(DockGlass.surface(shape).padding(.trailing, -2))
-            .clipShape(shape)
+            .background(DockGlass.surface(LipShape(radius: radius, ear: ear, overhang: Self.overhang))
+                .padding(.trailing, -Self.overhang))
+            .clipShape(LipShape(radius: radius, ear: ear, overhang: 0))
+    }
+}
+
+/// Form von Lippe und Menü: links gerundet, rechts am Bildschirmrand oben und unten mit nach innen gerundeten Ohren,
+/// damit die Fläche aus dem Rand wächst statt davor zu schweben. `overhang`: so viel liegt rechts hinter dem Rand.
+struct LipShape: InsettableShape {
+    var radius: CGFloat
+    var ear: CGFloat
+    var overhang: CGFloat
+    var inset: CGFloat = 0
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(radius, ear) }
+        set { radius = newValue.first; ear = newValue.second }
+    }
+
+    func inset(by amount: CGFloat) -> LipShape { var c = self; c.inset += amount; return c }
+
+    func path(in rect: CGRect) -> Path {
+        let edge = rect.maxX - overhang                       // Bildschirmrand
+        let e = max(0, ear), top = rect.minY + e + inset, bottom = rect.maxY - e - inset
+        let left = rect.minX + inset, right = rect.maxX - inset
+        let r = max(0, min(radius - inset, (bottom - top) / 2, edge - e - left))
+        var p = Path()
+        p.move(to: CGPoint(x: right, y: rect.minY + inset))
+        p.addLine(to: CGPoint(x: edge, y: rect.minY + inset))
+        if e > 0 {   // oberes Ohr: Viertelkreis um (Rand − e, oben), nach innen gewölbt
+            p.addArc(center: CGPoint(x: edge - e, y: rect.minY + inset), radius: e,
+                     startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
+        }
+        p.addLine(to: CGPoint(x: left + r, y: top))
+        p.addArc(center: CGPoint(x: left + r, y: top + r), radius: r, startAngle: .degrees(270), endAngle: .degrees(180), clockwise: true)
+        p.addLine(to: CGPoint(x: left, y: bottom - r))
+        p.addArc(center: CGPoint(x: left + r, y: bottom - r), radius: r, startAngle: .degrees(180), endAngle: .degrees(90), clockwise: true)
+        p.addLine(to: CGPoint(x: edge - e, y: bottom))
+        if e > 0 {   // unteres Ohr
+            p.addArc(center: CGPoint(x: edge - e, y: rect.maxY - inset), radius: e,
+                     startAngle: .degrees(270), endAngle: .degrees(360), clockwise: false)
+        }
+        p.addLine(to: CGPoint(x: right, y: rect.maxY - inset))
+        p.closeSubpath()
+        return p
     }
 }
 
@@ -480,7 +536,11 @@ private struct LipGlyph: View {
 /// Die eingeklappte Lippe.
 struct MusicLipView: View {
     @ObservedObject var model: IslandModel
-    var body: some View { LipGlyph(model: model).modifier(LipSkin(radius: LipSpot.depth / 2)) }
+    var body: some View {
+        LipGlyph(model: model).padding(.vertical, LipSpot.lipEar)
+            .modifier(LipSkin(radius: LipSpot.depth / 2, ear: LipSpot.lipEar))
+            .frame(height: LipSpot.length + 2 * LipSpot.ear)
+    }
 }
 
 /// Offen oder zu – wird animiert umgeschaltet.
@@ -511,7 +571,7 @@ struct MusicLipMorph: View {
             }
             .modifier(LipForm(progress: open ? 1 : 0))
         }
-        .frame(width: LipSpot.menuSize.width, height: LipSpot.menuSize.height)
+        .frame(width: LipSpot.menuSize.width, height: LipSpot.menuSize.height + 2 * LipSpot.ear)
         .animation(LipSpot.motion, value: open)
     }
 }
@@ -523,10 +583,12 @@ private struct LipForm: ViewModifier, Animatable {
     var animatableData: CGFloat { get { progress } set { progress = newValue } }
     func body(content: Content) -> some View {
         let p = progress
+        let e = LipSpot.lipEar + (LipSpot.ear - LipSpot.lipEar) * p
         content
             .frame(width: LipSpot.depth + (LipSpot.menuSize.width - LipSpot.depth) * p,
                    height: LipSpot.length + (LipSpot.menuSize.height - LipSpot.length) * p, alignment: .trailing)
-            .modifier(LipSkin(radius: LipSpot.depth / 2 + (LipSpot.menuRadius - LipSpot.depth / 2) * p))
+            .padding(.vertical, e)
+            .modifier(LipSkin(radius: LipSpot.depth / 2 + (LipSpot.menuRadius - LipSpot.depth / 2) * p, ear: e))
     }
 }
 
@@ -545,7 +607,7 @@ struct MusicLipShape: View {
             }
             .modifier(LipForm(progress: progress))
         }
-        .frame(width: LipSpot.menuSize.width, height: LipSpot.menuSize.height)
+        .frame(width: LipSpot.menuSize.width, height: LipSpot.menuSize.height + 2 * LipSpot.ear)
     }
 }
 
@@ -585,6 +647,7 @@ struct MusicLipMenu: View {
                 key(t.isPlaying ? "pause.fill" : "play.fill", t.isPlaying ? "Pause" : "Abspielen", 15) { model.musicAction?("playpause") }
                 key("forward.fill", "Weiter", 11) { model.musicAction?("next track") }
             }
+            .padding(.leading, -LipSpot.roomsOptical).padding(.trailing, -LipSpot.skipOptical)
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
                 let p = t.progress(at: ctx.date)
                 GeometryReader { g in
@@ -792,6 +855,8 @@ final class DockMusicWindow {
         // In Vollbild-Spaces ist die Lippe nicht zu sehen – dann holt auch der Rand nichts heraus.
         guard lipPanel.isOnActiveSpace else { since = nil; setOpen(false); return }
         if menuTracking { since = nil; return }
+        // Zum Nachmessen am echten Bildschirm: `defaults write local.lotse.app lipHoldOpen -bool true` hält das Menü offen.
+        if UserDefaults.standard.bool(forKey: "lipHoldOpen") { since = nil; setOpen(true); return }
         let wants = LipSpot.wantsOpen(mouse: NSEvent.mouseLocation, lip: l, menu: m, open: open)
         // `since` zählt, wie lange der Zustand schon vom jetzigen abweicht (zu + Maus da, oder offen + Maus weg).
         if wants == open { since = nil; return }
