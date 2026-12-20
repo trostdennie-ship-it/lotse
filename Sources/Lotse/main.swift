@@ -576,11 +576,11 @@ enum Demo {
             m.track?.artwork = NSWorkspace.shared.icon(forFile: "/Applications/Spotify.app")
             m.track?.isPlaying = true; m.track?.position = 92; m.track?.duration = 250; m.track?.positionAt = Date()
             try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
-            let spring = Spring(response: 0.42, dampingRatio: 0.95)
             func ease(_ x: Double) -> Double { let c = min(max(x, 0), 1); return 1 - (1 - c) * (1 - c) }
             var n = 0
             func shot(open: Bool, t: Double) {
-                let p = open ? spring.value(target: 1.0, time: t) : 1 - Spring(response: 0.3, dampingRatio: 1.0).value(target: 1.0, time: t)
+                let x = min(t / LipSpot.motionDuration, 1), io = x < 0.5 ? 2 * x * x : 1 - pow(-2 * x + 2, 2) / 2   // easeInOut
+                let p = open ? io : 1 - io
                 let menu = open ? ease((t - 0.16) / 0.22) : 1 - min(t / 0.09, 1)
                 let glyph = open ? 1 - min(t / 0.06, 1) : ease((t - 0.2) / 0.15)
                 let v = ZStack(alignment: .trailing) {

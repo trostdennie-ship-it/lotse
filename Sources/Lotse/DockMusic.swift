@@ -145,10 +145,13 @@ enum LipSpot {
     static let length: CGFloat = 80
     static let depth: CGFloat = 9
     static let menuSize = CGSize(width: 250, height: 148)
-    /// So lange muss die Maus auf der Lippe ruhen, bevor das Menü aufgeht – vorbeistreifen öffnet nichts.
-    static let openDelay: TimeInterval = 0.15
-    /// So lange darf die Maus das offene Menü verlassen, bevor es einfährt.
-    static let closeDelay: TimeInterval = 0.25
+    /// Wie das Dock mit „automatisch ausblenden“: Die Maus muss kurz auf der Lippe ruhen (vorbeistreifen öffnet nichts) …
+    static let openDelay: TimeInterval = 0.4
+    /// … und verlässt sie das Menü samt Puffer-Zone, fährt es sofort ein.
+    static let closeDelay: TimeInterval = 0
+    /// Gleichmäßiges Schieben statt Feder, in beide Richtungen gleich.
+    static let motionDuration: TimeInterval = 0.35
+    static let motion = Animation.easeInOut(duration: motionDuration)
     /// Mausabfrage (je Sekunde), wie bei der Insel.
     static let pollRate: Double = 15
 
@@ -209,11 +212,11 @@ enum LipSpot {
         // Zweiter Bildschirm: Lippe an dessen rechtem Rand, mittig.
         check("Lippe zweiter Bildschirm", lip(screen: second.frame) == CGRect(x: 3423, y: 500, width: 9, height: 80))
         // Zeiten: Öffnen erst nach kurzem Verweilen, Schließen zügig.
-        check("öffnet sofort beim Vorbeistreifen", !decide(open: false, wants: true, held: 0.1))
-        check("öffnet nicht nach 0,15 s", decide(open: false, wants: true, held: 0.15))
+        check("öffnet beim Vorbeistreifen", !decide(open: false, wants: true, held: 0.3))
+        check("öffnet nicht nach 0,4 s", decide(open: false, wants: true, held: 0.4))
         check("öffnet ohne Maus", !decide(open: false, wants: false, held: 5))
-        check("schließt schon nach 0,2 s", decide(open: true, wants: false, held: 0.2))
-        check("schließt nicht nach 0,25 s", !decide(open: true, wants: false, held: 0.25))
+        check("schließt nicht sofort", !decide(open: true, wants: false, held: 0))
+        check("Bewegung nicht 0,35 s", motionDuration == 0.35)
         check("schließt mit Maus darüber", decide(open: true, wants: true, held: 5))
         check("Insel-Zuklappen nicht 0,2 s", IslandModel.closeDelay == 0.2)
         check("Abfrage nicht 15/s", pollRate == 15)
@@ -357,8 +360,8 @@ final class LipState: ObservableObject {
     init(open: Bool = false) { self.open = open }
 }
 
-/// Lippe und Menü als eine Fläche: Beim Öffnen wächst die schwarze Lippe wie die Insel oben mit derselben Feder
-/// (`IslandModel.spring`) zum Menü auf, der Inhalt taucht kurz danach weich auf; beim Schließen umgekehrt.
+/// Lippe und Menü als eine Fläche: Beim Öffnen wächst die schwarze Lippe gleichmäßig wie das Dock (`LipSpot.motion`)
+/// zum Menü auf, der Inhalt taucht kurz danach weich auf; beim Schließen umgekehrt.
 struct MusicLipMorph: View {
     @ObservedObject var model: IslandModel
     @ObservedObject var state: LipState
@@ -380,11 +383,11 @@ struct MusicLipMorph: View {
             .modifier(LipForm(progress: open ? 1 : 0))
         }
         .frame(width: LipSpot.menuSize.width, height: LipSpot.menuSize.height)
-        .animation(open ? IslandModel.spring : IslandModel.closeSpring, value: open)
+        .animation(LipSpot.motion, value: open)
     }
 }
 
-/// Die Form zwischen Lippe (0) und Menü (1): Breite, Höhe und Ecken wandern gemeinsam. Animierbar, damit die Feder
+/// Die Form zwischen Lippe (0) und Menü (1): Breite, Höhe und Ecken wandern gemeinsam. Animierbar, damit die Bewegung
 /// alles in einem Zug verformt.
 private struct LipForm: ViewModifier, Animatable {
     var progress: CGFloat
@@ -690,7 +693,7 @@ final class DockMusicWindow {
         } else {
             lipState.open = false
             menuPanel.ignoresMouseEvents = true   // beim Schrumpfen nimmt die leere Fläche keine Klicks mehr weg
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + LipSpot.motionDuration + 0.05) { [weak self] in
                 guard let self, !self.open else { return }
                 if self.lipFrame != nil, self.model.dockMusicOn { self.lipPanel.orderFrontRegardless() }
                 self.menuPanel.orderOut(nil)
