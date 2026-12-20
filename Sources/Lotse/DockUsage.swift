@@ -64,10 +64,10 @@ struct DockUsageView: View {
     var narrow = false
 
     var body: some View {
-        GeometryReader { g in content(narrow: narrow || DockSpot.isNarrow(g.size.width)) }
+        GeometryReader { g in content(narrow: narrow || DockSpot.isNarrow(g.size.width), height: g.size.height) }
     }
 
-    private func content(narrow: Bool) -> some View {
+    private func content(narrow: Bool, height: CGFloat) -> some View {
         let shown = UsageText.pick(model.limits)
         return HStack(spacing: narrow ? 6 : 14) {
             if shown.isEmpty {
@@ -84,7 +84,8 @@ struct DockUsageView: View {
                 ForEach(shown) { l in column(l, narrow: narrow) }
             }
         }
-        .padding(.horizontal, narrow ? 10 : 14)
+        // Breit: seitlich so viel Rand wie über und unter den Ringen. Schmal reicht der Platz dafür nicht.
+        .padding(.horizontal, narrow ? 10 : DockSpot.inset(height: height, content: 36))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .modifier(DockGlass())
         .help(model.usageHint.isEmpty ? "Claude-Nutzung: verbraucht und übrig" : model.usageHint)

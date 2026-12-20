@@ -48,6 +48,10 @@ struct DockSpot {
         return r.minX >= screen.minX && r.maxX <= screen.maxX ? r : nil
     }
 
+    /// Seitlicher Abstand für ein Element der Höhe `content` in einem Widget der Höhe `height`:
+    /// so groß wie sein Abstand nach oben und unten, damit der Rand rundum gleich ist.
+    static func inset(height: CGFloat, content: CGFloat) -> CGFloat { max(8, ((height - content) / 2).rounded()) }
+
     /// Eckenradius des Dock-Glases bei dieser Höhe (am Dock von macOS 26 gemessen: 22 pt bei 70 pt).
     static func radius(height h: CGFloat) -> CGFloat { (h * radiusRatio).rounded() }
     static let radiusRatio: CGFloat = 0.31
@@ -254,7 +258,9 @@ enum DockInk {
 enum LipSpot {
     static let length: CGFloat = 80
     static let depth: CGFloat = 9
-    static let menuSize = CGSize(width: 250, height: 148)
+    /// Rand im Menü, rundum gleich. Die Höhe ergibt sich aus dem Inhalt (Cover 46 + 10 + Knöpfe 30 + 10 + Fortschritt 3).
+    static let menuPad: CGFloat = 14
+    static let menuSize = CGSize(width: 250, height: 46 + 10 + 30 + 10 + 3 + 2 * menuPad)
     /// Wie das Dock mit „automatisch ausblenden“: Die Maus muss kurz auf der Lippe ruhen (vorbeistreifen öffnet nichts) …
     /// Zeiten und Bewegung teilt sie mit der Insel (`IslandModel.hoverOpenDelay` …).
     static let openDelay = IslandModel.hoverOpenDelay
@@ -301,7 +307,7 @@ enum LipSpot {
         let s = CGRect(x: 0, y: 0, width: 1512, height: 982)
         let l = lip(screen: s), m = menu(screen: s)
         check("Lippe falsch: \(l)", l == CGRect(x: 1503, y: 451, width: 9, height: 80))
-        check("Menü falsch: \(m)", m == CGRect(x: 1262, y: 417, width: 250, height: 148))
+        check("Menü falsch: \(m)", m == CGRect(x: 1262, y: 428, width: 250, height: 127))
         check("Menü deckt die Lippe nicht", m.contains(l))
         // Öffnen nur auf der Lippe, nicht daneben oder darüber.
         check("öffnet nicht auf der Lippe", wantsOpen(mouse: CGPoint(x: 1507, y: 490), lip: l, menu: m, open: false))
@@ -550,7 +556,7 @@ struct MusicLipMenu: View {
         Group {
             if let t = model.track { playing(t) } else { idle }
         }
-        .padding(14)
+        .padding(LipSpot.menuPad)
         .frame(width: LipSpot.menuSize.width, height: LipSpot.menuSize.height)
     }
 
@@ -597,7 +603,7 @@ struct MusicLipMenu: View {
                     Text("Nichts läuft").font(Theme.font(13, .medium)).foregroundStyle(Theme.text)
                     Text("Spotify ist gerade still").font(Theme.font(11)).foregroundStyle(Theme.muted)
                     if let h = model.musicHint {
-                        Text(h).font(Theme.font(10)).foregroundStyle(Theme.accent).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                        Text(h).font(Theme.font(10)).foregroundStyle(Theme.accent).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 0)

@@ -9,7 +9,7 @@ import SwiftUI
 enum DockShelfLayout {
     static let tile: CGFloat = 44
     static let spacing: CGFloat = 6
-    static let padding: CGFloat = 12
+    static let padding: CGFloat = 13      // = (70 − tile) / 2: seitlich wie oben und unten
     static let shown = 5
 
     static func selfTest() -> [String] {

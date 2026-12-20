@@ -179,10 +179,21 @@ struct GlassPiece<S: InsettableShape>: ViewModifier {
     }
 }
 
+/// Einheitliche Abstände in der Insel (gemessen und vereinheitlicht): Inhalt hält zu jedem Rand der Fläche
+/// `edge` Abstand – links, rechts und unten gleich –, Karten untereinander `gap`.
+/// Seitlich kommt die Breite der „Ohren“ der Notch-Form hinzu: Die Fläche ist dort um `NotchShape.earWidth` schmaler als das Fenster.
+enum Raster {
+    static let edge: CGFloat = 12
+    static let gap: CGFloat = 10
+    /// Seitlicher Innenabstand, gemessen vom Fensterrand (Ohr + Rand).
+    static var side: CGFloat { NotchShape.earWidth + edge }
+}
+
 /// Notch-Form: oben bündig mit kleinen Ohren, unten weich abgerundet.
 struct NotchShape: Shape {
+    static let earWidth: CGFloat = 7
     var bottomRadius: CGFloat
-    var ear: CGFloat = 7
+    var ear: CGFloat = NotchShape.earWidth
     /// Schultern: Um so viel ist der Bereich unter der Kopfzeile auf jeder Seite schmaler als die Kopfzeile.
     /// 0 = schlichte Insel. Größer 0 = die Kopfzeile bleibt eine breite Leiste, der Inhalt hängt schmaler darunter.
     var shoulder: CGFloat = 0
@@ -775,8 +786,9 @@ struct IslandView: View {
                     case .stow: StowView(model: model)
                     }
                 }
-                .padding(.horizontal, 12).padding(.top, shoulder > 0 ? 14 : 6).padding(.bottom, 12)
-                .frame(width: shoulder > 0 ? contentWidth - 14 : nil)
+                // Fläche unter der Kopfzeile = contentWidth minus Ohren; darin überall `Raster.edge` Rand.
+                .padding(.horizontal, Raster.edge).padding(.top, shoulder > 0 ? 14 : 6).padding(.bottom, Raster.edge)
+                .frame(width: contentWidth - 2 * NotchShape.earWidth)
                 .frame(maxWidth: .infinity)
                 .id(model.tab)
                 .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.09))))
@@ -1135,7 +1147,7 @@ struct TopRow: View {
                 }
             }
         }
-        .padding(.horizontal, model.mode == .expanded ? 18 : 22)
+        .padding(.horizontal, model.mode == .expanded ? Raster.side : 22)
     }
 
     @ViewBuilder private var lead: some View {
@@ -1438,7 +1450,7 @@ struct PeekView: View {
                         .lineLimit(1).truncationMode(.tail)
                 }
             }
-            .padding(.horizontal, 18).padding(.top, 5).padding(.bottom, 13)
+            .padding(.horizontal, Raster.side).padding(.top, 5).padding(.bottom, Raster.edge)
         } else {
             Group {
                 if let ask = model.peekAsk {
@@ -1454,7 +1466,7 @@ struct PeekView: View {
                     plain
                 }
             }
-            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 16)
+            .padding(.horizontal, Raster.side).padding(.top, 8).padding(.bottom, Raster.edge)
         }
     }
 
@@ -1652,7 +1664,7 @@ struct DeviceCard: View {
                 }
             }
         }
-        .padding(.horizontal, 22).padding(.top, 8).padding(.bottom, 18)
+        .padding(.horizontal, Raster.side).padding(.top, 8).padding(.bottom, Raster.edge)
         .onAppear { start = Date() }
     }
 
@@ -1899,7 +1911,7 @@ struct DropHint: View {
         .frame(maxWidth: .infinity).frame(height: 54)
         .background(RoundedRectangle(cornerRadius: 17, style: .continuous)
             .strokeBorder(Theme.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1.2, dash: [5, 4])))
-        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
+        .padding(.horizontal, Raster.side).padding(.top, 8).padding(.bottom, Raster.edge)
     }
 }
 
@@ -1921,7 +1933,7 @@ struct DropTargets: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
+            .padding(.horizontal, Raster.side).padding(.top, 8).padding(.bottom, Raster.edge)
             .coordinateSpace(name: "drop")
         }
     }
@@ -1982,9 +1994,9 @@ struct HomeView: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: Raster.gap) {
             // Die Kachelleiste: das Wichtigste des Tages in einer flachen Reihe.
-            HStack(spacing: 9) {
+            HStack(spacing: Raster.gap) {
                 if model.track != nil, model.shows("home.music") { StripMusic(model: model).frame(maxWidth: .infinity).modifier(Rise(index: 0)) }
                 if model.shows("home.weather") {
                     // Steht das Wetter in der Mitte, ist es genau so breit wie die Aussparung darüber.
@@ -2962,8 +2974,8 @@ struct WorkView: View {
     @ObservedObject var model: IslandModel
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(spacing: 10) {
+        HStack(alignment: .top, spacing: Raster.gap) {
+            VStack(spacing: Raster.gap) {
                 FocusTile(model: model)
                 RecordTile(model: model).frame(height: 112)
             }
@@ -3217,10 +3229,10 @@ struct StowView: View {
         } else if model.stowFiles.isEmpty {
             ShelfView(model: model)
         } else {
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .top, spacing: Raster.gap) {
                 stack.frame(width: 150)
-                VStack(spacing: 8) {
-                    HStack(spacing: 8) {
+                VStack(spacing: Raster.gap) {
+                    HStack(spacing: Raster.gap) {
                         big("globe", "Web", "JPEG, 2000 px") { model.runStow(.web) }
                         big("paperplane.fill", "Senden", "JPEG, 1280 px") { model.runStow(.send) }
                         big("printer.fill", "Drucken", "PDF, A4") { model.runStow(.print) }
@@ -3396,7 +3408,7 @@ struct MixerView: View {
     @ObservedObject var model: IslandModel
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: Raster.gap) {
             // Links: die Gesamtlautstärke
             // Die Scheibe selbst ist der Regler, ein zweiter Schieber wäre doppelt.
             VStack(spacing: 14) {

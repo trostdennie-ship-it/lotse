@@ -63,10 +63,10 @@ struct DockEventView: View {
     var narrow = false
 
     var body: some View {
-        GeometryReader { g in content(narrow: narrow || DockSpot.isNarrow(g.size.width)) }
+        GeometryReader { g in content(narrow: narrow || DockSpot.isNarrow(g.size.width), height: g.size.height) }
     }
 
-    private func content(narrow: Bool) -> some View {
+    private func content(narrow: Bool, height: CGFloat) -> some View {
         HStack(spacing: narrow ? 6 : 10) {
             Button { openWeek() } label: {
                 HStack(spacing: narrow ? 7 : 10) {
@@ -93,7 +93,10 @@ struct DockEventView: View {
             Spacer(minLength: narrow ? 0 : 4)
             if let e = event { action(e, narrow: narrow) }
         }
-        .padding(.leading, narrow ? 10 : 12).padding(.trailing, narrow ? 6 : 10)
+        // Breit: links so viel Rand wie über und unter dem Farbstrich (34 pt), rechts wie über und unter dem Knopf (28 pt).
+        // Schmal reicht der Platz dafür nicht.
+        .padding(.leading, narrow ? 10 : DockSpot.inset(height: height, content: 34))
+        .padding(.trailing, narrow ? 6 : DockSpot.inset(height: height, content: 28))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .modifier(DockGlass())
     }
