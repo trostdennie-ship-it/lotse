@@ -220,6 +220,7 @@ struct Track {
 final class IslandModel: ObservableObject {
     @Published var mode: IslandMode = .compact {
         didSet {
+            if !hoverChanging { hoverDriven = false }
             // Zugeklappt ist die Insel wieder klein: alles Vorübergehende an einer Stelle zurücksetzen.
             if oldValue == .expanded, mode != .expanded { resetTransient() }
             // Nach dem Zuklappen eine wartende Termin-Erinnerung nachreichen (höchstens drei Minuten alt).
@@ -393,7 +394,8 @@ final class IslandModel: ObservableObject {
         didSet { UserDefaults.standard.set(shelfMinutes, forKey: "shelfMinutes"); pruneShelf() }
     }
     /// Sekunden, die die Maus auf der Pille ruhen muss, bevor die Insel aufklappt.
-    @Published var hoverDelay = UserDefaults.standard.object(forKey: "hoverDelay") as? Double ?? 0.2 {
+    /// Vorgabe wie das Dock (0,4 s). Der frühere Standard 0,2 wird einmalig angehoben; selbst gewählte Werte bleiben.
+    @Published var hoverDelay = IslandModel.migratedHoverDelay() {
         didSet { UserDefaults.standard.set(hoverDelay, forKey: "hoverDelay") }
     }
     /// Abgeschaltete Reiter und Kacheln (Einstellungen → Allgemein).
@@ -509,10 +511,28 @@ final class IslandModel: ObservableObject {
 
     /// Wie im Referenzfilm: zügig, aber ohne Nachfedern.
     static let spring = Animation.spring(response: 0.42, dampingFraction: 0.95)
-    /// Zuklappen geht schneller als Aufklappen: kürzere Feder ohne Nachschwingen, kurze Wartezeit.
-    /// Zusammen ist die Insel etwa 0,5 s nach „Maus raus“ zu.
+    /// Zuklappen außerhalb des Hovers (Hinweise, Tastenkürzel …): kürzere Feder ohne Nachschwingen.
     static let closeSpring = Animation.spring(response: 0.3, dampingFraction: 1.0)
-    static let closeDelay: TimeInterval = 0.2
+
+    // Auf- und Zuklappen per Maus – gemeinsam für Insel und Musik-Lippe, damit beide sich gleich anfühlen (wie das Dock):
+    /// Verweilen bis zum Aufklappen (Vorgabe; die Insel nimmt den Regler `hoverDelay`).
+    static let hoverOpenDelay: TimeInterval = 0.4
+    /// Verlässt die Maus Fläche samt Puffer-Zone, klappt es sofort zu.
+    static let closeDelay: TimeInterval = 0
+    /// Gleichmäßiges Schieben statt Feder, in beide Richtungen.
+    static let hoverMotionDuration: TimeInterval = 0.35
+    static let hoverMotion = Animation.easeInOut(duration: hoverMotionDuration)
+    /// Die laufende Größenänderung kommt vom Hover (dann `hoverMotion`, sonst die Federn).
+    var hoverDriven = false
+    private var hoverChanging = false
+
+    static func migratedHoverDelay(_ d: UserDefaults = .standard) -> Double {
+        if !d.bool(forKey: "hoverDelayDock") {
+            d.set(true, forKey: "hoverDelayDock")
+            if let v = d.object(forKey: "hoverDelay") as? Double, abs(v - 0.2) < 0.001 { d.set(hoverOpenDelay, forKey: "hoverDelay") }
+        }
+        return d.object(forKey: "hoverDelay") as? Double ?? hoverOpenDelay
+    }
 
     init(persist: Bool = true) {
         if persist { load() }
@@ -734,7 +754,9 @@ final class IslandModel: ObservableObject {
         hoverWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.mode != .drop else { return }
-            withAnimation(inside ? Self.spring : Self.closeSpring) {
+            self.hoverChanging = true; self.hoverDriven = true
+            defer { self.hoverChanging = false }
+            withAnimation(Self.hoverMotion) {
                 if inside {
                     self.peekWork?.cancel()
                     if self.mode != .expanded {

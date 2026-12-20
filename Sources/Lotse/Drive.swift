@@ -278,7 +278,7 @@ enum IslandFlow {
         func spin(_ s: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
         func check(_ ok: Bool, _ what: String) { if !ok { bad.append("Insel-Ablauf: \(what)") } }
         func fresh() -> IslandModel { let m = IslandModel(persist: false); m.dockWeekTimeout = 0.3; return m }
-        let open = 0.15 + (UserDefaults.standard.object(forKey: "hoverDelay") as? Double ?? 0.2)
+        let open = 0.15 + (UserDefaults.standard.object(forKey: "hoverDelay") as? Double ?? IslandModel.hoverOpenDelay)
 
         // 1. Maus auf die Pille: klappt auf, Überblick.
         var m = fresh()
