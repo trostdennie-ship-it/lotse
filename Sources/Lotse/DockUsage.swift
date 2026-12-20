@@ -74,9 +74,9 @@ struct DockUsageView: View {
                 Image(systemName: "gauge.with.dots.needle.33percent").font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(DockInk.secondary)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Claude-Nutzung").font(Theme.font(12, .medium)).foregroundStyle(DockInk.primary)
+                    Text("Claude-Nutzung").font(Theme.font(TypeScale.body, .medium)).foregroundStyle(DockInk.primary)
                     Text(model.usageHint.isEmpty ? "wird geladen …" : "Claude Code neu anmelden")
-                        .font(Theme.font(11)).foregroundStyle(DockInk.secondary)
+                        .font(Theme.font(TypeScale.small)).foregroundStyle(DockInk.secondary)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)
@@ -107,17 +107,17 @@ struct DockUsageView: View {
                 Circle().inset(by: 2).trim(from: 0, to: min(1, max(0.02, l.percent / 100)))
                     .stroke(tint, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                Text("\(Int(l.percent.rounded()))").font(Theme.font(11, .semibold)).monospacedDigit()
+                Text("\(Int(l.percent.rounded()))").font(Theme.font(TypeScale.small, .semibold)).monospacedDigit()
                     .foregroundStyle(high ? Theme.warn : DockInk.primary)
             }
             .frame(width: narrow ? 30 : 36, height: narrow ? 30 : 36)
             VStack(alignment: .leading, spacing: 0) {
                 Text(UsageText.short(l.label)).font(Theme.font(narrow ? 11 : 12, .medium)).foregroundStyle(DockInk.primary).fixedSize()
                 if !narrow {
-                    Text("noch \(UsageText.left(l.percent)) %").font(Theme.font(11)).monospacedDigit()
+                    Text("noch \(UsageText.left(l.percent)) %").font(Theme.font(TypeScale.small)).monospacedDigit()
                         .foregroundStyle(high ? Theme.warn : DockInk.secondary)
                     if let r = l.resets {
-                        Text(UsageText.reset(r, now: model.now)).font(Theme.font(10)).foregroundStyle(DockInk.faint)
+                        Text(UsageText.reset(r, now: model.now)).font(Theme.font(TypeScale.caption)).foregroundStyle(DockInk.faint)
                     }
                 }
             }

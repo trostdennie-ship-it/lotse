@@ -208,7 +208,13 @@ import SwiftUI
             if let c = (top..<b - 1).first(where: { content(x, $0) }) { tops.append(c - top) }
         }
         var s: [String: Int] = [:]
-        s["links"] = mostCommon(left); s["rechts"] = mostCommon(right)
+        // Seitlich zählt die äußerste Inhaltskante, sofern sie über mehrere Zeilen geht (Knopfreihe, Kartenkante);
+        // einzelne Zeilen in den Schultern der Notch-Form zählen nicht. Sonst der häufigste Wert.
+        func edge(_ v: [Int]) -> Int? {
+            guard let m = v.min() else { return nil }
+            return v.filter { $0 <= m + 1 }.count >= 8 ? m : mostCommon(v)
+        }
+        s["links"] = edge(left); s["rechts"] = edge(right)
         s["oben"] = tops.min(); s["unten"] = bottoms.min()
         return s
     }

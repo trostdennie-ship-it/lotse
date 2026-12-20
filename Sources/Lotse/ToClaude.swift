@@ -150,15 +150,15 @@ struct ToClaudeView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 7) {
                     Image(systemName: "sparkle").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent)
-                    Text("An Claude geben").font(Theme.font(13, .semibold)).foregroundStyle(Theme.text)
+                    Text("An Claude geben").font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text)
                 }
                 ZStack(alignment: .topLeading) {
                     if task.isEmpty {
-                        Text("Was soll Claude damit machen?").font(Theme.font(13)).foregroundStyle(Theme.faint)
+                        Text("Was soll Claude damit machen?").font(Theme.font(TypeScale.body)).foregroundStyle(Theme.faint)
                             .padding(.horizontal, 11).padding(.vertical, 9).allowsHitTesting(false)
                     }
                     TextField("", text: $task, axis: .vertical).textFieldStyle(.plain)
-                        .font(Theme.font(13)).foregroundStyle(Theme.text).lineLimit(3...4)
+                        .font(Theme.font(TypeScale.body)).foregroundStyle(Theme.text).lineLimit(3...4)
                         .focused($typing)
                         .padding(.horizontal, 11).padding(.vertical, 9)
                         .accessibilityLabel("Auftrag an Claude")
@@ -171,7 +171,7 @@ struct ToClaudeView: View {
                         Button { task = p.text(files.count) } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: p.symbol).font(.system(size: 10, weight: .semibold))
-                                Text(p.rawValue).font(Theme.font(12, .medium))
+                                Text(p.rawValue).font(Theme.font(TypeScale.body, .medium))
                             }
                             .foregroundStyle(on ? Theme.onIce : Theme.soft)
                             .lineLimit(1).fixedSize()
@@ -206,15 +206,15 @@ struct ToClaudeView: View {
             if files.count == 1, let f = files.first {
                 Spacer(minLength: 0)
                 icon(f, size: 56)
-                Text(f.lastPathComponent).font(Theme.font(12, .medium)).foregroundStyle(Theme.text)
+                Text(f.lastPathComponent).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text)
                     .lineLimit(2).multilineTextAlignment(.center).truncationMode(.middle)
-                Text(ToClaude.detail(f)).font(Theme.font(11)).foregroundStyle(Theme.faint).lineLimit(1)
+                Text(ToClaude.detail(f)).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint).lineLimit(1)
                 Spacer(minLength: 0)
             } else {
                 ForEach(files.prefix(5), id: \.path) { f in
                     HStack(spacing: 8) {
                         icon(f, size: 24)
-                        Text(f.lastPathComponent).font(Theme.font(11)).foregroundStyle(Theme.soft)
+                        Text(f.lastPathComponent).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.soft)
                             .lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 0)
                         if hovered == f.path {
@@ -228,7 +228,7 @@ struct ToClaudeView: View {
                     .onHover { h in hovered = h ? f.path : (hovered == f.path ? nil : hovered) }
                 }
                 if files.count > 5 {
-                    Text("und \(files.count - 5) weitere").font(Theme.font(11)).foregroundStyle(Theme.faint)
+                    Text("und \(files.count - 5) weitere").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Spacer(minLength: 0)
@@ -261,7 +261,7 @@ struct ToClaudeView: View {
                 Text(folder.map { ($0 as NSString).lastPathComponent } ?? "wählen").foregroundStyle(Theme.soft)
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Theme.faint)
             }
-            .font(Theme.font(11))
+            .font(Theme.font(TypeScale.small))
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .help(folder.map { "Claude arbeitet in \(($0 as NSString).abbreviatingWithTildeInPath)" } ?? "Ordner für die Session")

@@ -446,9 +446,9 @@ struct LeaveView: View {
                 HStack(spacing: 7) {
                     Circle().fill(Theme.accent).frame(width: 6, height: 6)
                     Text(Leave.headline(leaveAt: card.plan.leaveAt, start: card.event.start, end: card.event.end, now: now))
-                        .font(Theme.font(10, .semibold)).tracking(0.7).monospacedDigit().foregroundStyle(Theme.accent)
+                        .font(Theme.font(TypeScale.caption, .semibold)).tracking(0.7).monospacedDigit().foregroundStyle(Theme.accent)
                 }
-                Text(card.event.label(discreet: model.discreet)).font(Theme.font(18, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                Text(card.event.label(discreet: model.discreet)).font(Theme.font(TypeScale.display, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
                 HStack(spacing: 8) {
                     ForEach(TravelMode.allCases.filter { card.plan.times[$0] != nil }, id: \.self) { m in
                         Button { model.leavePick?(m) } label: {
@@ -465,7 +465,7 @@ struct LeaveView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "mappin.and.ellipse").font(.system(size: 11)).foregroundStyle(Theme.faint)
                     Text([card.place.short, Leave.distance(card.plan.meters)].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(Theme.font(12)).foregroundStyle(Theme.muted).lineLimit(1)
+                        .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
                     Spacer(minLength: 8)
                     Button("Später") { model.leaveLater?() }.buttonStyle(CapsuleStyle(compact: true))
                         .help(late ? "Karte schließen" : "Zur Losgehzeit noch einmal erinnern")
@@ -488,12 +488,12 @@ struct LeaveAskView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 7) {
                 Circle().fill(Theme.accent).frame(width: 6, height: 6)
-                Text("LOSGEHEN").font(Theme.font(10, .semibold)).tracking(0.7).foregroundStyle(Theme.accent)
+                Text("LOSGEHEN").font(Theme.font(TypeScale.caption, .semibold)).tracking(0.7).foregroundStyle(Theme.accent)
             }
-            Text("Für „Losgehen“ braucht Lotse deinen Standort").font(Theme.font(16, .semibold)).foregroundStyle(Theme.text)
+            Text("Für „Losgehen“ braucht Lotse deinen Standort").font(Theme.font(TypeScale.title, .semibold)).foregroundStyle(Theme.text)
             HStack(alignment: .bottom, spacing: 8) {
                 Text("Damit rechnet Lotse aus, wann du zu Terminen mit Adresse los musst. Der Standort geht nur an Apple Karten.")
-                    .font(Theme.font(12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Button("Nicht jetzt") { model.leaveNotNow?() }.buttonStyle(CapsuleStyle(compact: true))
                 Button("Erlauben") { model.leaveAllow?() }.buttonStyle(CapsuleStyle(primary: true, compact: true))

@@ -50,6 +50,13 @@ enum DockEvent {
         return ("\(start) – \(end)", false)
     }
 
+    /// Schmale Fassung: bei Einträgen über Tage nur das Ende, kurz vorher nur „in 13 Min“ (die Uhrzeit passt nicht mehr).
+    static func narrowLine(_ e: CalEvent, _ text: String) -> String {
+        if e.spansDays { return until(e) }
+        if text.hasPrefix("in "), let r = text.range(of: " · ") { return String(text[..<r.lowerBound]) }
+        return text
+    }
+
     static func selfTest() -> [String] {
         var bad: [String] = []
         func check(_ ok: Bool, _ what: String) { if !ok { bad.append("Termin am Dock: \(what)") } }
@@ -104,16 +111,16 @@ struct DockEventView: View {
                     if let e = event {
                         RoundedRectangle(cornerRadius: 4, style: .continuous).fill(e.color).frame(width: 3, height: 34)
                         VStack(alignment: .leading, spacing: 1) {
-                            e.marked(discreet: model.discreet).font(Theme.font(13, .medium)).foregroundStyle(DockInk.primary)
+                            e.marked(discreet: model.discreet).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(DockInk.primary)
                             let l = DockEvent.line(e, now: model.now)
                             // Schmal reicht bei Einträgen über Tage das Ende („bis 3. Jan.“).
-                            Text(narrow && e.spansDays ? DockEvent.until(e) : l.text).font(Theme.font(11)).monospacedDigit()
+                            Text(narrow ? DockEvent.narrowLine(e, l.text) : l.text).font(Theme.font(TypeScale.small)).monospacedDigit()
                                 .foregroundStyle(l.urgent ? Theme.accent : DockInk.secondary)
                         }
                         .lineLimit(1)
                     } else {
                         Text(model.calendarDenied ? "Kein Kalenderzugriff" : "Heute nichts mehr")
-                            .font(Theme.font(12)).foregroundStyle(DockInk.secondary)
+                            .font(Theme.font(TypeScale.small)).foregroundStyle(DockInk.secondary)
                     }
                 }
                 .opacity(hovered == "body" ? 1 : 0.92)
@@ -139,9 +146,9 @@ struct DockEventView: View {
     private var dayBlock: some View {
         VStack(spacing: -3) {
             Text(Self.weekday.string(from: model.now).uppercased().replacingOccurrences(of: ".", with: ""))
-                .font(Theme.font(10, .medium)).foregroundStyle(DockInk.secondary)
+                .font(Theme.font(TypeScale.caption, .medium)).foregroundStyle(DockInk.secondary)
             Text("\(Calendar.current.component(.day, from: model.now))")
-                .font(Theme.font(22, .light)).monospacedDigit().foregroundStyle(DockInk.primary)
+                .font(Theme.font(TypeScale.display, .light)).monospacedDigit().foregroundStyle(DockInk.primary)
         }
         .fixedSize()      // so breit wie die Ziffern: Der Rand links misst bis zur Schrift, nicht bis zu einem leeren Kasten
     }
@@ -165,7 +172,7 @@ struct DockEventView: View {
         return Button(action: run) {
             HStack(spacing: 5) {
                 Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
-                if !title.isEmpty { Text(title).font(Theme.font(12, .medium)).monospacedDigit() }
+                if !title.isEmpty { Text(title).font(Theme.font(TypeScale.small, .medium)).monospacedDigit() }
             }
             .foregroundStyle(on ? Theme.onIce : DockInk.primary)
             .lineLimit(1).fixedSize()

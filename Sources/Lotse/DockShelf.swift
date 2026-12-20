@@ -47,13 +47,13 @@ struct DockShelfView: View {
             if items.isEmpty {
                 HStack(spacing: 7) {
                     Image(systemName: "tray.and.arrow.down.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
-                    Text("Hier ablegen").font(Theme.font(12, .medium)).foregroundStyle(DockInk.primary)
+                    Text("Hier ablegen").font(Theme.font(TypeScale.body, .medium)).foregroundStyle(DockInk.primary)
                 }
                 .frame(maxWidth: .infinity)
             } else {
                 ForEach(items) { tile($0) }
                 if model.shelf.count > DockShelfLayout.shown {
-                    Text("+\(model.shelf.count - DockShelfLayout.shown)").font(Theme.font(12, .medium)).monospacedDigit()
+                    Text("+\(model.shelf.count - DockShelfLayout.shown)").font(Theme.font(TypeScale.small, .medium)).monospacedDigit()
                         .foregroundStyle(DockInk.secondary).frame(width: DockShelfLayout.moreWidth, alignment: .trailing)   // bündig am Rand
                 }
             }

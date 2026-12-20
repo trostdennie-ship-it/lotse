@@ -551,7 +551,7 @@ enum Demo {
         if mode == "dock-shelf" || mode == "dock-shelf-leer" {
             if mode == "dock-shelf" { m.shelf = ["/Applications/Safari.app", "/System/Library/Desktop Pictures/Solid Colors/Teal.png", "/etc/hosts",
                        "/Library/Fonts/Arial Unicode.ttf", "/System/Applications/Calendar.app", "/System/Applications/Notes.app",
-                       "/System/Applications/Maps.app"].map { ShelfItem(url: URL(fileURLWithPath: $0), added: Date()) } }
+                       "/System/Applications/Maps.app"].map { ShelfItem(url: URL(fileURLWithPath: $0), added: Date()) } } else { m.shelf = [] }
             let r = ImageRenderer(content: DockShelfView(model: m).frame(width: DockShelfLayout.width(count: m.shelf.count), height: Demo.dockHeight).padding(24)
                 .background(dockBackdrop))
             r.scale = dockScale

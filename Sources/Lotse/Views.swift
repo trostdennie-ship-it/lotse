@@ -208,6 +208,19 @@ enum Raster {
     static var side: CGFloat { NotchShape.earWidth + edge }
 }
 
+/// Schriftgrößen-Leiter der Oberfläche (Text, nicht SF-Symbole): fünf Stufen plus große Ziffern.
+/// Einstellungen und Assistent bleiben bei den Systemgrößen der Formulare.
+enum TypeScale {
+    static let caption: CGFloat = 10   // Kleinstes: Überschriften in Versalien, Fußzeilen
+    static let small: CGFloat = 11     // Nebentext, Knöpfe, Chips
+    static let body: CGFloat = 13      // Haupttext, Kartentitel
+    static let title: CGFloat = 15     // Titel eines Hinweises
+    static let display: CGFloat = 20   // große Titel, Datum
+    static let figureS: CGFloat = 26   // große Ziffern
+    static let figure: CGFloat = 30
+    static let figureL: CGFloat = 34
+}
+
 /// Notch-Form: oben bündig mit kleinen Ohren, unten weich abgerundet.
 struct NotchShape: Shape {
     static let earWidth: CGFloat = 7
@@ -310,7 +323,7 @@ struct CapsuleStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Theme.font(12, primary ? .medium : .regular))
+            .font(Theme.font(TypeScale.small, primary ? .medium : .regular))
             .foregroundStyle(primary ? Theme.onIce : Color.white)
             .padding(.horizontal, compact ? 14 : 17)
             .frame(height: compact ? 26 : 30)
@@ -377,10 +390,10 @@ private struct Tile<Content: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 Image(systemName: icon).font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.soft)
-                Text(title).font(Theme.font(12, .medium)).foregroundStyle(Theme.text).lineLimit(1).fixedSize()
+                Text(title).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text).lineLimit(1).fixedSize()
                 Spacer(minLength: 4)
                 if let trailing { trailing } else {
-                    Text(info).font(Theme.font(11)).foregroundStyle(Theme.faint).lineLimit(1)
+                    Text(info).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint).lineLimit(1)
                 }
             }
             content
@@ -1257,7 +1270,7 @@ struct TopRow: View {
                     Text(note.range(of: "fertig in ").map { String(note[$0.lowerBound...]) } ?? note).fixedSize()
                     Text(note)
                 }
-                .font(Theme.system(12)).foregroundStyle(Theme.faint).lineLimit(1).padding(.trailing, 6)
+                .font(Theme.system(TypeScale.small)).foregroundStyle(Theme.faint).lineLimit(1).padding(.trailing, 6)
             }
             tool("wifi", "WLAN-Einstellungen öffnen") {
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.wifi-settings-extension")!)
@@ -1279,7 +1292,7 @@ struct TopRow: View {
                 .accessibilityLabel("Besprechungsmodus aktiv")
         } else if model.unread > 0, model.mode == .compact {
             Text("\(min(model.unread, 99))")
-                .font(Theme.system(11, .semibold)).monospacedDigit().foregroundStyle(Theme.onIce)
+                .font(Theme.system(TypeScale.small, .semibold)).monospacedDigit().foregroundStyle(Theme.onIce)
                 .padding(.horizontal, 5).frame(minWidth: 17, minHeight: 17)
                 .background(Capsule().fill(Theme.ice))
         } else if model.focusRunning, model.mode == .compact {
@@ -1458,9 +1471,9 @@ struct PeekView: View {
             HStack(spacing: 8) {
                 Image(systemName: notice.symbol ?? (notice.title == "Abgelehnt" ? "xmark.circle.fill" : "checkmark.circle.fill"))
                     .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent)
-                Text(notice.title).font(Theme.font(13, .semibold)).foregroundStyle(Theme.text)
+                Text(notice.title).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text)
                 if !notice.body.isEmpty {
-                    Text(notice.body).font(Theme.font(13)).monospacedDigit().foregroundStyle(Theme.muted)
+                    Text(notice.body).font(Theme.font(TypeScale.body)).monospacedDigit().foregroundStyle(Theme.muted)
                         .lineLimit(1).truncationMode(.tail)
                 }
             }
@@ -1508,12 +1521,12 @@ struct PeekView: View {
             VStack(alignment: .leading, spacing: 9) {
                 VStack(alignment: .leading, spacing: 2) {
                     if model.hasNotch || notice.kind == .system {
-                        Text(notice.title).font(Theme.font(13, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                        Text(notice.title).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
                     } else {
-                        Text(notice.appName).font(Theme.font(11)).foregroundStyle(Theme.faint)
+                        Text(notice.appName).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
                     }
                     if !notice.body.isEmpty {
-                        Text(notice.body).font(Theme.font(12)).foregroundStyle(Theme.soft)
+                        Text(notice.body).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.soft)
                             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -1556,9 +1569,9 @@ struct CalendarPeek: View {
             HStack(spacing: 6) {
                 Circle().fill(event.color).frame(width: 7, height: 7)
                 Text((started ? "BEGINNT JETZT" : "IN \(minutes) MIN") + " · " + span)
-                    .font(Theme.font(10, .semibold)).tracking(0.7).monospacedDigit().foregroundStyle(Theme.accent)
+                    .font(Theme.font(TypeScale.caption, .semibold)).tracking(0.7).monospacedDigit().foregroundStyle(Theme.accent)
             }
-            Text(title).font(Theme.font(18, .semibold)).foregroundStyle(Theme.text)
+            Text(title).font(Theme.font(TypeScale.display, .semibold)).foregroundStyle(Theme.text)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .center, spacing: 6) {
                 if let s = event.role.symbol { chip(s, event.role.title) }
@@ -1573,7 +1586,7 @@ struct CalendarPeek: View {
     private func chip(_ symbol: String, _ text: String) -> some View {
         HStack(spacing: 4) {
             Image(systemName: symbol).font(.system(size: 9, weight: .medium))
-            Text(text).font(Theme.font(11)).lineLimit(1)
+            Text(text).font(Theme.font(TypeScale.small)).lineLimit(1)
         }
         .foregroundStyle(Theme.soft)
         .padding(.horizontal, 8).frame(height: 22)
@@ -1710,8 +1723,8 @@ struct DeviceCard: View {
             .frame(width: 62, height: 37)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Theme.font(15, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                Text(subtitle).font(Theme.font(12)).foregroundStyle(kind == "mail" ? Theme.soft : Theme.accent).lineLimit(1)
+                Text(title).font(Theme.font(TypeScale.title, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                Text(subtitle).font(Theme.font(TypeScale.small)).foregroundStyle(kind == "mail" ? Theme.soft : Theme.accent).lineLimit(1)
             }
             .opacity(ease)
             .offset(x: -7 * (1 - ease))
@@ -1757,11 +1770,11 @@ struct DoneScene: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 7) {
                     Dot(color: Theme.accent)
-                    Text(session.project).font(Theme.font(12, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                    Text(took).font(Theme.font(12)).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text(session.project).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                    Text(took).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
                 }
                 // Der Ergebnissatz ist die Hauptsache, nicht die Statuszeile.
-                Text(session.summary).font(Theme.font(15, .medium)).foregroundStyle(Theme.text)
+                Text(session.summary).font(Theme.font(TypeScale.title, .medium)).foregroundStyle(Theme.text)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
             .modifier(SlideIn(delay: 0.78, active: staged))
@@ -1790,8 +1803,8 @@ struct AskScene: View {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 7) {
                     Dot(pulsing: true)
-                    Text(ask.project).font(Theme.font(13, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                    Text(sentence).font(Theme.font(12)).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text(ask.project).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                    Text(sentence).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
                 }
                 .modifier(SlideIn(delay: 0.78, active: staged))
                 if ask.isQuestion {
@@ -1799,12 +1812,12 @@ struct AskScene: View {
                     HStack(spacing: 10) {
                         Button("In Claude beantworten") { openInClaude() }
                             .buttonStyle(CapsuleStyle(primary: true, compact: true))
-                        Text("⌃⌥J").font(Theme.font(11)).foregroundStyle(Theme.faint)
+                        Text("⌃⌥J").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
                     }
                     .modifier(SlideIn(delay: 0.98, active: staged))
                 }
                 if !ask.isQuestion, !ask.summary.isEmpty {
-                    Text(ask.summary).font(Theme.font(13)).foregroundStyle(Theme.text)
+                    Text(ask.summary).font(Theme.font(TypeScale.body)).foregroundStyle(Theme.text)
                         .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                         .modifier(SlideIn(delay: 0.84, active: staged))
                 }
@@ -1813,7 +1826,7 @@ struct AskScene: View {
                     HStack(spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11))
                         Text("Vorsicht: \(ask.tool == "Bash" ? "Dieser Befehl" : "Diese Aktion") \(ask.risk). Bitte erst lesen.")
-                            .font(Theme.font(12)).fixedSize(horizontal: false, vertical: true)
+                            .font(Theme.font(TypeScale.small)).fixedSize(horizontal: false, vertical: true)
                     }
                     .foregroundStyle(Theme.warn)
                 }
@@ -1828,7 +1841,7 @@ struct AskScene: View {
                         model.answer?(ask, "pass")
                         if let s = model.sessions.first(where: { $0.id == ask.sessionID }) { model.openSession?(s) }
                     }
-                    .buttonStyle(.plain).font(Theme.font(11)).foregroundStyle(Theme.muted).padding(.leading, 4)
+                    .buttonStyle(.plain).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).padding(.leading, 4)
                 }
                 .modifier(SlideIn(delay: 0.98, active: staged))
                 }
@@ -1849,18 +1862,18 @@ struct AskScene: View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(ask.questions.prefix(3).enumerated()), id: \.element.id) { i, q in
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(q.text).font(Theme.font(13, .medium)).foregroundStyle(Theme.text)
+                    Text(q.text).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text)
                         .lineLimit(4).fixedSize(horizontal: false, vertical: true)
                     if !q.options.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(Array(q.options.prefix(4).enumerated()), id: \.offset) { _, o in
                                 HStack(alignment: .firstTextBaseline, spacing: 7) {
-                                    Text("–").font(Theme.font(12)).foregroundStyle(Theme.faint)
-                                    Text(o).font(Theme.font(12)).foregroundStyle(Theme.soft).lineLimit(1)
+                                    Text("–").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
+                                    Text(o).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.soft).lineLimit(1)
                                 }
                             }
                             if q.options.count > 4 {
-                                Text("und \(q.options.count - 4) weitere").font(Theme.font(11)).foregroundStyle(Theme.faint)
+                                Text("und \(q.options.count - 4) weitere").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
                             }
                         }
                     }
@@ -1869,7 +1882,7 @@ struct AskScene: View {
                 .accessibilityLabel("Frage \(i + 1): \(q.text). Antworten: \(q.options.joined(separator: ", "))")
             }
             if ask.questions.count > 3 {
-                Text("und \(ask.questions.count - 3) weitere").font(Theme.font(11)).foregroundStyle(Theme.faint)
+                Text("und \(ask.questions.count - 3) weitere").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1900,7 +1913,7 @@ struct AskScene: View {
     private func keyed(_ title: String, _ keys: String) -> some View {
         HStack(spacing: 6) {
             Text(title)
-            if !keys.isEmpty { Text(keys).font(Theme.font(11)).opacity(0.6) }
+            if !keys.isEmpty { Text(keys).font(Theme.font(TypeScale.small)).opacity(0.6) }
         }
     }
 
@@ -1922,7 +1935,7 @@ struct DropHint: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "tray.and.arrow.down.fill").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.accent)
-            Text("Hier loslassen, um zu parken").font(Theme.font(13, .medium)).foregroundStyle(Theme.text)
+            Text("Hier loslassen, um zu parken").font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text)
         }
         .frame(maxWidth: .infinity).frame(height: 54)
         .background(RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)
@@ -1943,7 +1956,7 @@ struct DropTargets: View {
             HStack(alignment: .top, spacing: 10) {
                 park.frame(width: 170)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("AN SESSION GEBEN").font(Theme.font(10, .semibold)).tracking(0.7).foregroundStyle(Theme.faint)
+                    Text("AN SESSION GEBEN").font(Theme.font(TypeScale.caption, .semibold)).tracking(0.7).foregroundStyle(Theme.faint)
                         .padding(.leading, 4).padding(.bottom, 1)
                     ForEach(list) { s in row(s) }
                 }
@@ -1959,8 +1972,8 @@ struct DropTargets: View {
         return VStack(spacing: 8) {
             Image(systemName: "tray.and.arrow.down.fill").font(.system(size: 18, weight: .medium))
                 .foregroundStyle(on ? Theme.accent : Theme.muted)
-            Text("Parken").font(Theme.font(13, .medium)).foregroundStyle(on ? Theme.text : Theme.soft)
-            Text("in der Ablage").font(Theme.font(11)).foregroundStyle(Theme.faint)
+            Text("Parken").font(Theme.font(TypeScale.body, .medium)).foregroundStyle(on ? Theme.text : Theme.soft)
+            Text("in der Ablage").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .frame(minHeight: 120)
@@ -1974,8 +1987,8 @@ struct DropTargets: View {
         return HStack(spacing: 10) {
             Mascot(size: 26, state: s.status == .waiting ? .waiting : s.status == .working ? .sailing : .idle, lit: true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(s.project).font(Theme.font(13, .medium)).foregroundStyle(on ? Theme.onIce : Theme.text).lineLimit(1)
-                Text(state).font(Theme.font(11)).foregroundStyle(on ? Theme.onIce.opacity(0.7) : Theme.faint).lineLimit(1)
+                Text(s.project).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(on ? Theme.onIce : Theme.text).lineLimit(1)
+                Text(state).font(Theme.font(TypeScale.small)).foregroundStyle(on ? Theme.onIce.opacity(0.7) : Theme.faint).lineLimit(1)
             }
             Spacer(minLength: 6)
             if on {
@@ -2061,8 +2074,8 @@ struct StripMusic: View {
                 HStack(spacing: 11) {
                     Cover(image: t.artwork, size: 52, radius: 9)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(t.title).font(Theme.font(13, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                        Text(t.artist).font(Theme.font(11)).foregroundStyle(Theme.muted).lineLimit(1)
+                        Text(t.title).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                        Text(t.artist).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
                         HStack(spacing: 2) {
                             control(t.isPlaying ? "pause.fill" : "play.fill", "playpause", t.isPlaying ? "Pause" : "Wiedergabe")
                             control("forward.fill", "next track", "Nächster Titel")
@@ -2090,13 +2103,13 @@ struct StripWeather: View {
             if let w = model.weather {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .top) {
-                        Text("\(w.temperature)°").font(Theme.font(30, .light)).foregroundStyle(Theme.text)
+                        Text("\(w.temperature)°").font(Theme.font(TypeScale.figure, .light)).foregroundStyle(Theme.text)
                         Spacer()
                         Image(systemName: w.symbol).symbolRenderingMode(.multicolor).font(.system(size: 22))
                     }
-                    Text(w.city).font(Theme.font(11)).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text(w.city).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
                     Spacer(minLength: 0)
-                    Text("H \(w.high)°  T \(w.low)°").font(Theme.font(11)).monospacedDigit().foregroundStyle(Theme.faint)
+                    Text("H \(w.high)°  T \(w.low)°").font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.faint)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(w.city): \(w.temperature) Grad, Höchstwert \(w.high), Tiefstwert \(w.low)")
@@ -2106,7 +2119,7 @@ struct StripWeather: View {
                 .help(model.showForecast ? "Vorschau schließen" : "Die nächsten Stunden zeigen")
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(model.weatherCity.isEmpty ? "Wetter" : "Wetter wird geladen …").font(Theme.font(12)).foregroundStyle(Theme.muted)
+                    Text(model.weatherCity.isEmpty ? "Wetter" : "Wetter wird geladen …").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted)
                     if model.weatherCity.isEmpty {
                         Button("Ort festlegen") { model.askWeatherCity?() }.buttonStyle(CapsuleStyle(compact: true))
                     }
@@ -2124,10 +2137,10 @@ struct ForecastRow: View {
             ForEach(Array(model.forecast.prefix(8).enumerated()), id: \.element.id) { i, h in
                 VStack(spacing: 5) {
                     Text(i == 0 ? "jetzt" : Fmt.time.string(from: h.time).prefix(2) + " Uhr")
-                        .font(Theme.font(11)).foregroundStyle(i == 0 ? Theme.text : Theme.muted)
+                        .font(Theme.font(TypeScale.small)).foregroundStyle(i == 0 ? Theme.text : Theme.muted)
                     Image(systemName: h.symbol).symbolRenderingMode(.multicolor).font(.system(size: 15)).frame(height: 18)
-                    Text("\(h.temperature)°").font(Theme.font(13, .medium)).monospacedDigit().foregroundStyle(Theme.text)
-                    Text(h.rain >= 20 ? "\(h.rain) %" : " ").font(Theme.font(10)).monospacedDigit().foregroundStyle(Theme.accent)
+                    Text("\(h.temperature)°").font(Theme.font(TypeScale.body, .medium)).monospacedDigit().foregroundStyle(Theme.text)
+                    Text(h.rain >= 20 ? "\(h.rain) %" : " ").font(Theme.font(TypeScale.caption)).monospacedDigit().foregroundStyle(Theme.accent)
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore)
@@ -2167,14 +2180,14 @@ struct WeekRow: View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 6) {
                 Image(systemName: "calendar").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.soft)
-                Text("Die nächsten sieben Tage").font(Theme.font(12, .medium)).foregroundStyle(Theme.text)
+                Text("Die nächsten sieben Tage").font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text)
                 Spacer()
                 // Nur anbieten, wenn überhaupt ein Kalender als Arbeit oder privat markiert ist.
                 if model.week.contains(where: { $0.role != .none }) {
                     HStack(spacing: 2) {
                         ForEach([CalRole.none, .work, .personal], id: \.self) { r in
                             Button { model.setWeekRole(r) } label: {
-                                Text(r == .none ? "Alle" : r.title).font(Theme.font(10, .medium))
+                                Text(r == .none ? "Alle" : r.title).font(Theme.font(TypeScale.caption, .medium))
                                     .foregroundStyle(model.weekRole == r ? Theme.text : Theme.muted)
                                     .padding(.horizontal, 8).frame(height: 22)
                                     .background(Capsule().fill(model.weekRole == r ? Theme.text.opacity(0.14) : .clear))
@@ -2196,7 +2209,7 @@ struct WeekRow: View {
                 .buttonStyle(.plain).modifier(HoverGlow()).help("Woche schließen").accessibilityLabel("Woche schließen")
             }
             if model.calendarDenied {
-                Text("Kein Kalenderzugriff.").font(Theme.font(12)).foregroundStyle(Theme.muted)
+                Text("Kein Kalenderzugriff.").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted)
             } else {
                 HStack(alignment: .top, spacing: 6) {
                     ForEach(Array(days.enumerated()), id: \.element) { i, day in column(day, today: i == 0) }
@@ -2215,10 +2228,10 @@ struct WeekRow: View {
         let gone = all.count - list.count
         return VStack(alignment: .leading, spacing: 6) {
             Text(Self.head.string(from: day).replacingOccurrences(of: ".", with: "", options: [], range: nil).uppercased() + ".")
-                .font(Theme.font(10, .semibold)).foregroundStyle(today ? Theme.accent : Theme.muted)
+                .font(Theme.font(TypeScale.caption, .semibold)).foregroundStyle(today ? Theme.accent : Theme.muted)
             Rectangle().fill(today ? Theme.accent.opacity(0.6) : Theme.line).frame(height: 1)
             if list.isEmpty {
-                Text(gone > 0 ? "nichts mehr" : "frei").font(Theme.font(11)).foregroundStyle(Theme.faint)
+                Text(gone > 0 ? "nichts mehr" : "frei").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
             }
             ForEach(list.prefix(6)) { e in
                 let past = e.end < model.now
@@ -2228,12 +2241,12 @@ struct WeekRow: View {
                     // Das Rollen-Symbol steht in der Zeitzeile, damit es bei langen Titeln nicht allein umbricht.
                     HStack(spacing: 4) {
                         Text(e.allDay ? "ganztägig" : e.spansDays ? DockEvent.until(e) : running ? "jetzt · bis \(Fmt.time.string(from: e.end))" : Fmt.time.string(from: e.start))
-                            .font(Theme.font(10, running ? .semibold : .regular)).monospacedDigit()
+                            .font(Theme.font(TypeScale.caption, running ? .semibold : .regular)).monospacedDigit()
                         if !running, let sym = e.role.symbol { Image(systemName: sym).font(.system(size: 8.5, weight: .semibold)) }
                     }
                     .foregroundStyle(past ? Theme.faint : Theme.accent).lineLimit(1)
                     // Ein einzelnes langes Wort wird leicht verkleinert statt mitten im Wort umzubrechen.
-                    Text(e.label(discreet: model.discreet)).font(Theme.font(11, running ? .semibold : .medium))
+                    Text(e.label(discreet: model.discreet)).font(Theme.font(TypeScale.small, running ? .semibold : .medium))
                         .minimumScaleFactor(0.8).allowsTightening(true)
                         .foregroundStyle(past ? Theme.faint : Theme.text)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -2250,7 +2263,7 @@ struct WeekRow: View {
             }
             let more = [list.count > 6 ? "+ \(list.count - 6) weitere" : nil, gone > 0 ? "\(gone) vorbei" : nil].compactMap { $0 }
             if !more.isEmpty {
-                Text(more.joined(separator: " · ")).font(Theme.font(10)).foregroundStyle(Theme.faint)
+                Text(more.joined(separator: " · ")).font(Theme.font(TypeScale.caption)).foregroundStyle(Theme.faint)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -2267,14 +2280,14 @@ struct StripDate: View {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: -2) {
                     Text(Self.weekday.string(from: model.now).uppercased().replacingOccurrences(of: ".", with: ""))
-                        .font(Theme.font(11, .medium)).foregroundStyle(Theme.muted)
+                        .font(Theme.font(TypeScale.small, .medium)).foregroundStyle(Theme.muted)
                     Text("\(Calendar.current.component(.day, from: model.now))")
-                        .font(Theme.font(30, .light)).monospacedDigit().foregroundStyle(Theme.text)
+                        .font(Theme.font(TypeScale.figure, .light)).monospacedDigit().foregroundStyle(Theme.text)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     if let e = model.nextEvent {
-                        e.marked(discreet: model.discreet).font(Theme.font(13, .semibold)).foregroundStyle(Theme.text).lineLimit(2)
-                        Text(when(e)).font(Theme.font(11)).monospacedDigit()
+                        e.marked(discreet: model.discreet).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(2)
+                        Text(when(e)).font(Theme.font(TypeScale.small)).monospacedDigit()
                             .foregroundStyle(e.start.timeIntervalSince(model.now) < 3600 ? Theme.accent : Theme.muted).lineLimit(1)
                         if let url = e.joinURL, e.start.timeIntervalSince(model.now) < 15 * 60 {
                             // Erst in den letzten fünf Minuten wird er zum hellsten Knopf.
@@ -2282,7 +2295,7 @@ struct StripDate: View {
                                 .buttonStyle(CapsuleStyle(primary: e.start.timeIntervalSince(model.now) < 5 * 60, compact: true)).padding(.top, 3)
                         }
                     } else {
-                        Text(model.calendarDenied ? "Kein Kalenderzugriff" : "Nichts geplant").font(Theme.font(12)).foregroundStyle(Theme.muted)
+                        Text(model.calendarDenied ? "Kein Kalenderzugriff" : "Nichts geplant").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted)
                     }
                 }
                 Spacer(minLength: 0)
@@ -2307,7 +2320,7 @@ struct StripTimer: View {
             VStack(spacing: 7) {
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                     Text(Fmt.clock(model.focusRemaining(at: ctx.date)))
-                        .font(Theme.font(18, .light)).monospacedDigit().foregroundStyle(Theme.text)
+                        .font(Theme.font(TypeScale.display, .light)).monospacedDigit().foregroundStyle(Theme.text)
                 }
                 Button { model.focusToggle() } label: { Image(systemName: model.focusRunning ? "pause.fill" : "play.fill") }
                     .buttonStyle(RoundStyle(size: 28))
@@ -2325,7 +2338,7 @@ private struct Hint: View {
     var url: String
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(text).font(Theme.font(12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             Button(button) { NSWorkspace.shared.open(URL(string: url)!) }.buttonStyle(CapsuleStyle(compact: true))
         }
     }
@@ -2352,7 +2365,7 @@ struct ClaudeTile: View {
                     }
                     if lanes.count > 5 {
                         Text(lanes.count == 6 ? "und 1 weitere Session" : "und \(lanes.count - 5) weitere Sessions")
-                            .font(Theme.font(11)).foregroundStyle(Theme.faint)
+                            .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
                     }
                 } else if let s = lead {
                     Button { model.openSession?(s) } label: {
@@ -2375,7 +2388,7 @@ struct ClaudeTile: View {
                     let hidden = model.sessions.count - 1 - rest.count
                     if hidden > 0 {
                         Text(hidden == 1 ? "und 1 weitere Session" : "und \(hidden) weitere Sessions")
-                            .font(Theme.font(11)).foregroundStyle(Theme.faint)
+                            .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
                     }
                 }
                 if !model.limits.isEmpty {
@@ -2385,12 +2398,12 @@ struct ClaudeTile: View {
                     }
                 }
                 if let d = model.today, d.tokens > 0, !model.silent {
-                    Text(Self.day(d)).font(Theme.font(11)).monospacedDigit().foregroundStyle(Theme.faint).lineLimit(1)
+                    Text(Self.day(d)).font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.faint).lineLimit(1)
                 }
                 if model.limits.isEmpty, !model.usageHint.isEmpty {
-                    Text(model.usageHint).font(Theme.font(11)).foregroundStyle(Theme.faint)
+                    Text(model.usageHint).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
                 } else if let u = model.limitsUpdated, !model.limits.isEmpty, model.now.timeIntervalSince(u) > 20 * 60 {
-                    Text("Nutzung: Stand \(Fmt.ago(u, now: model.now))").font(Theme.font(11)).foregroundStyle(Theme.faint)
+                    Text("Nutzung: Stand \(Fmt.ago(u, now: model.now))").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
                 }
             }
         }
@@ -2411,11 +2424,11 @@ struct ClaudeTile: View {
             Mascot(size: 25, state: s.status == .working ? .sailing : waiting ? .waiting : .idle)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 7) {
-                    Text(s.project).font(Theme.font(13, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                    Text(sentence(s)).font(Theme.font(12)).foregroundStyle(waiting ? Theme.accent : Theme.muted).lineLimit(1)
+                    Text(s.project).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                    Text(sentence(s)).font(Theme.font(TypeScale.small)).foregroundStyle(waiting ? Theme.accent : Theme.muted).lineLimit(1)
                 }
                 if !second.isEmpty {
-                    Text(second).font(Theme.font(11)).foregroundStyle(Theme.faint).lineLimit(1).truncationMode(.tail)
+                    Text(second).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint).lineLimit(1).truncationMode(.tail)
                 }
             }
             .layoutPriority(1)
@@ -2423,17 +2436,17 @@ struct ClaudeTile: View {
             if s.status == .working {
                 if s.planTotal > 1 {
                     Course(done: s.planDone, total: s.planTotal).frame(width: 78, height: 12)
-                    Text("\(min(s.planDone + 1, s.planTotal))/\(s.planTotal)").font(Theme.font(11)).monospacedDigit()
+                    Text("\(min(s.planDone + 1, s.planTotal))/\(s.planTotal)").font(Theme.font(TypeScale.small)).monospacedDigit()
                         .foregroundStyle(Theme.muted).frame(width: 30, alignment: .trailing)
                 }
                 if let since = s.startedAt {
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                        Text(Fmt.elapsed(ctx.date.timeIntervalSince(since))).font(Theme.font(11)).monospacedDigit()
+                        Text(Fmt.elapsed(ctx.date.timeIntervalSince(since))).font(Theme.font(TypeScale.small)).monospacedDigit()
                             .foregroundStyle(Theme.soft).frame(width: 44, alignment: .trailing)
                     }
                 }
             } else {
-                Text(Fmt.ago(s.updated, now: model.now)).font(Theme.font(11)).monospacedDigit().foregroundStyle(Theme.faint)
+                Text(Fmt.ago(s.updated, now: model.now)).font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.faint)
             }
         }
         .padding(.vertical, 1)
@@ -2477,17 +2490,17 @@ struct ClaudeTile: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 7) {
                     Dot(color: s.status == .done ? Theme.faint : Theme.accent, pulsing: s.status != .done).id("\(s.id)-\(s.status)")
-                    Text(s.project).font(Theme.font(13, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                    Text(sentence(s)).font(Theme.font(12)).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text(s.project).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                    Text(sentence(s)).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
                 }
                 let chip = s.status == .waiting ? s.message : s.status == .working ? s.detail : ""
                 if !chip.isEmpty {
-                    Text(chip).font(Theme.font(12)).foregroundStyle(Theme.soft)
+                    Text(chip).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.soft)
                         .lineLimit(1).truncationMode(.tail)
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.raised))
                 }
-                Text(meta(s)).font(Theme.font(11)).monospacedDigit().foregroundStyle(Theme.faint).lineLimit(1)
+                Text(meta(s)).font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.faint).lineLimit(1)
                 // Mit Plan fährt ein kleines Boot die Strecke ab: Jeder erledigte Schritt bringt es dem Hafen näher.
                 if s.status == .working, s.planTotal > 1 {
                     Voyage(done: s.planDone, total: s.planTotal).frame(width: 300)
@@ -2511,22 +2524,22 @@ struct ClaudeTile: View {
     private func row(_ s: ClaudeSession) -> some View {
         HStack(spacing: 9) {
             Mascot(size: 25, state: s.status == .working ? .sailing : s.status == .waiting ? .waiting : .idle)
-            Text(s.project).font(Theme.font(12, .medium)).foregroundStyle(Theme.text).lineLimit(1)
+            Text(s.project).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text).lineLimit(1)
             Text(s.status == .working && !s.detail.isEmpty ? s.detail : sentence(s))
-                .font(Theme.font(12)).foregroundStyle(s.status == .waiting ? Theme.accent : Theme.muted).lineLimit(1)
+                .font(Theme.font(TypeScale.small)).foregroundStyle(s.status == .waiting ? Theme.accent : Theme.muted).lineLimit(1)
             Spacer(minLength: 6)
             // Bei arbeitenden Sessions zählt, wie weit sie sind und wie lange sie schon laufen.
             if s.status == .working {
                 if s.planTotal > 0 {
-                    Text("\(min(s.planDone + 1, s.planTotal))/\(s.planTotal)").font(Theme.font(11)).monospacedDigit().foregroundStyle(Theme.faint)
+                    Text("\(min(s.planDone + 1, s.planTotal))/\(s.planTotal)").font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.faint)
                 }
                 if let since = s.startedAt {
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                        Text(Fmt.elapsed(ctx.date.timeIntervalSince(since))).font(Theme.font(11)).monospacedDigit().foregroundStyle(Theme.muted)
+                        Text(Fmt.elapsed(ctx.date.timeIntervalSince(since))).font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.muted)
                     }
                 }
             } else {
-                Text(Fmt.ago(s.updated, now: model.now)).font(Theme.font(11)).monospacedDigit().foregroundStyle(Theme.faint).lineLimit(1)
+                Text(Fmt.ago(s.updated, now: model.now)).font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.faint).lineLimit(1)
             }
         }
         .contentShape(Rectangle())
@@ -2653,12 +2666,12 @@ struct Meter: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                Text(limit.label).font(Theme.font(11)).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(limit.label).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
                 Spacer(minLength: 4)
-                Text("\(Int(limit.percent.rounded())) %").font(Theme.font(11, .semibold)).monospacedDigit()
+                Text("\(Int(limit.percent.rounded())) %").font(Theme.font(TypeScale.small, .semibold)).monospacedDigit()
                     .foregroundStyle(high ? Theme.warn : Theme.soft)
                 if let r = limit.resets, r > now {
-                    Text(reset(r)).font(Theme.font(11)).foregroundStyle(Theme.faint).lineLimit(1)
+                    Text(reset(r)).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint).lineLimit(1)
                 }
             }
             GeometryReader { g in
@@ -2706,7 +2719,7 @@ struct CalendarTile: View {
                 Hint(text: "Lotse darf deinen Kalender noch nicht lesen.", button: "Zugriff erlauben",
                      url: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")
             } else if d.events.isEmpty {
-                Text("Heute und morgen steht nichts an.").font(Theme.font(12)).foregroundStyle(Theme.muted)
+                Text("Heute und morgen steht nichts an.").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted)
             } else if compact {
                 list(d.events, lead: open.first)
                 // Ist heute wenig los, füllt der nächste Tag die Spalte, statt sie leer zu lassen.
@@ -2714,7 +2727,7 @@ struct CalendarTile: View {
                 let next = cal.date(byAdding: .day, value: 1, to: d.date) ?? d.date
                 let later = model.events.filter { cal.isDate($0.start, inSameDayAs: next) }
                 if d.events.count < 5, !later.isEmpty {
-                    Text(d.label == "Heute" ? "MORGEN" : "ÜBERMORGEN").font(Theme.font(10, .semibold)).tracking(0.6)
+                    Text(d.label == "Heute" ? "MORGEN" : "ÜBERMORGEN").font(Theme.font(TypeScale.caption, .semibold)).tracking(0.6)
                         .foregroundStyle(Theme.faint).padding(.top, 6)
                     list(Array(later.prefix(6 - d.events.count)), lead: nil)
                 }
@@ -2740,12 +2753,12 @@ struct CalendarTile: View {
         HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(Fmt.time.string(from: e.start)) bis \(Fmt.time.string(from: e.end))")
-                    .font(Theme.font(11)).monospacedDigit().foregroundStyle(Theme.faint)
-                e.marked(discreet: model.discreet).font(Theme.font(15)).foregroundStyle(Theme.text).lineLimit(1)
+                    .font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.faint)
+                e.marked(discreet: model.discreet).font(Theme.font(TypeScale.title)).foregroundStyle(Theme.text).lineLimit(1)
                 // Steht der Termin erst morgen an, sagt die Überschrift schon alles.
                 if Calendar.current.isDate(e.start, inSameDayAs: model.now) {
                     Text(Fmt.until(e.start, now: model.now))
-                        .font(Theme.font(12, .medium)).monospacedDigit()
+                        .font(Theme.font(TypeScale.small, .medium)).monospacedDigit()
                         .foregroundStyle(e.start.timeIntervalSince(model.now) < 3600 ? Theme.accent : Theme.muted)
                 }
             }
@@ -2765,10 +2778,10 @@ struct CalendarTile: View {
             ForEach(events) { e in
                 let past = e.end <= model.now
                 HStack(spacing: 8) {
-                    Text(Fmt.time.string(from: e.start)).font(Theme.font(11)).monospacedDigit()
+                    Text(Fmt.time.string(from: e.start)).font(Theme.font(TypeScale.small)).monospacedDigit()
                         .foregroundStyle(e.id == lead?.id ? Theme.accent : Theme.faint)
                         .frame(width: 38, alignment: .leading)
-                    e.marked(discreet: model.discreet).font(Theme.font(12, e.id == lead?.id ? .medium : .regular))
+                    e.marked(discreet: model.discreet).font(Theme.font(TypeScale.body, e.id == lead?.id ? .medium : .regular))
                         .foregroundStyle(past ? Theme.faint : (e.id == lead?.id ? Theme.text : Theme.soft)).lineLimit(1)
                     Spacer(minLength: 0)
                 }
@@ -2793,8 +2806,8 @@ struct MusicTile: View {
             HStack(spacing: 11) {
                 Cover(image: t.artwork, size: 34, radius: 9)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(t.title).font(Theme.font(13)).foregroundStyle(Theme.text).lineLimit(1)
-                    Text(t.artist).font(Theme.font(11)).foregroundStyle(Theme.faint).lineLimit(1)
+                    Text(t.title).font(Theme.font(TypeScale.body)).foregroundStyle(Theme.text).lineLimit(1)
+                    Text(t.artist).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 HStack(spacing: 6) {
@@ -2827,7 +2840,7 @@ struct NotificationsTile: View {
                 Button(model.cleared.isEmpty ? "Leeren" : "Rückgängig") {
                     if model.cleared.isEmpty { model.clearNotices() } else { model.restoreNotices() }
                 }
-                    .buttonStyle(.plain).font(Theme.font(11, .medium)).foregroundStyle(Theme.muted))) {
+                    .buttonStyle(.plain).font(Theme.font(TypeScale.small, .medium)).foregroundStyle(Theme.muted))) {
             if model.notificationsDenied {
                 Hint(text: "Damit Lotse die Mitteilungen anderer Apps zeigen kann, braucht es Festplattenvollzugriff.",
                      button: "Einstellungen öffnen",
@@ -2835,7 +2848,7 @@ struct NotificationsTile: View {
             } else if model.notices.isEmpty {
                 HStack(spacing: 10) {
                     Text(model.cleared.isEmpty ? "Alles ruhig." : "Mitteilungen geleert.")
-                        .font(Theme.font(12)).foregroundStyle(Theme.muted)
+                        .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted)
                     if !model.cleared.isEmpty {
                         Button("Rückgängig") { model.restoreNotices() }.buttonStyle(CapsuleStyle(compact: true))
                     }
@@ -2857,15 +2870,15 @@ struct NotificationsTile: View {
                                 VStack(alignment: .leading, spacing: 1) {
                                     // Absender und Zeit stehen auf der Grundlinie des Titels, nicht mittig daneben.
                                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                        Text(model.silent ? n.appName : n.title).font(Theme.font(13, .medium)).foregroundStyle(Theme.text).lineLimit(1)
+                                        Text(model.silent ? n.appName : n.title).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text).lineLimit(1)
                                         Spacer(minLength: 6)
                                         Text("\(n.appName) · \(Fmt.ago(n.date, now: model.now))")
-                                            .font(Theme.font(11)).foregroundStyle(Theme.faint).lineLimit(1)
+                                            .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint).lineLimit(1)
                                     }
                                     if !n.body.isEmpty {
                                         // Solange der Bildschirm geteilt wird, bleibt der Inhalt auch hier verborgen.
                                         Text(model.silent ? "Inhalt ausgeblendet (Besprechungsmodus)" : n.body)
-                                            .font(Theme.font(12)).foregroundStyle(Theme.muted).lineLimit(1)
+                                            .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
                                     }
                                 }
                             }
@@ -2888,7 +2901,7 @@ struct NotificationsTile: View {
                             withAnimation(IslandModel.spring) { all.toggle() }
                         } label: {
                             Text(all ? "Weniger zeigen" : "\(min(model.notices.count, 8) - 3) weitere zeigen")
-                                .font(Theme.font(11, .medium)).foregroundStyle(Theme.muted)
+                                .font(Theme.font(TypeScale.small, .medium)).foregroundStyle(Theme.muted)
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 34).padding(.top, 9)
                                 .contentShape(Rectangle())
                         }
@@ -2915,8 +2928,8 @@ struct ShelfView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 Image(systemName: "tray.full.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.soft)
-                Text("Ablage").font(Theme.font(12, .medium)).foregroundStyle(Theme.text)
-                Text(note).font(Theme.font(11)).foregroundStyle(Theme.faint).lineLimit(1)
+                Text("Ablage").font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text)
+                Text(note).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint).lineLimit(1)
                 Spacer(minLength: 6)
                 Button { model.prepareForClaude(Array(model.shelf.prefix(10).map(\.url))) } label: {
                     Label(model.shelf.count == 1 ? "An Claude" : "Alle an Claude", systemImage: "sparkle")
@@ -2927,13 +2940,13 @@ struct ShelfView: View {
                     Button("Bilder umwandeln") { model.convertShelfImages() }.buttonStyle(CapsuleStyle(compact: true))
                 }
                 Button("Leeren") { withAnimation(IslandModel.spring) { model.shelf = [] } }
-                    .buttonStyle(.plain).font(Theme.font(11, .medium)).foregroundStyle(Theme.muted)
+                    .buttonStyle(.plain).font(Theme.font(TypeScale.small, .medium)).foregroundStyle(Theme.muted)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
                 ForEach(model.shelf.prefix(12)) { item in tile(item) }
             }
             if model.shelf.count > 12 {
-                Text("und \(model.shelf.count - 12) weitere").font(Theme.font(11)).foregroundStyle(Theme.faint)
+                Text("und \(model.shelf.count - 12) weitere").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
             }
         }
         .padding(Raster.cardPad)
@@ -2970,7 +2983,7 @@ struct ShelfView: View {
                     .help("An Claude geben").accessibilityLabel("\(item.url.lastPathComponent) an Claude geben")
                 }
             }
-            Text(item.url.lastPathComponent).font(Theme.font(10)).foregroundStyle(Theme.soft)
+            Text(item.url.lastPathComponent).font(Theme.font(TypeScale.caption)).foregroundStyle(Theme.soft)
                 .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity)
         }
         .padding(.vertical, 7).padding(.horizontal, 4)
@@ -3019,12 +3032,12 @@ struct ClipTile: View {
         Tile(icon: "doc.on.clipboard", title: "Zwischenablage",
              trailing: model.clips.isEmpty ? nil : AnyView(
                 Button("Leeren") { withAnimation(IslandModel.spring) { model.clips = []; query = "" } }
-                    .buttonStyle(.plain).font(Theme.font(11, .medium)).foregroundStyle(Theme.muted))) {
+                    .buttonStyle(.plain).font(Theme.font(TypeScale.small, .medium)).foregroundStyle(Theme.muted))) {
             // Die Suche erscheint erst, wenn es etwas zu durchsuchen gibt.
             if model.clipboardOn, model.clips.count > 4 {
                 HStack(spacing: 5) {
                     Image(systemName: "magnifyingglass").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.faint)
-                    TextField("Suchen", text: $query).textFieldStyle(.plain).font(Theme.font(12)).foregroundStyle(Theme.text)
+                    TextField("Suchen", text: $query).textFieldStyle(.plain).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.text)
                         .accessibilityLabel("Zwischenablage durchsuchen")
                     if !query.isEmpty {
                         Button { query = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundStyle(Theme.faint) }
@@ -3035,15 +3048,15 @@ struct ClipTile: View {
                 .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.raised))
             }
             if !model.clipboardOn {
-                Text("Der Verlauf ist in den Einstellungen abgeschaltet.").font(Theme.font(12)).foregroundStyle(Theme.muted)
+                Text("Der Verlauf ist in den Einstellungen abgeschaltet.").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted)
             } else if model.clips.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Noch nichts kopiert.").font(Theme.font(12)).foregroundStyle(Theme.muted)
+                    Text("Noch nichts kopiert.").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted)
                     Text("Was du ab jetzt kopierst – Text, Bilder, Dateien –, steht hier zum erneuten Einfügen bereit.")
-                        .font(Theme.font(11)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true)
+                        .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true)
                 }
             } else if found.isEmpty {
-                Text("Nichts gefunden für „\(query)“.").font(Theme.font(12)).foregroundStyle(Theme.muted)
+                Text("Nichts gefunden für „\(query)“.").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted)
             } else {
                 // Bis acht Einträge passen ohne Rollen; erst darüber wird die Liste rollbar.
                 Group {
@@ -3078,13 +3091,13 @@ struct ClipTile: View {
                 case .text:
                     EmptyView()
                 }
-                Text(Self.line(clip.text)).font(Theme.font(12)).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.tail).layoutPriority(1)
+                Text(Self.line(clip.text)).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.tail).layoutPriority(1)
                 Spacer(minLength: 6)
                 if copied == clip.id {
-                    Label("kopiert", systemImage: "checkmark").font(Theme.font(11, .medium)).foregroundStyle(Theme.accent)
+                    Label("kopiert", systemImage: "checkmark").font(Theme.font(TypeScale.small, .medium)).foregroundStyle(Theme.accent)
                 } else {
                     // Nur die Zeit – der Text selbst braucht den Platz; die Herkunft steht im Hinweis beim Darüberfahren.
-                    Text(Fmt.ago(clip.date, now: model.now)).font(Theme.font(11)).foregroundStyle(Theme.faint).fixedSize()
+                    Text(Fmt.ago(clip.date, now: model.now)).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint).fixedSize()
                 }
             }
             .padding(.horizontal, 6).frame(height: 26)
@@ -3127,7 +3140,7 @@ struct RecordTile: View {
                     Dot(color: Self.red, pulsing: true)
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
                         Text(Fmt.elapsed(ctx.date.timeIntervalSince(since)))
-                            .font(Theme.font(20, .light)).monospacedDigit().foregroundStyle(Theme.text)
+                            .font(Theme.font(TypeScale.display, .light)).monospacedDigit().foregroundStyle(Theme.text)
                     }
                     Spacer(minLength: 0)
                     Button("Stopp") { model.toggleRecording?() }.buttonStyle(CapsuleStyle(primary: true, compact: true))
@@ -3135,14 +3148,14 @@ struct RecordTile: View {
                 .frame(maxHeight: .infinity)
             case .starting, .saving:
                 Text(model.recState == .saving ? "Wird gespeichert …" : "Startet …")
-                    .font(Theme.font(12)).foregroundStyle(Theme.muted).frame(maxHeight: .infinity)
+                    .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).frame(maxHeight: .infinity)
             case .done(let url):
                 VStack(alignment: .leading, spacing: 7) {
                     switch model.transcript {
                     case .working(let step):
                         HStack(spacing: 6) {
                             ProgressView().controlSize(.small).scaleEffect(0.6).frame(width: 12, height: 12)
-                            Text(step).font(Theme.font(11)).foregroundStyle(Theme.muted).lineLimit(1)
+                            Text(step).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
                         }
                     case .ready(let text):
                         HStack(spacing: 6) {
@@ -3152,7 +3165,7 @@ struct RecordTile: View {
                                 .help("Kopiert einen Auftrag zur Zusammenfassung samt Transkript und öffnet Claude")
                         }
                     case .failed(let why):
-                        Text(why).font(Theme.font(11)).foregroundStyle(Theme.warn).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        Text(why).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.warn).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     case .none:
                         Button("Mitschreiben") { model.transcribe?(url) }.buttonStyle(CapsuleStyle(compact: true))
                             .help("Schreibt den Mitschnitt auf diesem Mac mit")
@@ -3164,7 +3177,7 @@ struct RecordTile: View {
                 }
             case .failed(let why):
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(why).font(Theme.font(11)).foregroundStyle(Theme.warn).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    Text(why).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.warn).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     Button("Nochmal") { model.toggleRecording?() }.buttonStyle(CapsuleStyle(compact: true))
                 }
             case .idle:
@@ -3174,7 +3187,7 @@ struct RecordTile: View {
                     }
                     .buttonStyle(CapsuleStyle(compact: true))
                     .help("Nimmt den Ton des Macs und dein Mikrofon auf – kein Bild")
-                    Text("Nur mit Einverständnis aller.").font(Theme.font(11)).foregroundStyle(Theme.faint)
+                    Text("Nur mit Einverständnis aller.").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
                 }
             }
         }
@@ -3190,7 +3203,7 @@ struct FocusTile: View {
                 let left = model.focusRemaining(at: ctx.date)
                 let total = TimeInterval(model.focusMinutes * 60)
                 VStack(spacing: 10) {
-                    Text(Fmt.clock(left)).font(Theme.font(34, .light)).monospacedDigit().foregroundStyle(Theme.text)
+                    Text(Fmt.clock(left)).font(Theme.font(TypeScale.figureL, .light)).monospacedDigit().foregroundStyle(Theme.text)
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
                             Capsule().fill(Theme.raised)
@@ -3236,9 +3249,9 @@ struct StowView: View {
         } else if model.stowFiles.isEmpty, model.shelf.isEmpty {
             VStack(spacing: 8) {
                 Image(systemName: "tray.and.arrow.down.fill").font(.system(size: 20, weight: .medium)).foregroundStyle(Theme.accent)
-                Text("Zieh Dateien auf die Insel, um sie hier zu parken.").font(Theme.font(13)).foregroundStyle(Theme.soft)
+                Text("Zieh Dateien auf die Insel, um sie hier zu parken.").font(Theme.font(TypeScale.body)).foregroundStyle(Theme.soft)
                 Text("Von dort ziehst du sie in jede App. Bilder lassen sich umwandeln.")
-                    .font(Theme.font(11)).foregroundStyle(Theme.faint)
+                    .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
             }
             .frame(maxWidth: .infinity).frame(height: 120)
             .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
@@ -3261,10 +3274,10 @@ struct StowView: View {
                     HStack(spacing: 8) {
                         if model.stowBusy {
                             ProgressView().controlSize(.small).scaleEffect(0.7)
-                            Text("Wandle um …").font(Theme.font(11)).foregroundStyle(Theme.muted)
+                            Text("Wandle um …").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted)
                         } else {
                             Text(model.stowMessage.isEmpty ? "Wähle, was daraus werden soll." : model.stowMessage)
-                                .font(Theme.font(11)).foregroundStyle(model.stowResult.isEmpty ? Theme.faint : Theme.soft).lineLimit(1)
+                                .font(Theme.font(TypeScale.small)).foregroundStyle(model.stowResult.isEmpty ? Theme.faint : Theme.soft).lineLimit(1)
                         }
                         Spacer()
                         if !model.stowResult.isEmpty {
@@ -3296,7 +3309,7 @@ struct StowView: View {
             }
             .frame(height: 92)
             Text(model.stowFiles.count == 1 ? model.stowFiles[0].lastPathComponent : "\(model.stowFiles.count) Bilder")
-                .font(Theme.font(11, .medium)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.middle)
+                .font(Theme.font(TypeScale.small, .medium)).foregroundStyle(Theme.soft).lineLimit(1).truncationMode(.middle)
                 .padding(.horizontal, 10).frame(height: 22).background(Capsule().fill(Theme.raised))
         }
         .padding(.vertical, 12)
@@ -3315,8 +3328,8 @@ struct StowView: View {
                     .background(Circle().fill(on ? Color.white.opacity(0.92) : Theme.raised))
                 // Im Ruhezustand nur der Name; unter der Maus das konkrete Ergebnis – an derselben Stelle.
                 ZStack {
-                    Text(title).font(Theme.font(13)).foregroundStyle(Theme.muted).opacity(on ? 0 : 1)
-                    Text(result).font(Theme.font(13, .semibold)).foregroundStyle(Theme.text).opacity(on ? 1 : 0)
+                    Text(title).font(Theme.font(TypeScale.body)).foregroundStyle(Theme.muted).opacity(on ? 0 : 1)
+                    Text(result).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).opacity(on ? 1 : 0)
                 }
                 .lineLimit(1)
             }
@@ -3395,9 +3408,9 @@ struct VolumeDial: View {
             }
             VStack(spacing: 0) {
                 Text(muted ? "–" : "\(Int((value * 100).rounded()))")
-                    .font(Theme.font(26, .light)).monospacedDigit().foregroundStyle(Theme.text)
+                    .font(Theme.font(TypeScale.figureS, .light)).monospacedDigit().foregroundStyle(Theme.text)
                     .contentTransition(.numericText())
-                Text(muted ? "stumm" : "gesamt").font(Theme.font(10, .medium)).foregroundStyle(Theme.faint)
+                Text(muted ? "stumm" : "gesamt").font(Theme.font(TypeScale.caption, .medium)).foregroundStyle(Theme.faint)
             }
         }
         .frame(width: 104, height: 104)
@@ -3447,19 +3460,19 @@ struct MixerView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Image(systemName: "slider.horizontal.3").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.soft)
-                    Text("Apps").font(Theme.font(12, .medium)).foregroundStyle(Theme.text)
+                    Text("Apps").font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text)
                     Spacer()
                     // Steht unten die Geräteauswahl, wäre der Name hier doppelt.
                     if model.outputs.count <= 1 {
-                        Text(model.outputName).font(Theme.font(11)).foregroundStyle(Theme.faint).lineLimit(1)
+                        Text(model.outputName).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint).lineLimit(1)
                     }
                 }
                 if !model.volumeAdjustable {
                     Text("Dieses Ausgabegerät lässt sich nicht vom Mac aus regeln (z. B. ein Monitor über HDMI).")
-                        .font(Theme.font(11)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 if model.mixApps.isEmpty {
-                    Text("Gerade gibt keine App Ton aus.").font(Theme.font(12)).foregroundStyle(Theme.muted)
+                    Text("Gerade gibt keine App Ton aus.").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted)
                 } else {
                     ForEach(model.mixApps.prefix(4)) { app in row(app) }
                 }
@@ -3481,8 +3494,8 @@ struct MixerView: View {
         HStack(spacing: 11) {
             Cover(image: t.artwork, size: 40, radius: 9)
             VStack(alignment: .leading, spacing: 1) {
-                Text(t.title).font(Theme.font(13, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                Text(t.artist).font(Theme.font(11)).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(t.title).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                Text(t.artist).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
             }
             Spacer(minLength: 8)
             HStack(spacing: 4) {
@@ -3508,7 +3521,7 @@ struct MixerView: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
                 Image(systemName: "hifispeaker.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.soft)
-                Text("Ausgabe").font(Theme.font(12, .medium)).foregroundStyle(Theme.text)
+                Text("Ausgabe").font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text)
             }
             // Eine Zeile je Gerät, damit auch lange Namen ganz zu lesen sind.
             VStack(spacing: 5) {
@@ -3516,7 +3529,7 @@ struct MixerView: View {
                     Button { model.setOutput?(o) } label: {
                         HStack(spacing: 7) {
                             Image(systemName: o.symbol).font(.system(size: 10, weight: .medium)).frame(width: 14)
-                            Text(o.name).font(Theme.font(11, o.current ? .semibold : .regular)).lineLimit(1).truncationMode(.middle)
+                            Text(o.name).font(Theme.font(TypeScale.small, o.current ? .semibold : .regular)).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 0)
                             if o.current { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)) }
                         }
@@ -3541,10 +3554,10 @@ struct MixerView: View {
                 else { Image(systemName: "app.fill").resizable().foregroundStyle(Theme.faint) }
             }
             .frame(width: 22, height: 22)
-            Text(app.name).font(Theme.font(12)).foregroundStyle(Theme.text).lineLimit(1).frame(width: 104, alignment: .leading)
+            Text(app.name).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.text).lineLimit(1).frame(width: 104, alignment: .leading)
             if app.scriptable, let level = app.level {
                 LevelSlider(value: level) { model.setAppLevel?(app.id, $0) }
-                Text("\(Int((level * 100).rounded())) %").font(Theme.font(11)).monospacedDigit().foregroundStyle(Theme.soft)
+                Text("\(Int((level * 100).rounded())) %").font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.soft)
                     .frame(width: 40, alignment: .trailing)
             } else {
                 // Ohne eigenen Regler: Lotse zeigt die App, kann sie aber (noch) nicht einzeln leiser machen.

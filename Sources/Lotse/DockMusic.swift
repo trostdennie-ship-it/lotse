@@ -649,8 +649,8 @@ struct MusicLipMenu: View {
                         Cover(image: t.artwork, size: LipSpot.coverSize, radius: LipSpot.itemRadius)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(model.discreet ? (t.isPlaying ? "Musik läuft" : "Pausiert") : t.title)
-                                .font(Theme.font(13, .semibold)).foregroundStyle(DockInk.primary)
-                            if !model.discreet { Text(t.artist).font(Theme.font(11)).foregroundStyle(DockInk.secondary) }
+                                .font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(DockInk.primary)
+                            if !model.discreet { Text(t.artist).font(Theme.font(TypeScale.small)).foregroundStyle(DockInk.secondary) }
                         }
                         .lineLimit(1)
                         Spacer(minLength: 0)
@@ -676,7 +676,7 @@ struct MusicLipMenu: View {
                         Spacer(minLength: 0)
                         Text(Self.clock(p.flatMap { q in t.duration.map { (1 - q) * $0 } }, minus: true))
                     }
-                    .font(Theme.font(10, .medium)).monospacedDigit().foregroundStyle(DockInk.secondary)
+                    .font(Theme.font(TypeScale.caption, .medium)).monospacedDigit().foregroundStyle(DockInk.secondary)
                     .frame(height: LipSpot.timesHeight)
                 }
             }
@@ -703,10 +703,10 @@ struct MusicLipMenu: View {
             HStack(spacing: 10) {
                 Cover(image: nil, size: LipSpot.coverSize, radius: LipSpot.itemRadius).opacity(0.5)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Nichts läuft").font(Theme.font(13, .medium)).foregroundStyle(DockInk.primary)
-                    Text("Spotify ist gerade still").font(Theme.font(11)).foregroundStyle(DockInk.secondary)
+                    Text("Nichts läuft").font(Theme.font(TypeScale.body, .medium)).foregroundStyle(DockInk.primary)
+                    Text("Spotify ist gerade still").font(Theme.font(TypeScale.small)).foregroundStyle(DockInk.secondary)
                     if let h = model.musicHint {
-                        Text(h).font(Theme.font(10)).foregroundStyle(Theme.accent).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        Text(h).font(Theme.font(TypeScale.caption)).foregroundStyle(Theme.accent).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 0)
@@ -715,7 +715,7 @@ struct MusicLipMenu: View {
             Button(action: model.resumeMusic) {
                 HStack(spacing: 6) {
                     Image(systemName: "play.fill").font(.system(size: 11, weight: .bold))
-                    Text("Spotify fortsetzen").font(Theme.font(12, .medium))
+                    Text("Spotify fortsetzen").font(Theme.font(TypeScale.body, .medium))
                 }
                 .foregroundStyle(hovered == "resume" ? Theme.onIce : DockInk.primary)
                 .frame(maxWidth: .infinity).frame(height: 32)

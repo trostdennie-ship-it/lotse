@@ -111,9 +111,9 @@ struct AwayView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(Self.kicker(summary.since, now: model.now)).font(Theme.font(10, .semibold)).tracking(0.7)
+            Text(Self.kicker(summary.since, now: model.now)).font(Theme.font(TypeScale.caption, .semibold)).tracking(0.7)
                 .monospacedDigit().foregroundStyle(Theme.accent)
-            Text("Das ist passiert").font(Theme.font(18, .semibold)).foregroundStyle(Theme.text)
+            Text("Das ist passiert").font(Theme.font(TypeScale.display, .semibold)).foregroundStyle(Theme.text)
             VStack(spacing: 0) {
                 let rows = Array(rowsList.enumerated())
                 ForEach(rows, id: \.offset) { i, r in
@@ -183,11 +183,11 @@ struct AwayView: View {
             HStack(spacing: 12) {
                 icon
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(Theme.font(13, .medium)).foregroundStyle(Theme.text).lineLimit(1)
-                    Text(detail).font(Theme.font(12)).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text(title).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text).lineLimit(1)
+                    Text(detail).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                Text(meta).font(Theme.font(11, accent ? .semibold : .regular)).monospacedDigit()
+                Text(meta).font(Theme.font(TypeScale.small, accent ? .semibold : .regular)).monospacedDigit()
                     .foregroundStyle(accent ? Theme.accent : Theme.faint)
             }
             .padding(.vertical, 8)
