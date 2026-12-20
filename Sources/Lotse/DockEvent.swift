@@ -165,6 +165,7 @@ final class DockEventWindow {
     private let model: IslandModel
     private let panel: EventPanel
     private var timer: Timer?
+    private var shadow: DockShadow!
     private var bag: [Any] = []
     private var lastState = ""
 
@@ -179,6 +180,7 @@ final class DockEventWindow {
         panel.hidesOnDeactivate = false
         panel.becomesKeyOnlyIfNeeded = true
         panel.contentView = EventHost(rootView: DockEventView(model: model))
+        shadow = DockShadow(owner: panel)
     }
 
     func start() {
@@ -232,6 +234,7 @@ final class DockEventWindow {
         } else if panel.isVisible {
             panel.orderOut(nil)
         }
+        shadow.sync()
         let state = shown != nil ? "sichtbar" : !model.dockEventOn ? "ausgeblendet (abgeschaltet)" : !wanted ? "ausgeblendet (nichts anstehend)"
             : model.dockShelfCovers ? "ausgeblendet (Ablage liegt davor)" : "ausgeblendet (\(why))"
         if state != lastState { lastState = state; log("Termin am Dock: \(state)") }

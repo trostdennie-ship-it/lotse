@@ -138,6 +138,7 @@ final class DockShelfWindow {
     private let model: IslandModel
     private let panel: ShelfPanel
     private var timer: Timer?
+    private var shadow: DockShadow!
     private var bag: [Any] = []
     private var lastState = ""
 
@@ -155,6 +156,7 @@ final class DockShelfWindow {
         host.model = model
         host.registerForDraggedTypes([.fileURL])
         panel.contentView = host
+        shadow = DockShadow(owner: panel)
     }
 
     func start() {
@@ -211,6 +213,7 @@ final class DockShelfWindow {
         } else if panel.isVisible {
             panel.orderOut(nil)
         }
+        shadow.sync()
         let state = spot == nil ? (active ? "ausgeblendet (Dock nicht unten oder kein Platz)" : "ausgeblendet") : "sichtbar"
         if state != lastState { lastState = state; log("Ablage am Dock: \(state)") }
     }

@@ -41,14 +41,14 @@ struct DockSpot {
         }
         // Ein Rahmen außerhalb des Bildschirms gehört zu einem weggeschobenen Dock.
         guard d.minY >= screen.minY - 1, d.maxY <= visible.minY + 8, d.minX >= screen.minX, d.maxX <= screen.maxX else { return nil }
-        // Am Dock von macOS 26 gemessen: Das Glas ist so breit wie die Symbolliste, 2 pt niedriger als sie
-        // und endet oben 1 pt unter dem freigehaltenen Streifen (Liste 10…80, Glas 6…74, Streifen bis 75).
-        let h = d.height - 2
+        // Am Dock von macOS 26 gemessen (Lichtkante mitgezählt): Das Glas ist so groß wie die Symbolliste der
+        // Bedienungshilfen und liegt 1 pt unter dem freigehaltenen Streifen (Glas 5…75, Streifen ab 76).
+        let h = d.height
         let r = CGRect(x: leftSide ? d.minX - gap - w : d.maxX + gap, y: visible.minY - 1 - h, width: w, height: h)
         return r.minX >= screen.minX && r.maxX <= screen.maxX ? r : nil
     }
 
-    /// Eckenradius des Dock-Glases bei dieser Höhe (am Dock von macOS 26 gemessen).
+    /// Eckenradius des Dock-Glases bei dieser Höhe (am Dock von macOS 26 gemessen: 22 pt bei 70 pt).
     static func radius(height h: CGFloat) -> CGFloat { (h * radiusRatio).rounded() }
     static let radiusRatio: CGFloat = 0.31
 
@@ -72,20 +72,20 @@ struct DockSpot {
         }
         // Werte vom MacBook: Symbolliste 10…80, Glas und Streifen enden bei 76.
         check("neben dem Dock", frame(dock: CGRect(x: 400, y: 10, width: 700, height: 70), screen: screen, visible: visible),
-              CGRect(x: 1108, y: 7, width: 300, height: 68))
+              CGRect(x: 1108, y: 5, width: 300, height: 70))
         check("Ersatz-Ecke", frame(dock: nil, screen: screen, visible: visible), CGRect(x: 1512 - 300 - 8, y: 0, width: 300, height: 76))
         check("Dock versteckt", frame(dock: nil, screen: screen, visible: screen), nil)
         check("zu breit", frame(dock: CGRect(x: 300, y: 10, width: 1100, height: 70), screen: screen, visible: visible), nil)
         // MacBook-Bildschirm, Dock 1000 breit: Für 300 kein Platz, die schmale Fassung passt.
         check("schmal rechts", frame(dock: CGRect(x: 256, y: 10, width: 1000, height: 70), screen: screen, visible: visible),
-              CGRect(x: 1264, y: 7, width: 180, height: 68))
+              CGRect(x: 1264, y: 5, width: 180, height: 70))
         check("schmal links", leftFit(dock: CGRect(x: 256, y: 10, width: 1000, height: 70), screen: screen, visible: visible),
-              CGRect(x: 68, y: 7, width: 180, height: 68))
+              CGRect(x: 68, y: 5, width: 180, height: 70))
         check("breit links", leftFit(dock: CGRect(x: 400, y: 10, width: 700, height: 70), screen: screen, visible: visible),
-              CGRect(x: 92, y: 7, width: 300, height: 68))
+              CGRect(x: 92, y: 5, width: 300, height: 70))
         if !isNarrow(narrowWidth) || isNarrow(width) { out.append("Dock-Musik: Schwelle schmal/breit falsch") }
-        // Ecken wie das Dock-Glas: 68 pt hoch → 21 pt Radius (gemessen).
-        if radius(height: 68) != 21 { out.append("Dock-Glas: Radius bei 68 pt nicht 21") }
+        // Ecken wie das Dock-Glas: 70 pt hoch → 22 pt Radius (gemessen).
+        if radius(height: 70) != 22 { out.append("Dock-Glas: Radius bei 70 pt nicht 22") }
         check("Ausblenden-Streifen", frame(dock: nil, screen: screen, visible: CGRect(x: 0, y: 4, width: 1512, height: 948)), nil)
         check("Dock unter dem Rand", frame(dock: CGRect(x: 400, y: -66, width: 700, height: 70), screen: screen, visible: visible), nil)
         // Zweiter Bildschirm rechts daneben, das Dock steht dort.
@@ -94,7 +94,7 @@ struct DockSpot {
         if pick(dock: CGRect(x: 2000, y: 0, width: 600, height: 70), screens: [first, second]) != 1 { out.append("Dock-Musik: Dock auf dem zweiten Bildschirm nicht gefunden") }
         if pick(dock: nil, screens: [first, second]) != 1 { out.append("Dock-Musik: Bildschirm mit Dock-Streifen nicht gefunden") }
         check("links neben dem Dock", left(dock: CGRect(x: 400, y: 10, width: 700, height: 70), screen: screen, visible: visible, width: 200),
-              CGRect(x: 192, y: 7, width: 200, height: 68))
+              CGRect(x: 192, y: 5, width: 200, height: 70))
         check("links Ersatz-Ecke", left(dock: nil, screen: screen, visible: visible, width: 200), CGRect(x: 8, y: 0, width: 200, height: 76))
         check("links kein Platz", left(dock: CGRect(x: 100, y: 10, width: 1300, height: 70), screen: screen, visible: visible, width: 200), nil)
         if pick(dock: nil, screens: [first]) != nil { out.append("Dock-Musik: Vollbild sollte keinen Bildschirm liefern") }
@@ -147,18 +147,95 @@ enum DockReader {
 
 // MARK: - Glas wie das Dock
 
-/// Die Widgets neben dem Dock tragen dasselbe Systemglas wie das Dock (macOS 26: Liquid Glass), mit den Ecken des Dock-Glases.
-/// Hell/Dunkel und „Transparenz reduzieren“ übernimmt das System. Vor macOS 26: das dünne Systemmaterial.
+/// Die Widgets neben dem Dock sehen aus wie das Dock-Glas. Am Dock von macOS 26 (Dunkelmodus) auf grauem, weißem,
+/// schwarzem und dunkelgrauem Grund gemessen und mit denselben Hintergründen nachgestellt:
+/// - Fläche: Dock = 0,72 × Hintergrund + 17. Klares Systemglas gibt 0,72 × Hintergrund + 25, daher 7 Stufen abziehen.
+/// - Lichtkante: 1 px rundum, Dock = 0,70 × Hintergrund + 51, also klares Glas + 35 Stufen; die Reihe darunter + 2.
+/// - Ecken wie `DockSpot.radius`. Der Schatten liegt in einem eigenen Fenster (`DockShadow`), damit er keine Klicks schluckt.
 struct DockGlass: ViewModifier {
+    static let darken = 248.0 / 255   // plusDarker: zieht 7 Stufen ab
+    static let rim = 35.0 / 255       // plusLighter: äußerste Pixelreihe
+    static let rimInner = 2.0 / 255   // plusLighter: zweite Reihe
+
     func body(content: Content) -> some View {
         GeometryReader { g in
             let shape = RoundedRectangle(cornerRadius: DockSpot.radius(height: g.size.height), style: .continuous)
-            if #available(macOS 26.0, *) {
-                content.frame(width: g.size.width, height: g.size.height).glassEffect(.clear, in: shape)
-            } else {
-                content.frame(width: g.size.width, height: g.size.height).background(.ultraThinMaterial, in: shape)
-            }
+            content.frame(width: g.size.width, height: g.size.height).background(Self.surface(shape))
         }
+    }
+
+    @ViewBuilder static func surface(_ shape: RoundedRectangle) -> some View {
+        if #available(macOS 26.0, *) {
+            Color.clear.glassEffect(.clear, in: shape)
+                .overlay(shape.fill(Color(white: darken)).blendMode(.plusDarker))
+                .overlay(shape.strokeBorder(Color(white: rim), lineWidth: 1).blendMode(.plusLighter))
+                .overlay(shape.inset(by: 1).strokeBorder(Color(white: rimInner), lineWidth: 1).blendMode(.plusLighter))
+        } else {
+            Color.clear.background(.ultraThinMaterial, in: shape)
+                .overlay(shape.strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
+        }
+    }
+}
+
+/// Der Schatten des Dock-Glases: sehr weich und schwach (auf Weiß 1 Stufe oben, 2 seitlich, 3 unten), leicht nach unten.
+/// Eigenes Fenster hinter dem Widget, das keine Mausereignisse annimmt; die Glasfläche selbst bleibt ausgespart.
+final class DockShadow {
+    static let margin: CGFloat = 28
+    static let opacity = 0.02, blur: CGFloat = 14, drop: CGFloat = 4
+    private let win: NSPanel
+    private weak var owner: NSWindow?
+    private var bag: [Any] = []
+
+    init(owner: NSPanel) {
+        self.owner = owner
+        win = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        win.level = owner.level
+        win.collectionBehavior = owner.collectionBehavior
+        win.isOpaque = false
+        win.backgroundColor = .clear
+        win.hasShadow = false
+        win.ignoresMouseEvents = true
+        win.hidesOnDeactivate = false
+        win.contentView = NSHostingView(rootView: DockShadowView())
+        for n in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
+            bag.append(NotificationCenter.default.addObserver(forName: n, object: owner, queue: .main) { [weak self] _ in self?.sync() })
+        }
+    }
+
+    deinit { bag.forEach { NotificationCenter.default.removeObserver($0) } }
+
+    /// Nach jedem Zeigen, Verschieben oder Verstecken des Widgets aufrufen.
+    func sync() {
+        guard let o = owner, o.isVisible else { if win.isVisible { win.orderOut(nil) }; return }
+        let r = o.frame.insetBy(dx: -Self.margin, dy: -Self.margin)
+        if win.frame != r { win.setFrame(r, display: true) }
+        win.alphaValue = 1
+        win.order(.below, relativeTo: o.windowNumber)
+    }
+}
+
+struct DockShadowView: View {
+    var body: some View {
+        GeometryReader { g in
+            let m = DockShadow.margin
+            let inner = CGSize(width: max(0, g.size.width - 2 * m), height: max(0, g.size.height - 2 * m))
+            let r = DockSpot.radius(height: inner.height)
+            RoundedRectangle(cornerRadius: r, style: .continuous).fill(Color.black)
+                .frame(width: inner.width, height: inner.height)
+                .shadow(color: .black.opacity(DockShadow.opacity), radius: DockShadow.blur, y: DockShadow.drop)
+                .frame(width: g.size.width, height: g.size.height)
+                .mask(DockShadowHole(margin: m, radius: r).fill(style: FillStyle(eoFill: true)))
+        }
+    }
+}
+
+/// Ganze Fläche minus Glas: der Schatten darf nur außen liegen.
+struct DockShadowHole: Shape {
+    var margin: CGFloat, radius: CGFloat
+    func path(in b: CGRect) -> Path {
+        var p = Path(b)
+        p.addPath(RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: b.insetBy(dx: margin, dy: margin)))
+        return p
     }
 }
 

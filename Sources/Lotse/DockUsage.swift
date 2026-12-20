@@ -135,6 +135,7 @@ final class DockUsageWindow {
     private let model: IslandModel
     private let panel: UsagePanel
     private var timer: Timer?
+    private var shadow: DockShadow!
     private var bag: [Any] = []
     private var lastReason = ""
 
@@ -149,6 +150,7 @@ final class DockUsageWindow {
         panel.hidesOnDeactivate = false
         panel.becomesKeyOnlyIfNeeded = true
         panel.contentView = UsageHost(rootView: DockUsageView(model: model))
+        shadow = DockShadow(owner: panel)
     }
 
     func start() {
@@ -188,6 +190,7 @@ final class DockUsageWindow {
         } else if panel.isVisible {
             panel.orderOut(nil)
         }
+        shadow.sync()
         let state = spot != nil ? "sichtbar" : "ausgeblendet (\(reason))"
         if state != lastReason { lastReason = state; log("Nutzung am Dock: \(state)") }
         if model.dockUsageShown != (spot != nil) { model.dockUsageShown = spot != nil }
