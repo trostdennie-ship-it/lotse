@@ -681,9 +681,11 @@ enum Demo {
         b.summary = "Der Schnitt steht: Intro gekürzt, Untertitel eingebrannt, Export als 9:16 liegt im Ordner."
         b.tookSeconds = 20; b.doneAt = now.addingTimeInterval(-30)
         m.sessions = [a, b]
+        // LOTSE_USAGE="40,97" setzt die Werte für Probebilder der Farbstufen.
+        let usage = (ProcessInfo.processInfo.environment["LOTSE_USAGE"] ?? "83,18").split(separator: ",").compactMap { Double($0) }
         m.limits = [
-            UsageLimit(label: "5 Stunden", percent: 83, resets: now.addingTimeInterval(2.4 * 3600)),
-            UsageLimit(label: "Woche", percent: 18, resets: now.addingTimeInterval(4.2 * 86400)),
+            UsageLimit(label: "5 Stunden", percent: usage.first ?? 83, resets: now.addingTimeInterval(2.4 * 3600)),
+            UsageLimit(label: "Woche", percent: usage.count > 1 ? usage[1] : 18, resets: now.addingTimeInterval(4.2 * 86400)),
         ]
         m.notices = [
             Notice(kind: .system, appID: "com.tdesktop.Telegram", appName: "Telegram", title: "Anna", body: "Kannst du heute Abend noch Brot mitbringen?", date: now.addingTimeInterval(-120)),

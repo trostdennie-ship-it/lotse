@@ -98,8 +98,8 @@ struct DockUsageView: View {
     }
 
     private func column(_ l: UsageLimit, narrow: Bool) -> some View {
-        let high = l.percent >= 80
-        let tint = high ? Theme.warn : Theme.accent
+        let high = UsageTone.tight(l.percent)
+        let tint = UsageTone.color(l.percent)
         return HStack(spacing: narrow ? 5 : 8) {
             ZStack {
                 // Ring innerhalb des Rahmens (inset 2): Die sichtbare Kante liegt genau auf dem Rahmen, nicht 2 pt davor.
@@ -108,14 +108,14 @@ struct DockUsageView: View {
                     .stroke(tint, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text("\(Int(l.percent.rounded()))").font(Theme.font(TypeScale.small, .semibold)).monospacedDigit()
-                    .foregroundStyle(high ? Theme.warn : DockInk.primary)
+                    .foregroundStyle(high ? UsageTone.textColor(l.percent) : DockInk.primary)
             }
             .frame(width: narrow ? 30 : 36, height: narrow ? 30 : 36)
             VStack(alignment: .leading, spacing: 0) {
                 Text(UsageText.short(l.label)).font(Theme.font(narrow ? 11 : 12, .medium)).foregroundStyle(DockInk.primary).fixedSize()
                 if !narrow {
                     Text("noch \(UsageText.left(l.percent)) %").font(Theme.font(TypeScale.small)).monospacedDigit()
-                        .foregroundStyle(high ? Theme.warn : DockInk.secondary)
+                        .foregroundStyle(high ? UsageTone.textColor(l.percent) : DockInk.secondary)
                     if let r = l.resets {
                         Text(UsageText.reset(r, now: model.now)).font(Theme.font(TypeScale.caption)).foregroundStyle(DockInk.faint)
                     }

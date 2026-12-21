@@ -2661,12 +2661,34 @@ struct Voyage: View {
     }
 }
 
-/// Nutzungsstand eines Limits als schmale Leiste. Ab 80 % wird er zur Warnung.
+/// Farbe der Claude-Nutzung (Leisten in der Insel, Ringe am Dock): Aqua Splash, solange genug übrig ist,
+/// erst wenn es wirklich knapp wird Gelb, dann Rot – unabhängig vom Farbschema.
+enum UsageTone {
+    /// Ab hier Gelb (Prozent verbraucht).
+    static let yellowFrom = 80.0
+    /// Ab hier Rot.
+    static let redFrom = 95.0
+    /// Aqua Splash (PANTONE 14-4812 TCX, Farbe des Jahres 2027), digital #85CED1.
+    static let aqua = Color(red: 133 / 255, green: 206 / 255, blue: 209 / 255)
+    static let yellow = Color(nsColor: .systemYellow)
+    static let red = Color(nsColor: .systemRed)
+    static func color(_ percent: Double) -> Color {
+        percent >= redFrom ? red : percent >= yellowFrom ? yellow : aqua
+    }
+    /// Schrift in Rot ist heller als der Ring: Systemrot erreicht auf der dunklen Karte nur 3,9 : 1, dieses 5,9 : 1.
+    static let redText = Color(red: 1.0, green: 0.54, blue: 0.50)
+    /// Farbe für Zahl und Rest-Angabe (nur wenn knapp, sonst bleibt die Schrift neutral).
+    static func textColor(_ percent: Double) -> Color { percent >= redFrom ? redText : color(percent) }
+    /// Knapp: dann färben sich auch Zahl und Rest-Angabe.
+    static func tight(_ percent: Double) -> Bool { percent >= yellowFrom }
+}
+
+/// Nutzungsstand eines Limits als schmale Leiste. Ab 80 % gelb, ab 95 % rot (`UsageTone`).
 struct Meter: View {
     var limit: UsageLimit
     var now: Date
 
-    private var high: Bool { limit.percent >= 80 }
+    private var high: Bool { UsageTone.tight(limit.percent) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -2674,7 +2696,7 @@ struct Meter: View {
                 Text(limit.label).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
                 Spacer(minLength: 4)
                 Text("\(Int(limit.percent.rounded())) %").font(Theme.font(TypeScale.small, .semibold)).monospacedDigit()
-                    .foregroundStyle(high ? Theme.warn : Theme.soft)
+                    .foregroundStyle(high ? UsageTone.textColor(limit.percent) : Theme.soft)
                 if let r = limit.resets, r > now {
                     Text(reset(r)).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint).lineLimit(1)
                 }
@@ -2682,7 +2704,7 @@ struct Meter: View {
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Theme.raised)
-                    Capsule().fill(high ? Theme.warn : Theme.accent).frame(width: max(3, g.size.width * min(1, limit.percent / 100)))
+                    Capsule().fill(UsageTone.color(limit.percent)).frame(width: max(3, g.size.width * min(1, limit.percent / 100)))
                 }
             }
             .frame(height: 3)
