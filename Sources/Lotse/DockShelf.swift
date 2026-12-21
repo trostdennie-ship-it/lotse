@@ -85,11 +85,11 @@ struct DockShelfView: View {
             .scaleEffect(on ? 1.06 : 1)
             if on {
                 badge("xmark", "\(item.url.lastPathComponent) aus der Ablage nehmen") {
-                    withAnimation(IslandModel.spring) { model.shelf.removeAll { $0.id == item.id } }
+                    withAnimation(Motion.content) { model.shelf.removeAll { $0.id == item.id } }
                 }
                 .offset(x: DockShelfLayout.tile / 2 - 3, y: -DockShelfLayout.tile / 2 + 3)
                 badge("sparkle", "\(item.url.lastPathComponent) an Claude geben") {
-                    withAnimation(IslandModel.spring) { model.claudeFiles = [item.url]; model.tab = .stow; model.mode = .expanded }
+                    withAnimation(Motion.size(IslandModel.spring)) { model.claudeFiles = [item.url]; model.tab = .stow; model.mode = .expanded }
                 }
                 .offset(x: DockShelfLayout.tile / 2 - 3, y: DockShelfLayout.tile / 2 - 3)
             }
@@ -108,7 +108,7 @@ struct DockShelfView: View {
             Image(systemName: symbol).font(.system(size: 7, weight: .bold)).foregroundStyle(Theme.onIce)
                 .frame(width: 16, height: 16).background(Circle().fill(Theme.ice))
         }
-        .buttonStyle(.plain).help(label).accessibilityLabel(label)
+        .buttonStyle(.press).help(label).accessibilityLabel(label)
     }
 }
 

@@ -223,6 +223,7 @@ struct Track {
 final class IslandModel: ObservableObject {
     @Published var mode: IslandMode = .compact {
         didSet {
+            if oldValue != mode { modeChangedAt = Date() }
             if !hoverChanging { hoverDriven = false }
             // Zugeklappt ist die Insel wieder klein: alles Vorübergehende an einer Stelle zurücksetzen.
             if oldValue == .expanded, mode != .expanded { resetTransient() }
@@ -346,7 +347,7 @@ final class IslandModel: ObservableObject {
     /// Holt eine wartende Freigabe wieder nach vorn (z. B. wenn ein Kürzel gedrückt wird, sie aber verdeckt ist).
     func resurfaceAsk() {
         guard let ask = asks.first else { return }
-        if mode == .expanded { withAnimation(Self.spring) { tab = .home }; return }
+        if mode == .expanded { withAnimation(Motion.content) { tab = .home }; return }
         post(Notice(kind: .claude, appID: Apps.claude, appName: "Claude · \(ask.project)",
                     title: "Claude wartet auf dein OK", body: ask.summary.isEmpty ? ask.detail : ask.summary,
                     sessionID: ask.sessionID))
@@ -414,13 +415,13 @@ final class IslandModel: ObservableObject {
         let fm = FileManager.default
         let limit = TimeInterval(shelfMinutes * 60)
         let keep = shelf.filter { fm.fileExists(atPath: $0.url.path) && (shelfMinutes == 0 || Date().timeIntervalSince($0.added) < limit) }
-        if keep.count != shelf.count { withAnimation(Self.spring) { shelf = keep } }
+        if keep.count != shelf.count { withAnimation(Motion.content) { shelf = keep } }
     }
 
     func convertShelfImages() {
         let images = shelf.map(\.url).filter { Stow.isImage($0) }
         guard !images.isEmpty else { return }
-        withAnimation(Self.spring) { stowResult = []; stowMessage = ""; stowFiles = images }
+        withAnimation(Motion.content) { stowResult = []; stowMessage = ""; stowFiles = images }
     }
 
     @Published var stowFiles: [URL] = []
@@ -444,6 +445,26 @@ final class IslandModel: ObservableObject {
     /// Gemessene Breite dessen, was rechts in der Ruhe-Pille steht (Laufzeit, Zähler, Timer).
     @Published var trailWidth: CGFloat = 0
     var musicAction: ((String) -> Void)?
+    /// Zustand vor einem Druck auf Play/Pause, bis die Quelle (Spotify, Sonos) geantwortet hat.
+    private var musicBefore: Bool?
+    /// „Spotify fortsetzen“ ist gedrückt und Spotify spielt noch nicht: Der Knopf zeigt schon „Spielt gleich …“.
+    @Published var musicStarting = false
+
+    /// Ein Musik-Knopf wurde gedrückt. Play/Pause quittiert sofort (optimistisch), die Quelle bestätigt per `settleMusic`.
+    func musicCommand(_ cmd: String) {
+        if cmd == "playpause", let t = track {
+            musicBefore = musicBefore ?? t.isPlaying
+            track?.isPlaying.toggle()
+        }
+        musicAction?(cmd)
+    }
+
+    /// Antwort der Quelle nach Play/Pause: ihr wirklicher Zustand, oder `nil`, wenn sie nicht folgte – dann zurück.
+    func settleMusic(_ playing: Bool?) {
+        guard let before = musicBefore else { return }
+        musicBefore = nil
+        track?.isPlaying = playing ?? before
+    }
     var answer: ((PermissionAsk, String) -> Void)?
     var openSession: ((ClaudeSession) -> Void)?
     /// Wie `openSession`, sagt aber, wohin es ging – damit „Datei auf Session" nur dort einfügt, wo sicher die richtige Session offen ist.
@@ -525,6 +546,16 @@ final class IslandModel: ObservableObject {
     /// Gleichmäßiges Schieben statt Feder, in beide Richtungen.
     static let hoverMotionDuration: TimeInterval = 0.35
     static let hoverMotion = Animation.easeInOut(duration: hoverMotionDuration)
+    /// Wann `mode` zuletzt wechselte – trennt Öffnen (Feder) von Inhaltswechsel bei offener Insel (`widthMotion`).
+    private(set) var modeChangedAt = Date.distantPast
+    /// Bewegung der Inselbreite: Hover gleichmäßig, Zuklappen kurze Feder, Öffnen per Hinweis/Kürzel/Ziehen die Feder,
+    /// Inhaltswechsel bei offener Insel (Reiter) wie das Öffnen. Mit „Bewegung reduzieren“ keine.
+    var widthMotion: Animation? {
+        let a: Animation = hoverDriven ? Self.hoverMotion
+            : mode == .compact ? Self.closeSpring
+            : Date().timeIntervalSince(modeChangedAt) < 0.1 ? Self.spring : Motion.ease
+        return Motion.size(a)
+    }
     /// Die laufende Größenänderung kommt vom Hover (dann `hoverMotion`, sonst die Federn).
     var hoverDriven = false
     private var hoverChanging = false
@@ -556,7 +587,7 @@ final class IslandModel: ObservableObject {
     @Published var pinnedOpen = false
 
     func togglePinned() {
-        withAnimation(Self.spring) {
+        withAnimation(Motion.size(Self.spring)) {
             pinnedOpen.toggle()
             if pinnedOpen {
                 if mode != .expanded { tab = .home }
@@ -575,15 +606,15 @@ final class IslandModel: ObservableObject {
 
     func clearNotices() {
         clearWork?.cancel()
-        withAnimation(Self.spring) { cleared = notices; notices = [] }
-        let work = DispatchWorkItem { [weak self] in withAnimation(Self.spring) { self?.cleared = [] } }
+        withAnimation(Motion.content) { cleared = notices; notices = [] }
+        let work = DispatchWorkItem { [weak self] in withAnimation(Motion.content) { self?.cleared = [] } }
         clearWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: work)
     }
 
     func restoreNotices() {
         clearWork?.cancel()
-        withAnimation(Self.spring) { notices = cleared + notices; cleared = [] }
+        withAnimation(Motion.content) { notices = cleared + notices; cleared = [] }
     }
 
     /// - peek: Insel kurz aufklappen.  - count: im Zähler der zugeklappten Pille mitzählen.
@@ -613,7 +644,7 @@ final class IslandModel: ObservableObject {
             return
         }
         // Ist die Insel offen, aber auf einem anderen Reiter: für eine Freigabe zum Überblick wechseln.
-        if urgent, !notice.small, mode == .expanded, tab != .home { withAnimation(Self.spring) { tab = .home } }
+        if urgent, !notice.small, mode == .expanded, tab != .home { withAnimation(Motion.content) { tab = .home } }
         // Eine offene Freigabe im Kurz-Hinweis wird von anderen Hinweisen nicht verdrängt.
         if mode == .peek, peekAsk != nil, !urgent { return }
         // Ist die Insel gerade offen, geht eine Termin-Erinnerung nicht verloren: Sie erscheint, sobald die Insel zuklappt.
@@ -635,7 +666,7 @@ final class IslandModel: ObservableObject {
         if mode == .peek {
             // Ein neuer Hinweis ersetzt den alten nicht an Ort und Stelle: Die Insel zieht sich kurz zusammen
             // und wächst dann zum nächsten wieder auf.
-            withAnimation(Self.spring) { mode = .compact }
+            withAnimation(Motion.size(Self.spring)) { mode = .compact }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) { [weak self] in self?.present(shown) }
         } else {
             present(shown)
@@ -646,7 +677,7 @@ final class IslandModel: ObservableObject {
         guard mode == .compact || mode == .peek else { return }
         peekHeld = false
         peekWork?.cancel()
-        withAnimation(Self.spring) {
+        withAnimation(Motion.size(Self.spring)) {
             peekNotice = shown
             mode = .peek
         }
@@ -654,7 +685,7 @@ final class IslandModel: ObservableObject {
             guard let self, self.mode == .peek else { return }
             // Eine offene Freigabe bleibt stehen, bis sie beantwortet ist.
             if self.peekAsk != nil { return }
-            withAnimation(Self.spring) { self.mode = .compact }
+            withAnimation(Motion.size(Self.spring)) { self.mode = .compact }
         }
         peekWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + (shown.hold ?? (shown.card == "mail" ? 5 : shown.card != nil ? 3.6 : shown.brief ? 2.2 : 6)), execute: work)
@@ -687,7 +718,7 @@ final class IslandModel: ObservableObject {
         guard !on else { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.mode == .peek, self.peekAsk == nil else { return }
-            withAnimation(Self.spring) { self.mode = .compact }
+            withAnimation(Motion.size(Self.spring)) { self.mode = .compact }
         }
         peekWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6, execute: work)
@@ -697,7 +728,7 @@ final class IslandModel: ObservableObject {
         peekHeld = false
         peekWork?.cancel()
         guard mode == .peek else { return }
-        withAnimation(Self.spring) { mode = .compact }
+        withAnimation(Motion.size(Self.spring)) { mode = .compact }
     }
 
     /// Alles, was nur für einmal Aufklappen gilt. Wird an genau einer Stelle aufgerufen: wenn die Insel zuklappt,
@@ -714,24 +745,24 @@ final class IslandModel: ObservableObject {
 
     // MARK: Was die Knöpfe auslösen (dieselben Funktionen nutzt der Testtreiber)
 
-    func selectTab(_ t: Tab) { withAnimation(Self.spring) { tab = t } }
+    func selectTab(_ t: Tab) { withAnimation(Motion.content) { tab = t } }
 
     /// Klick auf die Datums-Kachel: Woche auf oder zu; Woche und Vorhersage schließen einander aus.
     func toggleWeek() {
-        withAnimation(Self.spring) { showWeek.toggle(); if showWeek { showForecast = false } }
+        withAnimation(Motion.content) { showWeek.toggle(); if showWeek { showForecast = false } }
     }
     /// ✕ in der Wochenansicht.
-    func closeWeek() { withAnimation(Self.spring) { showWeek = false } }
-    func setWeekRole(_ r: CalRole) { withAnimation(Self.spring) { weekRole = r } }
+    func closeWeek() { withAnimation(Motion.content) { showWeek = false } }
+    func setWeekRole(_ r: CalRole) { withAnimation(Motion.content) { weekRole = r } }
     /// Klick auf die Wetter-Kachel.
     func toggleForecast() {
-        withAnimation(Self.spring) { showForecast.toggle(); if showForecast { showWeek = false } }
+        withAnimation(Motion.content) { showForecast.toggle(); if showForecast { showWeek = false } }
     }
     /// Esc, solange die Insel per Kürzel offen gehalten wird.
     func pressEscape() { if pinnedOpen { togglePinned() } }
     /// Dateien für eine neue Claude-Session vormerken (Ablage → „An Claude“, ✦ an einer Datei).
-    func prepareForClaude(_ urls: [URL]) { withAnimation(Self.spring) { claudeFiles = urls } }
-    func cancelForClaude() { withAnimation(Self.spring) { claudeFiles = [] } }
+    func prepareForClaude(_ urls: [URL]) { withAnimation(Motion.content) { claudeFiles = urls } }
+    func cancelForClaude() { withAnimation(Motion.content) { claudeFiles = [] } }
 
     /// Wie lange die vom Dock geöffnete Woche auf die Maus wartet.
     var dockWeekTimeout: TimeInterval = 6
@@ -741,11 +772,11 @@ final class IslandModel: ObservableObject {
     /// Woche vom Dock aus öffnen. Die Maus liegt dabei unten am Dock, nicht auf der Insel – kommt sie nicht
     /// hinauf, klappt die Insel nach ein paar Sekunden von selbst wieder zu.
     func openWeekFromDock() {
-        withAnimation(Self.spring) { tab = .home; showWeek = true; showForecast = false; mode = .expanded }
+        withAnimation(Motion.size(Self.spring)) { tab = .home; showWeek = true; showForecast = false; mode = .expanded }
         hoverWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, !self.hovering, !self.pinned, self.mode == .expanded else { return }
-            withAnimation(Self.spring) { self.mode = .compact }
+            withAnimation(Motion.size(Self.spring)) { self.mode = .compact }
         }
         hoverWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + dockWeekTimeout, execute: work)
@@ -759,7 +790,7 @@ final class IslandModel: ObservableObject {
             guard let self, self.mode != .drop else { return }
             self.hoverChanging = true; self.hoverDriven = true
             defer { self.hoverChanging = false }
-            withAnimation(Self.hoverMotion) {
+            withAnimation(Motion.size(Self.hoverMotion)) {
                 if inside {
                     self.peekWork?.cancel()
                     if self.mode != .expanded {
@@ -782,9 +813,9 @@ final class IslandModel: ObservableObject {
         if !dragging { dropFrames = [:] }
         if dragging, mode == .compact || mode == .peek {
             peekWork?.cancel()
-            withAnimation(Self.spring) { mode = .drop }
+            withAnimation(Motion.size(Self.spring)) { mode = .drop }
         } else if !dragging, mode == .drop {
-            withAnimation(Self.spring) { mode = stowFiles.isEmpty ? .compact : .expanded }
+            withAnimation(Motion.size(Self.spring)) { mode = stowFiles.isEmpty ? .compact : .expanded }
         }
     }
 
@@ -794,10 +825,10 @@ final class IslandModel: ObservableObject {
         for u in urls where !list.contains(where: { $0.url == u }) { list.insert(ShelfItem(url: u, added: Date()), at: 0) }
         guard open else {
             // Am Dock abgelegt: nur parken, die Insel bleibt zu.
-            withAnimation(Self.spring) { shelf = Array(list.prefix(24)) }
+            withAnimation(Motion.content) { shelf = Array(list.prefix(24)) }
             return
         }
-        withAnimation(Self.spring) {
+        withAnimation(Motion.size(Self.spring)) {
             shelf = Array(list.prefix(24))
             stowFiles = []; stowResult = []; stowMessage = ""
             tab = .stow
@@ -807,7 +838,7 @@ final class IslandModel: ObservableObject {
 
     /// Beendet das Umwandeln und zeigt wieder die Ablage.
     func closeStow() {
-        withAnimation(Self.spring) { stowFiles = []; stowResult = []; stowMessage = "" }
+        withAnimation(Motion.content) { stowFiles = []; stowResult = []; stowMessage = "" }
     }
 
     func runStow(_ job: Stow.Job) {
@@ -817,7 +848,7 @@ final class IslandModel: ObservableObject {
             let out = Stow.run(job, files: files)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                withAnimation(Self.spring) {
+                withAnimation(Motion.content) {
                     self.stowBusy = false
                     self.stowResult = out
                     self.stowMessage = out.isEmpty

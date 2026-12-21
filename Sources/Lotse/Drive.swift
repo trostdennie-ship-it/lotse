@@ -106,7 +106,7 @@ final class Driver {
         case "esc": model.pressEscape()                        // Esc, solange per Kürzel offen
         case "collapse-direct":
             // So klappen „An Claude → Starten“ und „Datei auf Session“ die Insel zu (ToClaude.start/give).
-            withAnimation(IslandModel.spring) { model.mode = .compact }
+            withAnimation(Motion.size(IslandModel.spring)) { model.mode = .compact }
         case "tap":
             switch arg {
             case "date": model.toggleWeek()
@@ -405,6 +405,31 @@ enum IslandFlow {
         m.setHover(true); spin(open)
         check(m.tab == .home, "Neues Aufklappen beginnt nicht beim Überblick")
         m.setHover(false); spin(0.5)
+
+        // 15. Musik-Taste quittiert sofort; folgt die Quelle nicht, springt sie zurück (ohne echte Wiedergabe).
+        m = fresh()
+        var sent: [String] = []
+        m.musicAction = { sent.append($0) }
+        m.track = Track(title: "Probe", artist: "Lotse", isPlaying: false)
+        m.musicCommand("playpause")
+        check(m.track?.isPlaying == true && sent == ["playpause"], "Play zeigt nicht sofort Pause")
+        m.settleMusic(nil)
+        check(m.track?.isPlaying == false, "Spotify folgt nicht, Taste bleibt trotzdem auf Pause")
+        m.musicCommand("playpause"); m.musicCommand("playpause")
+        check(m.track?.isPlaying == false, "Zweimal schnell gedrückt: Zustand falsch")
+        m.settleMusic(true)
+        check(m.track?.isPlaying == true, "Bestätigter Zustand der Quelle gilt nicht")
+        m.musicCommand("next track")
+        check(m.track?.isPlaying == true && sent.last == "next track", "Weiter ändert den Abspielzustand")
+
+        // 16. Bewegung: eine Kurve für Öffnen und Inhaltswechsel, Drücken 0,96 in 0,1 s.
+        check(Motion.duration == IslandModel.hoverMotionDuration && Motion.duration == 0.35, "Inhaltswechsel nicht 0,35 s wie das Öffnen")
+        check(Motion.pressScale == 0.96 && Motion.pressDuration == 0.1, "Drücken nicht 0,96 / 0,1 s")
+        if Motion.reduced {
+            check(Motion.content == nil && Motion.size(IslandModel.spring) == nil, "Bewegung reduzieren: Insel wächst trotzdem")
+        } else {
+            check(Motion.content != nil && Motion.size(IslandModel.spring) != nil, "Ohne „Bewegung reduzieren“ fehlt die Bewegung")
+        }
         return bad
     }
 }

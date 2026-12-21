@@ -128,7 +128,7 @@ struct AwayView: View {
                 Button("Später") { model.awayLater?(); model.dismissPeek() }.buttonStyle(CapsuleStyle(compact: true))
                 Button("Alles gesehen") {
                     let ids = Set(summary.groups.flatMap { $0.notices.map(\.id) })
-                    withAnimation(IslandModel.spring) { model.notices.removeAll { ids.contains($0.id) } }
+                    withAnimation(Motion.content) { model.notices.removeAll { ids.contains($0.id) } }
                     model.away = nil
                     model.dismissPeek()
                 }

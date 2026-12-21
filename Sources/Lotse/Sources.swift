@@ -1048,12 +1048,25 @@ final class MusicSource {
         model.musicAction = { [weak self] cmd in
             guard let self else { return }
             if let id = self.model.sonosActive, let room = self.model.sonosRooms.first(where: { $0.id == id }) {
-                let playing = self.model.track?.isPlaying ?? false
-                if cmd == "playpause" { self.model.track?.isPlaying.toggle() }
-                Task { await Sonos.control(room, cmd, playing: playing); try? await Task.sleep(nanoseconds: 600_000_000); self.pollSonos() }
+                // Die Taste hat schon umgeschaltet (`musicCommand`): gesendet wird, was vorher galt.
+                let playing = cmd == "playpause" ? !(self.model.track?.isPlaying ?? true) : (self.model.track?.isPlaying ?? false)
+                Task { @MainActor in
+                    await Sonos.control(room, cmd, playing: playing)
+                    try? await Task.sleep(nanoseconds: 600_000_000)
+                    if cmd == "playpause" { self.model.settleMusic(await Sonos.status(room)?.playing) }
+                    self.pollSonos()
+                }
                 return
             }
-            self.run("tell application \"Spotify\" to \(cmd)") { _ in }
+            self.run("tell application \"Spotify\" to \(cmd)") { out in
+                guard cmd == "playpause" else { return }
+                // Folgt Spotify nicht (läuft nicht, Freigabe fehlt), springt die Taste zurück; sonst gilt Spotifys Zustand.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    self.run("tell application \"Spotify\" to player state as string") { st in
+                        self.model.settleMusic(st.map { $0 == "playing" })
+                    }
+                }
+            }
         }
         // Spielt ein Sonos-Raum, holt Lotse Titel und Zustand alle drei Sekunden von dort.
         Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.pollSonos() }

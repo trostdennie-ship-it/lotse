@@ -428,22 +428,25 @@ extension IslandModel {
     /// Spotify kommt dabei sichtbar nach vorn; läuft es nicht, startet es, und Lotse wartet, bis es bereit ist.
     func resumeMusic() {
         musicHint = nil
+        musicStarting = true
         let running = !NSRunningApplication.runningApplications(withBundleIdentifier: Apps.spotify).isEmpty
         let plan = ResumePlan.decide(sonosActive: sonosActive, rooms: sonosRooms.map(\.id), spotifyRunning: running)
         log("Musik-Lippe: Spotify fortsetzen (\(plan))")
         switch plan {
         case .sonos:
             musicAction?("play")
+            // Sonos meldet sich über die Abfrage; spätestens dann steht der Knopf wieder normal da.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.musicStarting = false }
         case .playNow:
             Apps.activate(Apps.spotify)
             spotifyPlay(tries: 1)
         case .launchThenPlay:
             guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Apps.spotify) else {
-                musicHint = "Spotify ist auf diesem Mac nicht installiert."; log("Musik-Lippe: Spotify nicht installiert"); return
+                musicStarting = false; musicHint = "Spotify ist auf diesem Mac nicht installiert."; log("Musik-Lippe: Spotify nicht installiert"); return
             }
             NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { [weak self] _, err in
                 DispatchQueue.main.async {
-                    if let err { self?.musicHint = "Spotify ließ sich nicht starten."; log("Musik-Lippe: Start fehlgeschlagen – \(err.localizedDescription)"); return }
+                    if let err { self?.musicStarting = false; self?.musicHint = "Spotify ließ sich nicht starten."; log("Musik-Lippe: Start fehlgeschlagen – \(err.localizedDescription)"); return }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self?.spotifyPlay(tries: 6) }
                 }
             }
@@ -462,6 +465,8 @@ extension IslandModel {
             let code = err?[NSAppleScript.errorNumber] as? Int
             DispatchQueue.main.async {
                 guard let self else { return }
+                // Erst wenn alle Versuche durch sind (oder es spielt), nimmt der Knopf „Spielt gleich …“ zurück.
+                if code == -1743 || state == "playing" || tries <= 1 { self.musicStarting = false }
                 if code == -1743 {
                     self.musicHint = "Lotse darf Spotify nicht steuern: Systemeinstellungen → Datenschutz & Sicherheit → Automation → Lotse → Spotify einschalten."
                     log("Musik-Lippe: Automation-Freigabe für Spotify fehlt")
@@ -587,7 +592,9 @@ struct MusicLipMorph: View {
             .modifier(LipForm(progress: open ? 1 : 0))
         }
         .frame(width: LipSpot.menuSize.width, height: LipSpot.menuSize.height + 2 * LipSpot.ear)
-        .animation(LipSpot.motion, value: open)
+        .animation(Motion.size(LipSpot.motion), value: open)
+        // „Bewegung reduzieren“: Lippe und Menü wechseln ohne Wachsen, die Fläche blendet nur ein.
+        .modifier(ReducedFade(value: open))
     }
 }
 
@@ -657,7 +664,7 @@ struct MusicLipMenu: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help("Spotify öffnen")
+                .buttonStyle(.press).help("Spotify öffnen")
                 rooms.padding(.trailing, -LipSpot.roomsOptical)
             }
             .frame(height: LipSpot.coverSize)
@@ -683,9 +690,9 @@ struct MusicLipMenu: View {
             .frame(height: LipSpot.barHeight + LipSpot.barToTimes + LipSpot.timesHeight)
             Spacer().frame(height: LipSpot.timesToKeys)
             HStack(spacing: LipSpot.keySpacing) {
-                key("backward.fill", "Zurück", 13) { model.musicAction?("previous track") }
-                key(t.isPlaying ? "pause.fill" : "play.fill", t.isPlaying ? "Pause" : "Abspielen", 18) { model.musicAction?("playpause") }
-                key("forward.fill", "Weiter", 13) { model.musicAction?("next track") }
+                key("backward.fill", "Zurück", 13) { model.musicCommand("previous track") }
+                key(t.isPlaying ? "pause.fill" : "play.fill", t.isPlaying ? "Pause" : "Abspielen", 18) { model.musicCommand("playpause") }
+                key("forward.fill", "Weiter", 13) { model.musicCommand("next track") }
             }
             .frame(maxWidth: .infinity).frame(height: LipSpot.keySize)
         }
@@ -714,8 +721,9 @@ struct MusicLipMenu: View {
             Spacer(minLength: 10)
             Button(action: model.resumeMusic) {
                 HStack(spacing: 8) {
-                    Image(systemName: "play.fill").font(.system(size: 11, weight: .bold))
-                    Text("Spotify fortsetzen").font(Theme.font(TypeScale.body, .medium))
+                    // Sofort quittieren: Nach dem Klick steht schon „Spielt gleich …“, bis Spotify spielt oder aufgibt.
+                    Image(systemName: model.musicStarting ? "pause.fill" : "play.fill").font(.system(size: 11, weight: .bold))
+                    Text(model.musicStarting ? "Spielt gleich …" : "Spotify fortsetzen").font(Theme.font(TypeScale.body, .medium))
                 }
                 .foregroundStyle(hovered == "resume" ? Theme.onIce : DockInk.primary)
                 .frame(maxWidth: .infinity).frame(height: 32)
@@ -723,7 +731,7 @@ struct MusicLipMenu: View {
                     .fill(hovered == "resume" ? Color.white.opacity(0.92) : DockInk.raised))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press).disabled(model.musicStarting)
             .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovered = h ? "resume" : nil } }
         }
     }
@@ -786,7 +794,7 @@ struct MusicLipMenu: View {
                 .scaleEffect(on ? 1.12 : 1)
                 .contentShape(Rectangle().inset(by: -(LipSpot.keyHit - LipSpot.keySize) / 2))
         }
-        .buttonStyle(.plain).help(label).accessibilityLabel(label)
+        .buttonStyle(.press).help(label).accessibilityLabel(label)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovered = h ? symbol : (hovered == symbol ? nil : hovered) } }
     }
 }

@@ -57,7 +57,7 @@ enum ToClaude {
         if let f = folder { remember(f) }
         log("An Claude: \(files.count) Datei(en), Ordner \(folder.map { ($0 as NSString).lastPathComponent } ?? "–")")
         NSWorkspace.shared.open(url)
-        withAnimation(IslandModel.spring) { model.claudeFiles = []; model.mode = .compact }
+        withAnimation(Motion.size(IslandModel.spring)) { model.claudeFiles = []; model.mode = .compact }
     }
 
     /// Datei aus der Insel an eine laufende Session geben: Session nach vorn holen, die Pfade ins Eingabefeld einfügen.
@@ -65,7 +65,7 @@ enum ToClaude {
     static func give(_ model: IslandModel, files: [URL], to s: ClaudeSession) {
         let text = files.map { $0.path.contains(" ") ? "\"\($0.path)\"" : $0.path }.joined(separator: " ") + " "
         log("An Session: \(files.count) Datei(en) an \(s.project)")
-        withAnimation(IslandModel.spring) { model.mode = .compact }
+        withAnimation(Motion.size(IslandModel.spring)) { model.mode = .compact }
         // Dieselbe Weiche wie beim Öffnen – sonst wartet Lotse auf eine App, die gar nicht kommt.
         let route = model.openSessionRoute?(s) ?? .none
         let target: String, settle: TimeInterval
@@ -218,7 +218,7 @@ struct ToClaudeView: View {
                             .lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 0)
                         if hovered == f.path {
-                            Button { withAnimation(IslandModel.spring) { model.claudeFiles.removeAll { $0 == f } } } label: {
+                            Button { withAnimation(Motion.content) { model.claudeFiles.removeAll { $0 == f } } } label: {
                                 Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Theme.muted)
                             }
                             .buttonStyle(.plain).accessibilityLabel("\(f.lastPathComponent) weglassen")

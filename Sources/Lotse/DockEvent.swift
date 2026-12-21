@@ -126,7 +126,7 @@ struct DockEventView: View {
                 .opacity(hovered == "body" ? 1 : 0.92)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help("Termine der Woche zeigen")
+            .buttonStyle(.press).help("Termine der Woche zeigen")
             .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovered = h ? "body" : (hovered == "body" ? nil : hovered) } }
             Spacer(minLength: narrow ? 0 : 4)
             if let e = event { action(e, narrow: narrow) }
@@ -181,7 +181,7 @@ struct DockEventView: View {
             .scaleEffect(hovered == key ? 1.05 : 1)
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain).help(help).accessibilityLabel(title.isEmpty ? help : title)
+        .buttonStyle(.press).help(help).accessibilityLabel(title.isEmpty ? help : title)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovered = h ? key : (hovered == key ? nil : hovered) } }
     }
 

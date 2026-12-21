@@ -455,7 +455,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Vor einem Dialog klappt die Insel zu; der Dialog liegt außerdem über ihr.
     private func makeRoom(for window: NSWindow) {
         if model.pinnedOpen { model.togglePinned() }
-        withAnimation(IslandModel.spring) { if model.mode == .expanded { model.mode = .compact } }
+        withAnimation(Motion.size(IslandModel.spring)) { if model.mode == .expanded { model.mode = .compact } }
         window.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 4)
     }
 
@@ -707,6 +707,14 @@ enum Demo {
                    Clip(text: "swift build -c release", date: now.addingTimeInterval(-2400), app: "Terminal"),
                    Clip(text: "Freitags-Clip – 16:9 und 9:16", date: now.addingTimeInterval(-5400), app: "Slack")]
         m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude · Lotse", title: "Claude ist fertig", body: "Die Aufgabe in „Lotse“ ist abgeschlossen.")
+
+        // LOTSE_EMPTY=events,usage,cover: Daten fehlen noch (Zustand vor dem Nachladen) – zum Nachmessen von Layout-Sprüngen.
+        // LOTSE_COVER=1: Cover ist geladen.
+        let empty = Set((ProcessInfo.processInfo.environment["LOTSE_EMPTY"] ?? "").split(separator: ",").map(String.init))
+        if empty.contains("events") { m.events = [] }
+        if empty.contains("usage") { m.limits = [] }
+        if empty.contains("cover") { m.track?.artwork = nil }
+        if ProcessInfo.processInfo.environment["LOTSE_COVER"] == "1" { m.track?.artwork = NSWorkspace.shared.icon(forFile: "/System/Applications/Music.app") }
 
         var tall = false
         if mode.hasSuffix("multi") {

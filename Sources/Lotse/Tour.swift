@@ -10,7 +10,7 @@ extension IslandModel {
         var demo = ClaudeSession(id: "tour", project: "Vorführung", status: .working, message: "", updated: Date())
         demo.model = "Probe"
         demo.startedAt = Date()
-        withAnimation(Self.spring) { sessions.insert(demo, at: 0) }
+        withAnimation(Motion.content) { sessions.insert(demo, at: 0) }
         if !pinnedOpen { togglePinned() }
         tab = .home
 
@@ -18,7 +18,7 @@ extension IslandModel {
             guard let i = sessions.firstIndex(where: { $0.id == "tour" }) else { return }
             var s = sessions.remove(at: i)
             edit(&s); s.updated = Date()
-            withAnimation(Self.spring) { sessions.insert(s, at: 0) }
+            withAnimation(Motion.content) { sessions.insert(s, at: 0) }
         }
         func limit(_ percent: Double) {
             limits = [UsageLimit(label: "5 Stunden", percent: percent, resets: Date().addingTimeInterval(3600))]
@@ -56,7 +56,7 @@ extension IslandModel {
                      $0.tookSeconds = 42; $0.doneAt = Date(); $0.startedAt = nil }
         }
         step(0) {
-            withAnimation(Self.spring) { self.sessions.removeAll { $0.id == "tour" } }
+            withAnimation(Motion.content) { self.sessions.removeAll { $0.id == "tour" } }
             self.limits = realLimits
             if !wasPinned, self.pinnedOpen { self.togglePinned() }
         }
@@ -84,7 +84,7 @@ extension IslandModel {
             guard let i = sessions.firstIndex(where: { $0.id == "fleet-\(n)" }) else { return }
             var s = sessions[i]
             edit(&s); s.updated = Date()
-            withAnimation(Self.spring) { sessions[i] = s }
+            withAnimation(Motion.content) { sessions[i] = s }
         }
         var at = 0.0
         func step(_ pause: Double, _ action: @escaping () -> Void) {
@@ -93,9 +93,9 @@ extension IslandModel {
         }
 
         // Zugeklappt: erst eine, dann zwei, dann drei Sessions – die Pille zählt mit.
-        step(3) { withAnimation(Self.spring) { self.sessions.insert(make(1, "Probe · Website", "Baut die Startseite um", "Fable 5.2", 5, ago: 190), at: 0) } }
-        step(3) { withAnimation(Self.spring) { self.sessions.insert(make(2, "Probe · Video", "Rendert die Untertitel neu", "Opus 5.5", 4, ago: 75), at: 1) } }
-        step(4) { withAnimation(Self.spring) { self.sessions.insert(make(3, "Probe · Auswertung", "Liest die Zahlen der Woche ein", "Sonnet 5.5", 0, ago: 5), at: 2) } }
+        step(3) { withAnimation(Motion.content) { self.sessions.insert(make(1, "Probe · Website", "Baut die Startseite um", "Fable 5.2", 5, ago: 190), at: 0) } }
+        step(3) { withAnimation(Motion.content) { self.sessions.insert(make(2, "Probe · Video", "Rendert die Untertitel neu", "Opus 5.5", 4, ago: 75), at: 1) } }
+        step(4) { withAnimation(Motion.content) { self.sessions.insert(make(3, "Probe · Auswertung", "Liest die Zahlen der Woche ein", "Sonnet 5.5", 0, ago: 5), at: 2) } }
         // Aufklappen: jede Session hat ihre Zeile, die Schritte laufen weiter.
         step(2.5) { if !self.pinnedOpen { self.togglePinned() } }
         step(2) { change(1) { $0.planDone = 1; $0.planStep = "Schritt 2 von 5" }; change(2) { $0.planDone = 1; $0.planStep = "Schritt 2 von 4" } }
@@ -110,7 +110,7 @@ extension IslandModel {
                   change(1) { $0.planDone = 4; $0.planStep = "Schritt 5 von 5" } }
         step(3.5) { change(1) { $0.status = .done; $0.detail = ""; $0.planStep = ""; $0.startedAt = nil; $0.doneAt = Date(); $0.tookSeconds = 214 } }
         step(0) {
-            withAnimation(Self.spring) { self.sessions.removeAll { $0.id.hasPrefix("fleet-") } }
+            withAnimation(Motion.content) { self.sessions.removeAll { $0.id.hasPrefix("fleet-") } }
             if self.pinnedOpen != wasPinned { self.togglePinned() }
         }
     }

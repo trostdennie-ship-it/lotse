@@ -18,7 +18,7 @@ enum Theme {
     static var ice: Color { tones.light }                                // helle Fläche gewählter Knöpfe
     static var warn: Color { tones.warn }                                // Warnung: fast volles Limit, riskanter Befehl
     /// macOS-Einstellung „Bewegung reduzieren": dann stehen Boot und Punkte still.
-    static var calm: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    static var calm: Bool { Motion.reduced }
     static var onIce: Color { tones.onLight }                            // dunkle Schrift auf hellen Knöpfen
 
     /// Exakt die Schrift der Menüleiste („Datei, Bearbeiten …“): Systemschrift, 13 pt, normal.
@@ -349,8 +349,7 @@ struct CapsuleStyle: ButtonStyle {
             .frame(maxWidth: fill ? .infinity : nil)
             .background(GlassFill(shape: Capsule(), primary: primary))
             .modifier(HoverGlow())
-            .opacity(configuration.isPressed ? 0.7 : 1)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .modifier(Pressed(pressed: configuration.isPressed))
             .contentShape(Capsule())
     }
 }
@@ -365,8 +364,7 @@ struct RoundStyle: ButtonStyle {
             .frame(width: size, height: size)
             .background(GlassFill(shape: Circle(), primary: primary))
             .modifier(HoverGlow())
-            .opacity(configuration.isPressed ? 0.7 : 1)
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .modifier(Pressed(pressed: configuration.isPressed))
             .contentShape(Circle())
     }
 }
@@ -847,14 +845,16 @@ struct IslandView: View {
                 .frame(width: contentWidth - 2 * NotchShape.earWidth)
                 .frame(maxWidth: .infinity)
                 .id(model.tab)
-                .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.09))))
+                .transition(.asymmetric(insertion: Motion.tabInsertion, removal: .opacity.animation(.easeOut(duration: 0.09))))
             }
         }
         .frame(width: width)
-        .animation(model.hoverDriven ? IslandModel.hoverMotion : model.mode == .compact ? IslandModel.closeSpring : IslandModel.spring, value: width)
+        .animation(model.widthMotion, value: width)
         .fixedSize(horizontal: false, vertical: true)
         .modifier(IslandSurface(style: model.glass, compact: model.mode == .compact, expanded: model.mode == .expanded,
                                 notch: model.hasNotch, topInset: model.topInset, radius: radius, shoulder: shoulder))
+        // „Bewegung reduzieren“: Die Insel springt auf ihre Größe und blendet nur ein.
+        .modifier(ReducedFade(value: model.mode))
         // Arbeitet Claude, zeigt die Ruhe-Pille das mit einer Lichtspur am Rand.
         .overlay(alignment: .bottom) {
             if model.mode == .compact, !model.discreet, model.wave != .off,
@@ -2058,10 +2058,10 @@ struct HomeView: View {
             }
             .frame(height: stripEmpty ? 0 : 92)
             if model.showForecast, model.shows("home.weather"), !model.forecast.isEmpty {
-                ForecastRow(model: model).transition(.opacity.combined(with: .move(edge: .top)))
+                ForecastRow(model: model).transition(Motion.reveal)
             }
             if model.showWeek, model.shows("home.date") {
-                WeekRow(model: model).transition(.opacity.combined(with: .move(edge: .top)))
+                WeekRow(model: model).transition(Motion.reveal)
             }
             if !model.sessions.isEmpty || !model.asks.isEmpty || !model.limits.isEmpty || !model.usageHint.isEmpty {
                 ClaudeTile(model: model).modifier(Rise(index: 4))
@@ -2108,10 +2108,10 @@ struct StripMusic: View {
         }
     }
     private func control(_ icon: String, _ command: String, _ name: String) -> some View {
-        Button { model.musicAction?(command) } label: {
+        Button { model.musicCommand(command) } label: {
             Image(systemName: icon).font(.system(size: 12)).foregroundStyle(Theme.text).frame(width: 28, height: 26).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).modifier(HoverGlow()).help(name).accessibilityLabel(name)
+        .buttonStyle(.press).modifier(HoverGlow()).help(name).accessibilityLabel(name)
     }
 }
 
@@ -2864,7 +2864,7 @@ struct MusicTile: View {
     }
 
     private func control(_ icon: String, _ command: String, _ name: String, size: CGFloat = 26) -> some View {
-        Button { model.musicAction?(command) } label: { Image(systemName: icon) }
+        Button { model.musicCommand(command) } label: { Image(systemName: icon) }
             .buttonStyle(RoundStyle(size: size))
             .help(name)
             .accessibilityLabel(name)
@@ -2929,7 +2929,7 @@ struct NotificationsTile: View {
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain).modifier(HoverGlow()).help("In \(n.appName) öffnen").accessibilityLabel("Öffnen")
-                            Button { withAnimation(IslandModel.spring) { model.notices.removeAll { $0.id == n.id } } } label: {
+                            Button { withAnimation(Motion.content) { model.notices.removeAll { $0.id == n.id } } } label: {
                                 Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.soft)
                                     .frame(width: 30, height: 24).background(Capsule().fill(Theme.raised))
                                     .contentShape(Rectangle())
@@ -2939,7 +2939,7 @@ struct NotificationsTile: View {
                     }
                     if model.notices.count > 3 {
                         Button {
-                            withAnimation(IslandModel.spring) { all.toggle() }
+                            withAnimation(Motion.content) { all.toggle() }
                         } label: {
                             Text(all ? "Weniger zeigen" : "\(min(model.notices.count, 8) - 3) weitere zeigen")
                                 .font(Theme.font(TypeScale.small, .medium)).foregroundStyle(Theme.muted)
@@ -2980,7 +2980,7 @@ struct ShelfView: View {
                 if model.shelf.contains(where: { Stow.isImage($0.url) }) {
                     Button("Bilder umwandeln") { model.convertShelfImages() }.buttonStyle(CapsuleStyle(compact: true))
                 }
-                Button("Leeren") { withAnimation(IslandModel.spring) { model.shelf = [] } }
+                Button("Leeren") { withAnimation(Motion.content) { model.shelf = [] } }
                     .buttonStyle(.plain).font(Theme.font(TypeScale.small, .medium)).foregroundStyle(Theme.muted)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
@@ -3008,7 +3008,7 @@ struct ShelfView: View {
                     }
                 }
                 if on {
-                    Button { withAnimation(IslandModel.spring) { model.shelf.removeAll { $0.id == item.id } } } label: {
+                    Button { withAnimation(Motion.content) { model.shelf.removeAll { $0.id == item.id } } } label: {
                         Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Theme.onIce)
                             .frame(width: 18, height: 18).background(Circle().fill(Theme.ice))
                     }
@@ -3072,7 +3072,7 @@ struct ClipTile: View {
     var body: some View {
         Tile(icon: "doc.on.clipboard", title: "Zwischenablage",
              trailing: model.clips.isEmpty ? nil : AnyView(
-                Button("Leeren") { withAnimation(IslandModel.spring) { model.clips = []; query = "" } }
+                Button("Leeren") { withAnimation(Motion.content) { model.clips = []; query = "" } }
                     .buttonStyle(.plain).font(Theme.font(TypeScale.small, .medium)).foregroundStyle(Theme.muted))) {
             // Die Suche erscheint erst, wenn es etwas zu durchsuchen gibt.
             if model.clipboardOn, model.clips.count > 4 {
@@ -3550,11 +3550,11 @@ struct MixerView: View {
     }
 
     private func control(_ icon: String, _ command: String, _ name: String, big: Bool = false) -> some View {
-        Button { model.musicAction?(command) } label: {
+        Button { model.musicCommand(command) } label: {
             Image(systemName: icon).font(.system(size: big ? 14 : 11)).foregroundStyle(Theme.text)
                 .frame(width: 28, height: 28).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).modifier(HoverGlow()).help(name).accessibilityLabel(name)
+        .buttonStyle(.press).modifier(HoverGlow()).help(name).accessibilityLabel(name)
     }
 
     /// Wohin der Ton geht – ein Klick schaltet um.
