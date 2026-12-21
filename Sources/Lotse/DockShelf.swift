@@ -60,6 +60,7 @@ struct DockShelfView: View {
         }
         .padding(.horizontal, DockShelfLayout.padding)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(LandedOverlay(model: model, place: .shelf, dock: true))
         .modifier(DockGlass())
         .overlay(GeometryReader { g in
             RoundedRectangle(cornerRadius: DockSpot.radius(height: g.size.height), style: .continuous)

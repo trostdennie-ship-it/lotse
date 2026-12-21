@@ -714,6 +714,13 @@ enum Demo {
         if empty.contains("events") { m.events = [] }
         if empty.contains("usage") { m.limits = [] }
         if empty.contains("cover") { m.track?.artwork = nil }
+        // LOTSE_LANDED=peek|shelf|lip: „gelandet“ zeigen (Kurz-Hinweis, Ablage am Dock, Musik-Menü).
+        switch ProcessInfo.processInfo.environment["LOTSE_LANDED"] {
+        case "peek": m.peekNotice = Notice(kind: .info, appID: nil, appName: "Lotse", title: "an Claude gesendet", body: "Lotse", card: Landed.card)
+        case "shelf": m.landed = Landed(title: "Datei abgelegt", target: "in der Ablage", place: .shelf)
+        case "lip": m.landed = Landed(title: "Wiedergabe gewechselt", target: "Wohnzimmer", place: .lip)
+        default: break
+        }
         if ProcessInfo.processInfo.environment["LOTSE_COVER"] == "1" { m.track?.artwork = NSWorkspace.shared.icon(forFile: "/System/Applications/Music.app") }
 
         var tall = false

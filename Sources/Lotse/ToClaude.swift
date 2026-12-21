@@ -56,8 +56,9 @@ enum ToClaude {
         guard let url = link(task: task, folder: folder, files: files) else { return }
         if let f = folder { remember(f) }
         log("An Claude: \(files.count) Datei(en), Ordner \(folder.map { ($0 as NSString).lastPathComponent } ?? "–")")
-        NSWorkspace.shared.open(url)
+        let opened = NSWorkspace.shared.open(url)
         withAnimation(Motion.size(IslandModel.spring)) { model.claudeFiles = []; model.mode = .compact }
+        if opened { model.land("an Claude gesendet", folder.map { ($0 as NSString).lastPathComponent } ?? "neue Unterhaltung", at: .peek) }
     }
 
     /// Datei aus der Insel an eine laufende Session geben: Session nach vorn holen, die Pfade ins Eingabefeld einfügen.
@@ -98,6 +99,7 @@ enum ToClaude {
                 e?.flags = .maskCommand
                 e?.post(tap: .cghidEventTap)
             }
+            model.land("an Claude gesendet", s.project, at: .peek)
             // Erst zurücklegen, wenn die App eingefügt hat – und nur, wenn niemand sonst kopiert hat.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
                 guard board.changeCount == ours else { return }

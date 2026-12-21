@@ -69,8 +69,15 @@ struct DockUsageView: View {
 
     private func content(narrow: Bool, height: CGFloat) -> some View {
         let shown = UsageText.pick(model.limits)
+        // Lädt noch: die Ringe als Platzhalter in Endgröße, damit beim Nachladen nichts springt.
+        let loading = shown.isEmpty && model.usageHint.isEmpty
         return HStack(spacing: narrow ? 6 : 14) {
-            if shown.isEmpty {
+            if loading {
+                ForEach(Array(UsageLimit.pending.enumerated()), id: \.element.id) { i, l in
+                    if i > 0 { Spacer(minLength: narrow ? 6 : 14) }
+                    column(l, narrow: narrow, pending: true)
+                }
+            } else if shown.isEmpty {
                 Image(systemName: "gauge.with.dots.needle.33percent").font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(DockInk.secondary)
                 VStack(alignment: .leading, spacing: 4) {
@@ -91,32 +98,37 @@ struct DockUsageView: View {
         }
         // Breit: seitlich so viel Rand wie über und unter dem Inhalt (Ringe mit Textspalte 38 – gemessen –, ohne Ringe die zwei Zeilen 26 –
         // das Symbol davor hat selbst 2 pt Luft). Schmal reicht der Platz dafür nicht: dort 12 rundum seitlich.
-        .padding(.horizontal, narrow ? 12 : shown.isEmpty ? DockSpot.inset(height: height, content: 26) - 2 : DockSpot.inset(height: height, content: 38))
+        .padding(.horizontal, narrow ? 12 : shown.isEmpty && !loading ? DockSpot.inset(height: height, content: 26) - 2 : DockSpot.inset(height: height, content: 38))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .modifier(DockGlass())
         .help(model.usageHint.isEmpty ? "Claude-Nutzung: verbraucht und übrig" : model.usageHint)
     }
 
-    private func column(_ l: UsageLimit, narrow: Bool) -> some View {
-        let high = UsageTone.tight(l.percent)
+    private func column(_ l: UsageLimit, narrow: Bool, pending: Bool = false) -> some View {
+        let high = !pending && UsageTone.tight(l.percent)
         let tint = UsageTone.color(l.percent)
         return HStack(spacing: narrow ? 5 : 8) {
             ZStack {
                 // Ring innerhalb des Rahmens (inset 2): Die sichtbare Kante liegt genau auf dem Rahmen, nicht 2 pt davor.
                 Circle().inset(by: 2).stroke(DockInk.raised, lineWidth: 4)
-                Circle().inset(by: 2).trim(from: 0, to: min(1, max(0.02, l.percent / 100)))
-                    .stroke(tint, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Text("\(Int(l.percent.rounded()))").font(Theme.font(TypeScale.small, .semibold)).monospacedDigit()
+                if !pending {
+                    Circle().inset(by: 2).trim(from: 0, to: min(1, max(0.02, l.percent / 100)))
+                        .stroke(tint, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                Text(pending ? "–" : "\(Int(l.percent.rounded()))").font(Theme.font(TypeScale.small, .semibold)).monospacedDigit()
                     .foregroundStyle(high ? UsageTone.textColor(l.percent) : DockInk.primary)
             }
             .frame(width: narrow ? 30 : 36, height: narrow ? 30 : 36)
             VStack(alignment: .leading, spacing: 0) {
                 Text(UsageText.short(l.label)).font(Theme.font(narrow ? 11 : 12, .medium)).foregroundStyle(DockInk.primary).fixedSize()
                 if !narrow {
-                    Text("noch \(UsageText.left(l.percent)) %").font(Theme.font(TypeScale.small)).monospacedDigit()
+                    Text(pending ? "noch – %" : "noch \(UsageText.left(l.percent)) %").font(Theme.font(TypeScale.small)).monospacedDigit()
                         .foregroundStyle(high ? UsageTone.textColor(l.percent) : DockInk.secondary)
-                    if let r = l.resets {
+                    if pending {
+                        // So breit wie die spätere Zeile „frei 19:09“ / „frei Fr 21:33“: Die Ringe bleiben stehen.
+                        Text(l.label == "5 Stunden" ? "frei –:––" : "frei –– –:––").font(Theme.font(TypeScale.caption)).foregroundStyle(DockInk.faint)
+                    } else if let r = l.resets {
                         Text(UsageText.reset(r, now: model.now)).font(Theme.font(TypeScale.caption)).foregroundStyle(DockInk.faint)
                     }
                 }
@@ -124,7 +136,7 @@ struct DockUsageView: View {
             .lineLimit(1)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(l.label): \(Int(l.percent.rounded())) Prozent verbraucht, noch \(UsageText.left(l.percent)) Prozent")
+        .accessibilityLabel(pending ? "\(l.label): wird geladen" : "\(l.label): \(Int(l.percent.rounded())) Prozent verbraucht, noch \(UsageText.left(l.percent)) Prozent")
     }
 }
 

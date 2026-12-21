@@ -206,6 +206,8 @@ struct UsageLimit: Identifiable {
     var label: String
     var percent: Double
     var resets: Date?
+    /// Platzhalter, solange die Nutzung noch lädt: gleiche Zeilen wie später, damit beim Nachladen nichts springt.
+    static let pending = [UsageLimit(label: "5 Stunden", percent: 0), UsageLimit(label: "Woche", percent: 0)]
 }
 
 struct Track {
@@ -392,7 +394,7 @@ final class IslandModel: ObservableObject {
     // Ablage
     // Ablage: geparkte Dateien. Lotse merkt sich nur, wo sie liegen – kopiert wird nichts,
     // und nach der eingestellten Zeit verschwindet der Eintrag wieder (die Datei selbst bleibt, wo sie ist).
-    @Published var shelf: [ShelfItem] = ShelfItem.load() { didSet { ShelfItem.save(shelf) } }
+    @Published var shelf: [ShelfItem] = ShelfItem.load() { didSet { if loaded { ShelfItem.save(shelf) } } }   // Selbsttest (persist: false) schreibt nicht
     /// Minuten, nach denen ein Eintrag die Ablage verlässt. 0 = bleibt, bis du ihn entfernst.
     @Published var shelfMinutes = UserDefaults.standard.object(forKey: "shelfMinutes") as? Int ?? 30 {
         didSet { UserDefaults.standard.set(shelfMinutes, forKey: "shelfMinutes"); pruneShelf() }
@@ -449,6 +451,8 @@ final class IslandModel: ObservableObject {
     private var musicBefore: Bool?
     /// „Spotify fortsetzen“ ist gedrückt und Spotify spielt noch nicht: Der Knopf zeigt schon „Spielt gleich …“.
     @Published var musicStarting = false
+    /// „Gelandet“ am Dock oder an der Lippe (`land`), sonst nil.
+    @Published var landed: Landed?
 
     /// Ein Musik-Knopf wurde gedrückt. Play/Pause quittiert sofort (optimistisch), die Quelle bestätigt per `settleMusic`.
     func musicCommand(_ cmd: String) {
@@ -826,6 +830,10 @@ final class IslandModel: ObservableObject {
         guard open else {
             // Am Dock abgelegt: nur parken, die Insel bleibt zu.
             withAnimation(Motion.content) { shelf = Array(list.prefix(24)) }
+            // Nur wenn die Dateien wirklich in der Ablage stehen.
+            if urls.contains(where: { u in shelf.contains { $0.url == u } }) {
+                land(urls.count == 1 ? "Datei abgelegt" : "\(urls.count) Dateien abgelegt", "in der Ablage", at: .shelf)
+            }
             return
         }
         withAnimation(Motion.size(Self.spring)) {

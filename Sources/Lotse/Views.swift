@@ -1479,6 +1479,11 @@ struct PeekView: View {
             if let c = model.leave, c.event.id == notice.event?.id { LeaveView(model: model, card: c) }
         } else if notice.card == "leave-ask" {
             LeaveAskView(model: model)
+        } else if notice.card == Landed.card {
+            LandedBadge(title: notice.title, target: notice.body)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Raster.side).padding(.top, Raster.textTop).padding(.bottom, Raster.edge)
+                .transition(.opacity.animation(.easeOut(duration: Landed.fadeIn)))
         } else if let card = notice.card {
             // Ein Klick auf die Karte öffnet, worum es geht (z. B. die Mail-App).
             Button { model.open(notice); model.dismissPeek() } label: {
@@ -2311,7 +2316,8 @@ struct StripDate: View {
                         if let url = e.joinURL, e.start.timeIntervalSince(model.now) < 15 * 60 {
                             // Erst in den letzten fünf Minuten wird er zum hellsten Knopf.
                             Button("Beitreten") { NSWorkspace.shared.open(url) }
-                                .buttonStyle(CapsuleStyle(primary: e.start.timeIntervalSince(model.now) < 5 * 60, compact: true)).padding(.top, 4)
+                                // 3 pt Abstand: So passt die Kachel mit Knopf genau in die 92 pt der Reihe (mit 4 ragte sie 1 pt heraus).
+                                .buttonStyle(CapsuleStyle(primary: e.start.timeIntervalSince(model.now) < 5 * 60, compact: true)).padding(.top, 3)
                         }
                     } else {
                         Text(model.calendarDenied ? "Kein Kalenderzugriff" : "Nichts geplant").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted)
@@ -2410,10 +2416,13 @@ struct ClaudeTile: View {
                             .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
                     }
                 }
-                if !model.limits.isEmpty {
+                // Lädt die Nutzung noch, stehen die Leisten schon als Platzhalter da (die Karte wächst später nicht um diese Zeile).
+                if !model.limits.isEmpty || model.usageHint.isEmpty {
                     if !model.sessions.isEmpty { Rectangle().fill(Theme.line).frame(height: 1) }
                     HStack(spacing: 16) {
-                        ForEach(model.limits) { l in Meter(limit: l, now: model.now) }
+                        ForEach(model.limits.isEmpty ? UsageLimit.pending : model.limits) { l in
+                            Meter(limit: l, now: model.now, pending: model.limits.isEmpty)
+                        }
                     }
                 }
                 if let d = model.today, d.tokens > 0, !model.silent {
@@ -2701,6 +2710,8 @@ enum UsageTone {
 struct Meter: View {
     var limit: UsageLimit
     var now: Date
+    /// Noch keine Werte: Beschriftung steht, Zahl „– %“, die Leiste ist leer.
+    var pending = false
 
     private var high: Bool { UsageTone.tight(limit.percent) }
 
@@ -2709,7 +2720,7 @@ struct Meter: View {
             HStack(spacing: 8) {
                 Text(limit.label).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
                 Spacer(minLength: 4)
-                Text("\(Int(limit.percent.rounded())) %").font(Theme.font(TypeScale.small, .semibold)).monospacedDigit()
+                Text(pending ? "– %" : "\(Int(limit.percent.rounded())) %").font(Theme.font(TypeScale.small, .semibold)).monospacedDigit()
                     .foregroundStyle(high ? UsageTone.textColor(limit.percent) : Theme.soft)
                 if let r = limit.resets, r > now {
                     Text(reset(r)).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint).lineLimit(1)
@@ -2718,14 +2729,14 @@ struct Meter: View {
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Theme.raised)
-                    Capsule().fill(UsageTone.color(limit.percent)).frame(width: max(3, g.size.width * min(1, limit.percent / 100)))
+                    if !pending { Capsule().fill(UsageTone.color(limit.percent)).frame(width: max(3, g.size.width * min(1, limit.percent / 100))) }
                 }
             }
             .frame(height: 3)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(limit.label): \(Int(limit.percent.rounded())) Prozent verbraucht\(high ? ", fast aufgebraucht" : "")")
+        .accessibilityLabel(pending ? "\(limit.label): wird geladen" : "\(limit.label): \(Int(limit.percent.rounded())) Prozent verbraucht\(high ? ", fast aufgebraucht" : "")")
     }
 
     private func reset(_ d: Date) -> String {

@@ -430,6 +430,18 @@ enum IslandFlow {
         } else {
             check(Motion.content != nil && Motion.size(IslandModel.spring) != nil, "Ohne „Bewegung reduzieren“ fehlt die Bewegung")
         }
+
+        // 17. „Gelandet“: 0,2 s ein, 0,8 s stehen, dann weg; nur bei echtem Erfolg (am Dock: Datei steht in der Ablage).
+        m = fresh()
+        check(Landed.fadeIn == 0.2 && Landed.stand == 0.8, "Gelandet nicht 0,2 s ein / 0,8 s stehen")
+        let file = URL(fileURLWithPath: "/etc/hosts")
+        m.acceptDrop([file], open: false)
+        check(m.landed?.place == .shelf && m.landed?.title == "Datei abgelegt", "Ablage am Dock zeigt kein „Datei abgelegt“")
+        spin(1.4)
+        check(m.landed == nil, "„Gelandet“ geht nicht wieder weg")
+        m.land("an Claude gesendet", "Lotse", at: .peek)
+        check(m.mode == .peek && m.peekNotice?.card == Landed.card && m.landed == nil, "„an Claude gesendet“ erscheint nicht als Kurz-Hinweis")
+        m.dismissPeek(); spin(0.4)
         return bad
     }
 }

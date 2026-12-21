@@ -642,6 +642,7 @@ struct MusicLipMenu: View {
         Group {
             if let t = model.track { playing(t) } else { idle }
         }
+        .modifier(LandedOverlay(model: model, place: .lip, dock: true))
         .padding(LipSpot.menuPad)
         .frame(width: LipSpot.menuSize.width, height: LipSpot.menuSize.height)
     }

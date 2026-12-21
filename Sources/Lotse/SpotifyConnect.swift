@@ -184,6 +184,7 @@ final class SpotifyConnect {
         let code = ((try? await URLSession.shared.data(for: r))?.1 as? HTTPURLResponse)?.statusCode ?? 0
         log("Spotify: Wiedergabe umgeschaltet (\(device.type), Antwort \(code))")
         if let m = model { m.spotifyDevices = m.spotifyDevices.map { var d = $0; d.active = d.id == device.id; return d } }
+        if (200..<300).contains(code) { model?.land("Wiedergabe gewechselt", device.name, at: .lip) }
         try? await Task.sleep(nanoseconds: 1_500_000_000)
         await refreshDevices()
     }
@@ -220,6 +221,7 @@ final class SpotifyConnect {
             model?.musicAction?("pause")
             try? await Task.sleep(nanoseconds: 300_000_000)
             model?.sonosActive = room.id
+            model?.land("Wiedergabe gewechselt", room.name, at: .lip)
         }
     }
 
