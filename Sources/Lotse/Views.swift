@@ -46,7 +46,7 @@ enum Palette: String, CaseIterable {
         switch self {
         case .ice: return "Eisblau auf Schiefer"
         case .amber: return "Bernstein auf Graphit"
-        case .deep: return "Türkis auf Tiefsee"
+        case .deep: return "Aqua Splash auf Tiefsee"
         case .lime: return "Limette auf Kohle"
         }
     }
@@ -99,15 +99,16 @@ struct Tones {
         wave: [c(1.0, 0.72, 0.42), c(1.0, 0.88, 0.66), c(0.94, 0.55, 0.26), c(1.0, 0.72, 0.42)],
         chosen: [c(0.60, 0.43, 0.24), c(0.50, 0.35, 0.19)])
 
-    /// Die Farben des App-Symbols: Nachtblau bis Petrol, Türkis als Akzent, ein warmer Ton nur für Warnungen.
+    /// Die Farben des App-Symbols: Nachtblau bis Petrol, Aqua Splash (#85CED1, wie `UsageTone.aqua`) als Akzent,
+    /// ein warmer Ton nur für Warnungen. Bis 21.12.2026 war der Akzent Türkis #66E6D6.
     static let deep = Tones(
-        accent: c(0.40, 0.90, 0.84), light: c(0.76, 0.96, 0.93), onLight: c(0.03, 0.17, 0.22), warn: c(1.0, 0.70, 0.40),
+        accent: c(0.52, 0.81, 0.82), light: c(0.78, 0.92, 0.93), onLight: c(0.03, 0.17, 0.22), warn: c(1.0, 0.70, 0.40),
         tile: [c(0.20, 0.36, 0.50).opacity(0.62), c(0.12, 0.24, 0.37).opacity(0.58), c(0.08, 0.16, 0.27).opacity(0.60)],
-        button: [c(0.86, 0.99, 0.97), c(0.50, 0.90, 0.85)],
+        button: [c(0.86, 0.96, 0.96), c(0.56, 0.82, 0.83)],
         buttonRest: [c(0.34, 0.52, 0.66).opacity(0.55), c(0.22, 0.36, 0.50).opacity(0.50)],
         surface: [c(0.012, 0.022, 0.05), c(0.04, 0.085, 0.14)], tint: c(0.035, 0.075, 0.13),
-        cover: [c(0.12, 0.50, 0.58), c(0.10, 0.22, 0.45)], dots: c(0.86, 0.98, 0.97),
-        wave: [c(0.40, 0.90, 0.84), c(0.42, 0.66, 1.0), c(0.62, 0.52, 1.0), c(0.40, 0.90, 0.84)],
+        cover: [c(0.20, 0.47, 0.53), c(0.10, 0.22, 0.45)], dots: c(0.88, 0.96, 0.96),
+        wave: [c(0.52, 0.81, 0.82), c(0.42, 0.66, 1.0), c(0.62, 0.52, 1.0), c(0.52, 0.81, 0.82)],
         chosen: [c(0.14, 0.44, 0.52), c(0.11, 0.34, 0.44)])
 
     /// Fast schwarze, neutrale Flächen und ein einziger greller Akzent.
