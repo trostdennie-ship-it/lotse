@@ -41,13 +41,14 @@ enum Theme {
 
 /// Farbschema: kühles Eisblau auf Schiefer oder warmer Bernstein auf Graphit.
 enum Palette: String, CaseIterable {
-    case ice, amber, deep, lime
+    case ice, amber, deep, lime, aqua
     var title: String {
         switch self {
         case .ice: return "Eisblau auf Schiefer"
         case .amber: return "Bernstein auf Graphit"
         case .deep: return "Aqua Splash auf Tiefsee"
         case .lime: return "Limette auf Kohle"
+        case .aqua: return "Aqua Splash auf Kohle"
         }
     }
     var tones: Tones {
@@ -56,6 +57,7 @@ enum Palette: String, CaseIterable {
         case .amber: return .amber
         case .deep: return .deep
         case .lime: return .lime
+        case .aqua: return .aqua
         }
     }
 }
@@ -110,6 +112,17 @@ struct Tones {
         cover: [c(0.20, 0.47, 0.53), c(0.10, 0.22, 0.45)], dots: c(0.88, 0.96, 0.96),
         wave: [c(0.52, 0.81, 0.82), c(0.42, 0.66, 1.0), c(0.62, 0.52, 1.0), c(0.52, 0.81, 0.82)],
         chosen: [c(0.14, 0.44, 0.52), c(0.11, 0.34, 0.44)])
+
+    /// Flächen wie „Limette auf Kohle“ (fast schwarz, neutral), Akzent Aqua Splash (#85CED1, wie `UsageTone.aqua`).
+    static let aqua = Tones(
+        accent: c(0.52, 0.81, 0.82), light: c(0.78, 0.92, 0.93), onLight: c(0.03, 0.15, 0.17), warn: c(1.0, 0.55, 0.36),
+        tile: [c(0.34, 0.35, 0.33).opacity(0.62), c(0.23, 0.24, 0.225).opacity(0.58), c(0.155, 0.16, 0.15).opacity(0.60)],
+        button: [c(0.86, 0.96, 0.96), c(0.56, 0.82, 0.83)],
+        buttonRest: [c(0.52, 0.54, 0.50).opacity(0.55), c(0.36, 0.37, 0.345).opacity(0.50)],
+        surface: [c(0.02, 0.022, 0.02), c(0.075, 0.08, 0.072)], tint: c(0.07, 0.075, 0.068),
+        cover: [c(0.22, 0.44, 0.46), c(0.10, 0.20, 0.22)], dots: c(0.88, 0.96, 0.96),
+        wave: [c(0.52, 0.81, 0.82), c(0.80, 0.94, 0.95), c(0.40, 0.66, 0.86), c(0.52, 0.81, 0.82)],
+        chosen: [c(0.22, 0.42, 0.44), c(0.17, 0.34, 0.36)])
 
     /// Fast schwarze, neutrale Flächen und ein einziger greller Akzent.
     static let lime = Tones(
