@@ -45,10 +45,10 @@ extension IslandModel {
         // 3 · Warten: Leuchtturm
         step(5) { change { $0.planTotal = 0; $0.planDone = 0; $0.planStep = ""; $0.status = .waiting
                            $0.message = "3 von 6 · Claude braucht dich – der Leuchtturm blinkt" } }
-        // 4 · Limit ab 70 %: höhere Wellen
-        step(5) { limit(76); change { $0.status = .working; $0.message = ""; $0.detail = "4 von 6 · Limit bei 76 % – höherer Seegang" } }
-        // 5 · Limit ab 90 %: Gewitter
-        step(6) { limit(94); change { $0.detail = "5 von 6 · Limit bei 94 % – Gewitter zieht auf" } }
+        // 4 · Limit ab 80 %: höhere Wellen
+        step(5) { limit(86); change { $0.status = .working; $0.message = ""; $0.detail = "4 von 6 · Limit bei 86 % – höherer Seegang" } }
+        // 5 · Limit ab 95 %: Gewitter
+        step(6) { limit(97); change { $0.detail = "5 von 6 · Limit bei 97 % – Gewitter zieht auf" } }
         // 6 · Fertig: das Boot fährt hinaus und legt wieder an
         step(5) {
             self.limits = realLimits

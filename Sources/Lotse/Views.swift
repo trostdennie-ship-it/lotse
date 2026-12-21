@@ -130,7 +130,7 @@ extension EnvironmentValues {
     }
 }
 
-/// Seegang um das Boot: 0 = ruhig, 1 = höhere Wellen (5-Stunden-Limit ab 70 %), 2 = Gewitter (ab 90 %).
+/// Seegang um das Boot: 0 = ruhig, 1 = höhere Wellen (5-Stunden-Limit ab 80 %), 2 = Gewitter (ab 95 %) – dieselben Schwellen wie die Farben (`UsageTone`).
 enum Probe {
     static let frame: Int? = ProcessInfo.processInfo.environment["LOTSE_FRAME"].flatMap { Int($0) }
     static let time: Double? = ProcessInfo.processInfo.environment["LOTSE_T"].flatMap { Double($0) }
@@ -660,7 +660,7 @@ struct Mascot: View {
                     if left > 0.02 { dot(4 - i, by, .white.opacity(a * left)) }
                 }
             }
-            // Wetter: Ab 90 % des Limits zieht eine Gewitterwolke auf, gelegentlich blitzt es.
+            // Wetter: Ab 95 % des Limits zieht eine Gewitterwolke auf, gelegentlich blitzt es.
             if sea >= 2, lit, (printing ?? 1) >= 1, shift == 0 {
                 let cloud = Color.white.opacity(0.5)
                 for x in 1...3 { dot(x, -1, cloud) }
@@ -696,7 +696,7 @@ struct Mascot: View {
             } else {
                 for (x, c) in wave.enumerated() where c == "w" && lit && (printing ?? 1) >= 1 { dot(x, Self.boat.count, sea0) }
             }
-            // Höherer Seegang ab 70 % des Limits: eine zweite, versetzte Wellenreihe schlägt am Rumpf hoch.
+            // Höherer Seegang ab 80 % des Limits: eine zweite, versetzte Wellenreihe schlägt am Rumpf hoch.
             if sea >= 1, lit, (printing ?? 1) >= 1, state != .waiting {
                 let crest = Self.waves[(moving ? frame + 1 : 1) % 3]
                 if fine {
@@ -781,7 +781,7 @@ struct IslandView: View {
     /// Das Wetter um das Boot folgt dem 5-Stunden-Limit.
     private var sea: Int {
         guard let p = model.limits.first(where: { $0.label == "5 Stunden" })?.percent else { return 0 }
-        return p >= 90 ? 2 : p >= 70 ? 1 : 0
+        return p >= UsageTone.redFrom ? 2 : p >= UsageTone.yellowFrom ? 1 : 0
     }
 
     /// Breite des Bereichs unter der Kopfzeile: je Reiter so breit, wie sein Inhalt es braucht.

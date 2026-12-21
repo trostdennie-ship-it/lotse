@@ -755,7 +755,7 @@ enum Demo {
         case "storm":
             m.mode = .expanded; tall = true
             m.sessions[0].planTotal = 0
-            m.limits[0] = UsageLimit(label: "5 Stunden", percent: 94, resets: now.addingTimeInterval(1800))
+            m.limits[0] = UsageLimit(label: "5 Stunden", percent: 97, resets: now.addingTimeInterval(1800))
         case let w where w.hasPrefix("wave-"):
             m.unread = 0; m.events = []; m.wave = WaveStyle(rawValue: String(w.dropFirst(5))) ?? .fine
         case "compact-calm": m.sessions = []; m.track?.isPlaying = false; m.events = []
