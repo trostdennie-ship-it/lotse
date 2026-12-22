@@ -590,7 +590,7 @@ enum Demo {
         }
         if base == "dock-usage" || base == "dock-usage-login" {
             if base == "dock-usage-login" { m.limits = []; m.usageHint = "Nutzung: Claude Code im Terminal neu anmelden (claude, dann /login)." }
-            let r = ImageRenderer(content: DockUsageView(model: m, narrow: narrow).frame(width: narrow ? DockSpot.narrowWidth : DockSpot.width, height: Demo.dockHeight).padding(24)
+            let r = ImageRenderer(content: DockUsageView(model: m, narrow: narrow).frame(width: narrow ? DockSpot.narrowWidth : DockSpot.usageWidth, height: Demo.dockHeight).padding(24)
                 .background(dockBackdrop))
             r.scale = dockScale
             if let img = r.nsImage, let tiff = img.tiffRepresentation,
@@ -693,9 +693,12 @@ enum Demo {
         // LOTSE_USAGE="40,97" setzt die Werte für Probebilder der Farbstufen.
         let usage = (ProcessInfo.processInfo.environment["LOTSE_USAGE"] ?? "83,18").split(separator: ",").compactMap { Double($0) }
         m.limits = [
-            UsageLimit(label: "5 Stunden", percent: usage.first ?? 83, resets: now.addingTimeInterval(2.4 * 3600)),
+            UsageLimit(label: "5 Stunden", percent: usage.first ?? 83, resets: now.addingTimeInterval((Double(ProcessInfo.processInfo.environment["LOTSE_USAGE_RESET_H"] ?? "") ?? 2.4) * 3600)),
             UsageLimit(label: "Woche", percent: usage.count > 1 ? usage[1] : 18, resets: now.addingTimeInterval(4.2 * 86400)),
+            UsageLimit(label: "Woche (nur Fable)", percent: usage.count > 2 ? usage[2] : 14, resets: now.addingTimeInterval(4.2 * 86400)),
         ]
+        // LOTSE_USAGE_MISSING=5 Stunden: dieses Fenster fehlt (gerade abgelaufen).
+        if let gone = ProcessInfo.processInfo.environment["LOTSE_USAGE_MISSING"] { m.limits.removeAll { $0.label == gone } }
         m.notices = [
             Notice(kind: .system, appID: "com.tdesktop.Telegram", appName: "Telegram", title: "Anna", body: "Kannst du heute Abend noch Brot mitbringen?", date: now.addingTimeInterval(-120)),
             Notice(kind: .system, appID: "com.apple.mail", appName: "Mail", title: "Angebot Q1", body: "Anbei die überarbeitete Fassung – bitte bis Mittwoch freigeben.", date: now.addingTimeInterval(-2400)),

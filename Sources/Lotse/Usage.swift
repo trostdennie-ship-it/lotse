@@ -23,9 +23,12 @@ final class UsageSource {
     /// Nur abfragen, solange Claude gerade genutzt wird – und höchstens alle zehn Minuten.
     private func tick(force: Bool = false) {
         let now = Date()
-        // Abgelaufene Fenster nicht weiter anzeigen.
+        // Abgelaufene Fenster nicht weiter anzeigen – und gleich neu fragen, sonst fehlt der Wert bis zu zehn Minuten.
         if model.limits.contains(where: { ($0.resets ?? .distantFuture) < now }) {
+            let gone = model.limits.filter { ($0.resets ?? .distantFuture) < now }.map(\.label)
             model.limits.removeAll { ($0.resets ?? .distantFuture) < now }
+            log("Nutzung: \(gone.joined(separator: ", ")) abgelaufen – frage neu")
+            lastTry = .distantPast
         }
         // Steht die Nutzung am Dock, wird sie auch ohne laufende Session aktuell gehalten.
         let active = model.dockUsageShown || model.sessions.contains { now.timeIntervalSince($0.updated) < 15 * 60 }
