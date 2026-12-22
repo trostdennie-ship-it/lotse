@@ -58,6 +58,7 @@ enum ToClaude {
         log("An Claude: \(files.count) Datei(en), Ordner \(folder.map { ($0 as NSString).lastPathComponent } ?? "–")")
         let opened = NSWorkspace.shared.open(url)
         withAnimation(Motion.size(IslandModel.spring)) { model.claudeFiles = []; model.mode = .compact }
+        model.releaseKeyboard?()     // Auftrag ist raus: Tastatur zurück, sonst hält das Tastaturfenster die Insel
         if opened { model.land("an Claude gesendet", folder.map { ($0 as NSString).lastPathComponent } ?? "neue Unterhaltung", at: .peek) }
     }
 

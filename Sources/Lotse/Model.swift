@@ -588,6 +588,8 @@ final class IslandModel: ObservableObject {
     // MARK: Hinweise und Hover
 
     /// Offen halten, solange etwas auf eine Entscheidung wartet.
+    /// Steht gerade ein Eingabefeld in der Insel? Nur dann darf ein Klick sie zum Tastaturfenster machen.
+    var wantsKeyboard: Bool { mode == .expanded && ((tab == .stow && !claudeFiles.isEmpty) || tab == .work) }
     var pinned: Bool { !stowFiles.isEmpty || !claudeFiles.isEmpty || pinnedOpen }
 
     /// Per Tastenkürzel geöffnet – bleibt offen, bis Esc oder das Kürzel erneut gedrückt wird.

@@ -37,6 +37,13 @@ final class HostView: NSHostingView<IslandView> {
     weak var model: IslandModel?
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    /// Ein Klick auf Knöpfe soll das Fenster nicht zum Tastaturfenster machen. SwiftUI meldet hier „ja“, sobald irgendwo
+    /// auswählbarer Text steht (der Befehl einer Freigabe) – dann machte schon „Erlauben“ die Insel zum Tastaturfenster,
+    /// und sie blieb offen, obwohl die Maus längst weg war. Die Tastatur gibt es nur, wo ein Eingabefeld steht
+    /// (Auftrag an Claude, Suche in der Zwischenablage); SwiftUI-Textfelder sind keine eigenen Ansichten, sie fragen hier mit.
+    override var needsPanelToBecomeKey: Bool { (model?.wantsKeyboard ?? false) && super.needsPanelToBecomeKey }
+    /// Was SwiftUI selbst melden würde (Testtreiber).
+    var systemNeedsKey: Bool { super.needsPanelToBecomeKey }
 
     // Dateien, die auf die Insel gezogen werden, landen in der Ablage.
     private func files(_ sender: NSDraggingInfo) -> [URL] {
@@ -219,8 +226,10 @@ final class IslandController {
         } else {
             peekAnchor = nil
         }
-        // Offen bleiben, solange getippt wird oder die Ablage auf eine Entscheidung wartet.
-        let hold = visible && (panel.isKeyWindow || model.pinned)
+        // Offen bleiben, solange getippt wird oder die Ablage auf eine Entscheidung wartet. Nur Tastaturfenster sein reicht
+        // nicht (z. B. nach dem Markieren des Befehls): Gezählt wird ein Eingabefeld, in dem gerade geschrieben wird.
+        let typing = panel.isKeyWindow && ((panel.firstResponder as? NSTextView)?.isEditable ?? false)
+        let hold = visible && (typing || model.pinned)
 
         ticks += 1
         if ProcessInfo.processInfo.environment["LOTSE_DEBUG"] != nil, ticks % 15 == 0 {

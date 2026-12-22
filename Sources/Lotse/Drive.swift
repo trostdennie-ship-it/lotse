@@ -137,6 +137,15 @@ final class Driver {
             posted.append(n.id)
             model.post(n)
         case "hook": return hook(arg)
+        case "keyprobe": return keyProbe()
+        // Was ein Klick auf „Erlauben“ auslöst, ohne zu klicken: dieselbe Funktion wie der Knopf …
+        case "answer":
+            guard let ask = model.asks.first(where: { $0.sessionID.hasPrefix(Self.testSession) }) else { return fail("keine Test-Freigabe") }
+            model.answer?(ask, arg.isEmpty ? "allow" : arg)
+        // … und was AppKit beim Klick mit dem Fenster macht, wenn die Ansicht es verlangt (needsPanelToBecomeKey).
+        case "click-focus":
+            if controller.panel.contentView?.needsPanelToBecomeKey == true { controller.panel.makeKey() }
+        case "release-key": model.releaseKeyboard?()
         case "drop-file": model.acceptDrop([temp()])           // wie das Loslassen einer Datei auf der Insel
         case "expect": return expect(parts.dropFirst().map { $0 })
         case "wired": return wired()
@@ -170,6 +179,9 @@ final class Driver {
             "focusMinutes": "\(m.focusMinutes)", "focusRunning": "\(m.focusRunning)", "cleared": "\(m.cleared.count)",
             "pill": "\(Int(m.pillSize.width))x\(Int(m.pillSize.height))",
             "clickable": "\(!controller.panel.ignoresMouseEvents)",
+            "key": "\(controller.panel.isKeyWindow)",
+            "needsKey": "\(controller.panel.contentView?.needsPanelToBecomeKey ?? false)",
+            "systemNeedsKey": "\((controller.panel.contentView as? HostView)?.systemNeedsKey ?? false)",
             "asks": "\(m.asks.filter { $0.sessionID.hasPrefix(Self.testSession) }.count)",
         ]
     }
@@ -210,6 +222,23 @@ final class Driver {
         failures.append("Schritt \(step): \(s)")
         log("Testtreiber: Schritt \(step) – \(s)")
         return "FEHLER: " + s
+    }
+
+    /// Nur lesen, nichts klicken: Welche Ansichten der Insel würden beim Klick das Fenster zum Tastaturfenster machen?
+    private func keyProbe() -> String {
+        guard let root = controller.panel.contentView else { return fail("keine Ansicht") }
+        var found: [String: Int] = [:]
+        let b = root.bounds
+        for x in stride(from: b.minX + 4, to: b.maxX, by: 8) {
+            for y in stride(from: b.minY + 4, to: b.maxY, by: 8) {
+                guard let v = root.hitTest(NSPoint(x: x, y: y)) else { continue }
+                let k = "\(type(of: v)) needsKey=\(v.needsPanelToBecomeKey) firstResponder=\(v.acceptsFirstResponder)"
+                found[k, default: 0] += 1
+            }
+        }
+        let note = found.sorted { $0.value > $1.value }.map { "\($0.key) ×\($0.value)" }.joined(separator: " | ")
+        log("Testtreiber keyprobe: \(note)")
+        return note
     }
 
     /// Erfundene Claude-Session für Freigabe-Läufe. Ereignisse gehen durch `ClaudeSource.handle` wie echte Hooks;
@@ -279,6 +308,8 @@ final class Driver {
         controller.virtualDrag = nil
         model.notices.removeAll { posted.contains($0.id) }
         if model.mode == .peek, let id = model.peekNotice?.id, posted.contains(id) { model.dismissPeek() }
+        // Tastatur zurückgeben, falls ein Lauf das Fenster zum Tastaturfenster gemacht hat.
+        if controller.panel.isKeyWindow { model.releaseKeyboard?() }
         // Erfundene Freigabe-Sessions samt ihrer Hinweise wieder weg.
         model.asks.removeAll { $0.sessionID.hasPrefix(Self.testSession) }
         model.sessions.removeAll { $0.id.hasPrefix(Self.testSession) }
