@@ -2709,7 +2709,8 @@ struct Voyage: View {
                 }
                 Mascot(size: boat, state: .sailing)
                     .offset(x: track * progress, y: geo.size.height - boat - 1)
-                    .animation(.spring(response: 0.9, dampingFraction: 0.85), value: done)
+                    // Gleitet ruhig zur nächsten Boje (ease-in-out 0,35 s, ohne Überschwingen); mit „Bewegung reduzieren“ springt es.
+                    .animation(Motion.size(Motion.ease), value: done)
             }
         }
         .frame(height: 28)
