@@ -215,7 +215,12 @@ final class ClaudeSource {
     static let hook = base.appendingPathComponent("claude-hook.sh")
     static let askHook = base.appendingPathComponent("claude-ask.sh")
 
-    init(model: IslandModel) { self.model = model }
+    /// Für den Testtreiber: Hook-Ereignisse auf genau dem Weg, den echte Hooks nehmen – ohne Claude, ohne Hook-Skript.
+    static weak var shared: ClaudeSource?
+    func inject(_ j: [String: Any], file: String) { handle(j, file: file) }
+    func injectEnd(_ id: String) { endAsk(id) }
+
+    init(model: IslandModel) { self.model = model; Self.shared = self }
 
     func start() {
         let fm = FileManager.default

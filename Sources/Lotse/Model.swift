@@ -377,7 +377,10 @@ final class IslandModel: ObservableObject {
     @Published var weekRole: CalRole = .none
     var openSetup: (() -> Void)?
     @Published var sessions: [ClaudeSession] = []
-    @Published var asks: [PermissionAsk] = []
+    /// Wird eine Freigabe erledigt, während ihr Kurz-Hinweis steht, geht er zu – egal auf welchem Weg sie verschwindet
+    /// (Antwort in der Insel, in Claude beantwortet, Frage beantwortet, Session vorbei, veraltet). Der Zeitgeber des Hinweises
+    /// hat bei offener Freigabe schon aufgegeben; ohne diese Stelle bliebe die Insel oben stehen.
+    @Published var asks: [PermissionAsk] = [] { didSet { askSettled(oldValue) } }
     @Published var limits: [UsageLimit] = []
     @Published var limitsUpdated: Date?
     @Published var track: Track?
@@ -726,6 +729,14 @@ final class IslandModel: ObservableObject {
         }
         peekWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6, execute: work)
+    }
+
+    private func askSettled(_ before: [PermissionAsk]) {
+        guard mode == .peek, let sid = peekNotice?.sessionID,
+              before.contains(where: { $0.sessionID == sid }), !asks.contains(where: { $0.sessionID == sid }) else { return }
+        // Liegt die Maus gerade darauf, schließt `holdPeek(false)` beim Wegbewegen.
+        guard !peekHeld else { return }
+        dismissPeek()
     }
 
     func dismissPeek() {

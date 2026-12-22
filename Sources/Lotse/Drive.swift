@@ -55,7 +55,7 @@ final class Driver {
         startRole = model.weekRole; startFocus = model.focusMinutes
         // Echte Mitteilungen dürfen den Lauf nicht stören: Ein offener fremder Kurz-Hinweis geht zu, neue warten bis zum Ende.
         model.heldPeeks = []
-        model.peekGate = { [weak self] n in self?.posted.contains(n.id) ?? true }
+        model.peekGate = { [weak self] n in (self?.posted.contains(n.id) ?? true) || n.sessionID?.hasPrefix(Self.testSession) == true }
         if model.mode == .peek, let id = model.peekNotice?.id, !posted.contains(id) { model.dismissPeek() }
         log("Testtreiber: Lauf „\(runName)“ mit \(steps.count) Schritten")
         next(steps[...])
@@ -136,6 +136,7 @@ final class Driver {
             }
             posted.append(n.id)
             model.post(n)
+        case "hook": return hook(arg)
         case "drop-file": model.acceptDrop([temp()])           // wie das Loslassen einer Datei auf der Insel
         case "expect": return expect(parts.dropFirst().map { $0 })
         case "wired": return wired()
@@ -169,6 +170,7 @@ final class Driver {
             "focusMinutes": "\(m.focusMinutes)", "focusRunning": "\(m.focusRunning)", "cleared": "\(m.cleared.count)",
             "pill": "\(Int(m.pillSize.width))x\(Int(m.pillSize.height))",
             "clickable": "\(!controller.panel.ignoresMouseEvents)",
+            "asks": "\(m.asks.filter { $0.sessionID.hasPrefix(Self.testSession) }.count)",
         ]
     }
 
@@ -208,6 +210,32 @@ final class Driver {
         failures.append("Schritt \(step): \(s)")
         log("Testtreiber: Schritt \(step) – \(s)")
         return "FEHLER: " + s
+    }
+
+    /// Erfundene Claude-Session für Freigabe-Läufe. Ereignisse gehen durch `ClaudeSource.handle` wie echte Hooks;
+    /// es läuft kein Hook-Skript, also wartet auch kein Claude auf eine Antwort.
+    static let testSession = "e2e-freigabe"
+    private var hookAsk = 0
+    private func hook(_ arg: String) -> String {
+        guard let src = ClaudeSource.shared else { return fail("keine Claude-Quelle") }
+        let p = arg.split(separator: " ").map(String.init)
+        let kind = p.first ?? "", sid = Self.testSession + "-" + (p.count > 1 ? p[1] : "1")
+        var j: [String: Any] = ["session_id": sid, "cwd": "/tmp/lotse-e2e"]
+        let bash: [String: Any] = ["command": "ls e2e", "description": "Testbefehl"]
+        let question: [String: Any] = ["questions": [["question": "Testfrage?", "header": "Test", "options": [["label": "A"], ["label": "B"]]]]]
+        switch kind {
+        case "ask": hookAsk += 1; j["hook_event_name"] = "PermissionRequest"; j["tool_name"] = "Bash"; j["tool_input"] = bash
+        case "question": hookAsk += 1; j["hook_event_name"] = "PermissionRequest"; j["tool_name"] = "AskUserQuestion"; j["tool_input"] = question
+        case "posttool": j["hook_event_name"] = "PostToolUse"; j["tool_name"] = "Bash"; j["tool_input"] = bash
+        case "posttool-question": j["hook_event_name"] = "PostToolUse"; j["tool_name"] = "AskUserQuestion"; j["tool_input"] = question
+        case "notification": j["hook_event_name"] = "Notification"; j["notification_type"] = "permission_prompt"; j["message"] = "Testmeldung"
+        case "stop": j["hook_event_name"] = "Stop"
+        case "end": src.injectEnd("e2e-ask-\(hookAsk)"); return "Hook endet ohne Antwort"
+        case "sessionend": j["hook_event_name"] = "SessionEnd"
+        default: return fail("unbekanntes Hook-Ereignis \(kind)")
+        }
+        src.inject(j, file: "e2e-ask-\(hookAsk)")
+        return "Hook \(kind) für \(sid)"
     }
 
     private func expect(_ pairs: [String]) -> String {
@@ -251,6 +279,10 @@ final class Driver {
         controller.virtualDrag = nil
         model.notices.removeAll { posted.contains($0.id) }
         if model.mode == .peek, let id = model.peekNotice?.id, posted.contains(id) { model.dismissPeek() }
+        // Erfundene Freigabe-Sessions samt ihrer Hinweise wieder weg.
+        model.asks.removeAll { $0.sessionID.hasPrefix(Self.testSession) }
+        model.sessions.removeAll { $0.id.hasPrefix(Self.testSession) }
+        if model.mode == .peek, model.peekNotice?.sessionID?.hasPrefix(Self.testSession) == true { model.dismissPeek() }
         if model.shelf != startShelf { model.shelf = startShelf }
         if !model.claudeFiles.isEmpty, model.claudeFiles.allSatisfy({ $0 == tempFile }) { model.claudeFiles = [] }
         model.weekRole = startRole
@@ -442,6 +474,37 @@ enum IslandFlow {
         m.land("an Claude gesendet", "Lotse", at: .peek)
         check(m.mode == .peek && m.peekNotice?.card == Landed.card && m.landed == nil, "„an Claude gesendet“ erscheint nicht als Kurz-Hinweis")
         m.dismissPeek(); spin(0.4)
+
+        // 18. Freigabe im Kurz-Hinweis: Wird sie anderswo erledigt (in Claude beantwortet, Frage beantwortet, Session vorbei,
+        //     veraltet), geht der Hinweis zu – er darf nicht oben stehen bleiben.
+        func askPeek(_ m: IslandModel, _ id: String, question: Bool = false) {
+            var a = PermissionAsk(id: id, sessionID: "selbsttest-\(id)", project: "Test", tool: question ? "AskUserQuestion" : "Bash", detail: "ls")
+            if question { a.questions = [.init(header: "", text: "Welche?", options: ["A", "B"], multi: false)] }
+            m.asks.insert(a, at: 0)
+            m.post(Notice(kind: .claude, appID: nil, appName: "Claude · Test", title: "Claude wartet auf dein OK", body: "ls", sessionID: a.sessionID))
+        }
+        m = fresh()
+        askPeek(m, "a1"); spin(0.3)
+        check(m.mode == .peek && m.peekAsk != nil, "Freigabe erscheint nicht als Kurz-Hinweis")
+        spin(6.5)
+        check(m.mode == .peek, "Offene Freigabe verschwindet, obwohl sie noch wartet")
+        m.asks.removeAll { $0.id == "a1" }   // wie PostToolUse: in Claude selbst beantwortet
+        spin(0.6)
+        check(m.mode == .compact, "In Claude beantwortete Freigabe: Insel bleibt oben stehen")
+        askPeek(m, "q1", question: true); spin(0.3)
+        m.asks.removeAll()                   // wie Stop / SessionEnd / veraltet
+        spin(0.6)
+        check(m.mode == .compact, "Beantwortete Frage: Insel bleibt oben stehen")
+        // Maus auf dem Hinweis, Freigabe wird woanders erledigt, Maus geht: zu.
+        askPeek(m, "a2"); spin(0.3)
+        m.holdPeek(true); m.asks.removeAll(); m.holdPeek(false); spin(2.0)
+        check(m.mode == .compact, "Freigabe erledigt, während die Maus auf dem Hinweis lag: bleibt stehen")
+        // Zwei Sessions: Die eine wird erledigt, die gezeigte wartet weiter – dann bleibt der Hinweis.
+        askPeek(m, "b1"); askPeek(m, "b2"); spin(0.3)
+        m.asks.removeAll { $0.id == "b1" }; spin(0.6)
+        check(m.mode == .peek && m.peekAsk?.id == "b2", "Andere Session erledigt: gezeigte Freigabe verschwindet zu früh")
+        m.asks.removeAll(); spin(0.6)
+        check(m.mode == .compact, "Letzte Freigabe erledigt: Insel bleibt oben stehen")
         return bad
     }
 }
