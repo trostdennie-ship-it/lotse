@@ -834,6 +834,13 @@ enum Demo {
             m.sessions = [m.sessions[1]]
             m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude", title: "Claude ist fertig", body: m.sessions[0].summary, sessionID: "b")
             m.mode = .peek
+        case "done-plain":     // fertig ohne Ergebnissatz
+            m.sessions = [m.sessions[1]]; m.sessions[0].summary = ""
+            m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude", title: "Claude ist fertig", body: "„\(m.sessions[0].project)“ ist abgeschlossen.", sessionID: "b")
+            m.mode = .peek
+        case "done-app":       // Fertig-Mitteilung der Claude-App
+            m.peekNotice = Notice(kind: .system, appID: Apps.claude, appName: "Claude", title: "Claude", body: "Claude hat die Antwort abgeschlossen")
+            m.mode = .peek
         case "home-done": m.sessions = [m.sessions[1]]; m.mode = .expanded; tall = true
         case "home-work": m.sessions = [m.sessions[0]]; m.mode = .expanded; tall = true
         case "voyage":

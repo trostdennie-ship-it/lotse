@@ -1266,11 +1266,7 @@ struct TopRow: View {
     private var note: String {
         if model.discreet { return "" }
         if let a = model.asks.first { return a.isQuestion ? "hat eine Frage" : "wartet auf dein OK" }
-        if model.tab == .home, !model.sessions.contains(where: { $0.status == .working }),
-           let s = model.sessions.first(where: { $0.status == .done }), let at = s.doneAt, let took = s.tookSeconds,
-           model.now.timeIntervalSince(at) < 120 {
-            return "\(s.project) fertig in " + (took < 90 ? "\(took) s" : "\(took / 60) Min")
-        }
+        // „… fertig in … s“ stand hier früher auch – doppelt zum Kurz-Hinweis und zur Claude-Karte.
         return ""
     }
 
@@ -1467,6 +1463,12 @@ struct PeekView: View {
     @ObservedObject var model: IslandModel
     let notice: Notice
 
+    /// Fertig ohne Ergebnissatz: dieselbe Gestalt wie mit Satz, nur ohne den Satz.
+    private var finishedSession: ClaudeSession? {
+        guard notice.kind == .claude, notice.title == "Claude ist fertig", !model.discreet, let sid = notice.sessionID else { return nil }
+        return model.sessions.first { $0.id == sid && $0.status == .done }
+    }
+
     private var doneSession: ClaudeSession? {
         guard notice.kind == .claude, !model.discreet, let sid = notice.sessionID else { return nil }
         return model.sessions.first { $0.id == sid && $0.status == .done && !$0.summary.isEmpty }
@@ -1543,15 +1545,17 @@ struct PeekView: View {
                 AppIcon(id: notice.appID, size: 34).padding(.top, Raster.edge - Raster.textTop)
             }
             VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    if model.hasNotch || notice.kind == .system {
-                        Text(notice.title).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                    } else {
+                if let s = finishedSession {
+                    FinishedText(title: s.project, line: FinishedText.took(s.tookSeconds), dot: true)
+                } else if model.hasNotch || notice.kind == .system {
+                    FinishedText(title: notice.title, line: notice.body)
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(notice.appName).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
-                    }
-                    if !notice.body.isEmpty {
-                        Text(notice.body).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.soft)
-                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        if !notice.body.isEmpty {
+                            Text(notice.body).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.soft)
+                                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
                 buttons
@@ -1778,6 +1782,38 @@ struct DeviceCard: View {
 }
 
 /// „Claude ist fertig": Das Boot legt an, daneben steht in einem Satz, was erreicht wurde.
+/// Text eines Fertig-Hinweises – überall gleich: Titel 13 halbfett, Statuszeile 11, Ergebnissatz 13.
+/// Gilt für Claudes Fertig-Karte (mit und ohne Ergebnissatz) und die Fertig-Mitteilung der Claude-App.
+struct FinishedText: View {
+    let title: String
+    var line = ""
+    var sentence = ""
+    var dot = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                if dot { Dot(color: Theme.accent) }
+                Text(title).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+            }
+            if !line.isEmpty {
+                Text(line).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            }
+            if !sentence.isEmpty {
+                Text(sentence).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// „Claude fertig in 20 s“ – oder schlicht „Claude ist fertig“, wenn die Dauer fehlt.
+    static func took(_ seconds: Int?) -> String {
+        guard let t = seconds else { return "Claude ist fertig" }
+        return t < 90 ? "Claude fertig in \(t) s" : "Claude fertig in \(t / 60) Min"
+    }
+}
+
 struct DoneScene: View {
     @ObservedObject var model: IslandModel
     let session: ClaudeSession
@@ -1791,25 +1827,12 @@ struct DoneScene: View {
             } else {
                 Mascot(size: 46, state: .arriving(since: session.doneAt ?? .distantPast))
             }
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Dot(color: Theme.accent)
-                    Text(session.project).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                    Text(took).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
-                }
-                // Der Ergebnissatz ist die Hauptsache, nicht die Statuszeile.
-                Text(session.summary).font(Theme.font(TypeScale.title, .medium)).foregroundStyle(Theme.text)
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            }
-            .modifier(SlideIn(delay: 0.78, active: staged))
+            FinishedText(title: session.project, line: FinishedText.took(session.tookSeconds), sentence: session.summary, dot: true)
+                .modifier(SlideIn(delay: 0.78, active: staged))
             Spacer(minLength: 0)
         }
     }
 
-    private var took: String {
-        guard let t = session.tookSeconds else { return "Claude ist fertig" }
-        return t < 90 ? "Claude fertig in \(t) s" : "Claude fertig in \(t / 60) Min"
-    }
 }
 
 /// „Claude möchte einen Befehl ausführen“ – direkt aus der Insel beantworten.

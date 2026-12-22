@@ -504,6 +504,7 @@ final class ClaudeSource {
                 s.detail = ""; s.planStep = ""
                 s.summary = summary; s.tookSeconds = took; s.doneAt = Date(); s.startedAt = nil
             }
+            log("Fertig: Session \(sid.prefix(8)) · Quelle Hook · Kurz-Hinweis \(quick ? "nein (unter 5 s)" : "ja") · \(took) s")
             if !quick {
                 let name = model.sessions.first { $0.id == sid }?.project ?? project
                 model.post(Notice(kind: .claude, appID: Apps.claude, appName: "Claude",
@@ -1004,7 +1005,13 @@ final class NotificationSource {
         if posted.count > 200 { posted.removeFirst(100) }
         // Claude-Code-Sessions meldet Lotse schon über die Hooks. Kommt die Mitteilung der Claude-App
         // direkt danach, ist es dieselbe Nachricht – Chats, Cowork und geplante Aufgaben kommen dagegen nur hier an.
-        if n.appID?.lowercased() == Apps.claude, model.isHookSession(thread: row.thread, ident: row.ident) { return }
+        if n.appID?.lowercased() == Apps.claude {
+            // Ohne Inhalt mitschreiben, damit sich Dopplungen mit dem Hook später belegen lassen.
+            let prefix = row.ident.split(separator: "-").first.map(String.init) ?? "–"
+            let hook = model.isHookSession(thread: row.thread, ident: row.ident)
+            log("Fertig-Mitteilung? Claude-App · Kennung „\(prefix)-…“ · \(hook ? "zu Hook-Session, verworfen" : "Kurz-Hinweis \(peek && row.pop ? "ja" : "nein")")")
+            if hook { return }
+        }
         model.post(n, peek: peek && row.pop, count: peek)
     }
 
