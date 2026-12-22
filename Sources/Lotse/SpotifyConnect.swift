@@ -52,7 +52,7 @@ final class SpotifyConnect {
     /// Liest den Token einmal, und zwar nicht auf dem Hauptthread.
     private func storedRefresh() async -> String? {
         if let r = refreshToken { return r }
-        let r = await Task.detached(priority: .utility) { Keychain.read("spotify-refresh") }.value
+        let r = await Task.detached(priority: .utility) { TokenFile.loadOrMigrate("spotify-refresh") }.value
         refreshToken = r
         if r == nil, model?.spotifyConnected == true { model?.spotifyConnected = false }
         return r
@@ -78,7 +78,7 @@ final class SpotifyConnect {
     }
 
     func signOut() {
-        Keychain.delete("spotify-refresh")
+        TokenFile.delete("spotify-refresh")
         refreshToken = nil
         UserDefaults.standard.set(true, forKey: "spotifySignedOut")
         access = nil
@@ -140,7 +140,10 @@ final class SpotifyConnect {
             log("Spotify: Token abgelehnt"); return false
         }
         access = (t, Date().addingTimeInterval(TimeInterval((j["expires_in"] as? Int ?? 3600) - 60)))
-        if let rt = j["refresh_token"] as? String { Keychain.write("spotify-refresh", rt); refreshToken = rt }
+        if let rt = j["refresh_token"] as? String {
+            if !TokenFile.write("spotify-refresh", rt) { log("Spotify: Token ließ sich nicht speichern") }
+            refreshToken = rt
+        }
         UserDefaults.standard.set(false, forKey: "spotifySignedOut")
         model?.spotifyConnected = true
         return true
@@ -267,11 +270,100 @@ final class SpotifyConnect {
                     SpotifyDevice(id: "3", name: "Bad", type: "Speaker", active: false)]).map(\.id)
         if s != ["3", "2", "1"] { bad.append("Spotify: Reihenfolge der Geräte \(s)") }
         if formBody(["a": "x y+z"]) != "a=x%20y%2Bz" { bad.append("Spotify: Formular-Kodierung") }
+        bad += TokenFile.selfTest()
         return bad
     }
 }
 
-/// Minimaler Zugriff auf den Schlüsselbund für das Spotify-Token.
+/// Das Spotify-Token liegt als Datei (Rechte 0600, Ordner 0700) in Application Support statt im Schlüsselbund.
+/// Grund: Lotse ist selbst signiert und hat keine Team-ID. Der Schlüsselbund bindet den Eintrag dann an die Prüfsumme
+/// (cdhash) des Builds – jeder Neubau fragt neu, und das Überschreiben beim Token-Wechsel verlangt das Passwort,
+/// egal wie oft „Immer erlauben“ gedrückt wurde. Den Token kann man bei Spotify jederzeit widerrufen.
+enum TokenFile {
+    nonisolated(unsafe) static var dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Lotse", isDirectory: true)
+    /// Nach der einmaligen Übernahme fasst Lotse den Schlüsselbund nicht mehr an.
+    nonisolated(unsafe) static var migratedKey = "spotifyKeychainMigrated"
+    nonisolated(unsafe) static var defaults = UserDefaults.standard
+    /// Im Selbsttest nichts ins echte Protokoll schreiben.
+    nonisolated(unsafe) static var quiet = false
+    private static func note(_ s: String) { if !quiet { log(s) } }
+
+    private static func url(_ key: String) -> URL { dir.appendingPathComponent("\(key).token") }
+
+    static func read(_ key: String) -> String? {
+        guard let d = try? Data(contentsOf: url(key)), let s = String(data: d, encoding: .utf8), !s.isEmpty else { return nil }
+        return s
+    }
+
+    /// Atomar: in eine neue Datei mit 0600 schreiben, dann umbenennen. Ordner 0700.
+    @discardableResult
+    static func write(_ key: String, _ value: String) -> Bool {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        chmod(dir.path, 0o700)
+        let tmp = dir.appendingPathComponent(".\(key).\(UUID().uuidString).tmp")
+        let fd = open(tmp.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+        guard fd >= 0 else { return false }
+        let bytes = Array(value.utf8)
+        let ok = bytes.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) } == bytes.count && fsync(fd) == 0
+        close(fd)
+        guard ok, rename(tmp.path, url(key).path) == 0 else { unlink(tmp.path); return false }
+        chmod(url(key).path, 0o600)
+        return true
+    }
+
+    static func delete(_ key: String) { unlink(url(key).path) }
+
+    /// Liest die Datei. Fehlt sie und ist noch nichts übernommen, einmal aus dem Schlüsselbund holen, in die Datei schreiben
+    /// und erst danach den alten Eintrag löschen. Danach nie wieder Schlüsselbund.
+    static func loadOrMigrate(_ key: String,
+                              keychainRead: (String) -> String? = Keychain.read,
+                              keychainDelete: (String) -> Bool = Keychain.deleteQuietly) -> String? {
+        if let v = read(key) { return v }
+        guard !defaults.bool(forKey: migratedKey) else { return nil }
+        defaults.set(true, forKey: migratedKey)
+        guard let v = keychainRead(key) else { note("Spotify: kein Token im Schlüsselbund, nichts zu übernehmen"); return nil }
+        guard write(key, v) else { note("Spotify: Token-Datei ließ sich nicht schreiben, Schlüsselbund bleibt"); defaults.set(false, forKey: migratedKey); return v }
+        note(keychainDelete(key) ? "Spotify: Token aus dem Schlüsselbund in die Datei übernommen, alter Eintrag gelöscht"
+                                : "Spotify: Token in die Datei übernommen; alten Schlüsselbund-Eintrag „local.lotse.app“ ließ macOS nicht ohne Nachfrage löschen – er wird nicht mehr benutzt")
+        return v
+    }
+
+    /// Prüft mit Testdaten in einem eigenen Ordner; liest nie die echte Token-Datei.
+    static func selfTest() -> [String] {
+        var bad: [String] = []
+        let (oldDir, oldKey, oldDefaults) = (dir, migratedKey, defaults)
+        let suite = "lotse-selftest-\(UUID().uuidString)"
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        defaults = UserDefaults(suiteName: suite)!
+        quiet = true
+        defer { quiet = false; try? FileManager.default.removeItem(at: dir); defaults.removePersistentDomain(forName: suite)
+                dir = oldDir; migratedKey = oldKey; defaults = oldDefaults }
+        let reads = Keychain.reads
+        if !write("probe", "eins") || read("probe") != "eins" { bad.append("Token-Datei: schreiben/lesen") }
+        let mode = { (p: String) in ((try? FileManager.default.attributesOfItem(atPath: p))?[.posixPermissions] as? Int) ?? -1 }
+        if mode(dir.appendingPathComponent("probe.token").path) != 0o600 { bad.append("Token-Datei: Rechte nicht 0600") }
+        if mode(dir.path) != 0o700 { bad.append("Token-Datei: Ordner nicht 0700") }
+        write("probe", "zwei")
+        if read("probe") != "zwei" { bad.append("Token-Datei: überschreiben") }
+        if ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).contains(where: { $0.hasSuffix(".tmp") }) { bad.append("Token-Datei: Zwischendatei bleibt liegen") }
+        delete("probe")
+        if read("probe") != nil { bad.append("Token-Datei: abmelden löscht nicht") }
+        // Übernahme: einmal aus dem (hier gespielten) Schlüsselbund, gelöscht erst nach dem Schreiben.
+        var deleted = false, asked = 0
+        let v = loadOrMigrate("alt", keychainRead: { _ in asked += 1; return "aus-schluesselbund" },
+                              keychainDelete: { _ in deleted = read("alt") == "aus-schluesselbund"; return true })
+        if v != "aus-schluesselbund" || read("alt") != "aus-schluesselbund" || !deleted { bad.append("Token-Datei: Übernahme") }
+        delete("alt")
+        _ = loadOrMigrate("alt", keychainRead: { _ in asked += 1; return "x" }, keychainDelete: { _ in true })
+        if asked != 1 { bad.append("Token-Datei: fragt den Schlüsselbund nach der Übernahme erneut") }
+        if Keychain.reads != reads { bad.append("Token-Datei: Test hat den echten Schlüsselbund gelesen") }
+        return bad
+    }
+}
+
+/// Nur noch für die einmalige Übernahme alter Installationen.
 enum Keychain {
     private static let service = "local.lotse.app"
 
@@ -287,17 +379,11 @@ enum Keychain {
         return String(data: d, encoding: .utf8)
     }
 
-    static func write(_ key: String, _ value: String) {
-        delete(key)
-        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                kSecAttrAccount as String: key, kSecValueData as String: Data(value.utf8),
-                                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
-        SecItemAdd(q as CFDictionary, nil)
-    }
 
-    static func delete(_ key: String) {
+    /// Löscht nur, wenn macOS dafür kein Fenster zeigen muss.
+    static func deleteQuietly(_ key: String) -> Bool {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                kSecAttrAccount as String: key]
-        SecItemDelete(q as CFDictionary)
+                                kSecAttrAccount as String: key, kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail]
+        return SecItemDelete(q as CFDictionary) == errSecSuccess
     }
 }
