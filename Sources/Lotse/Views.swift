@@ -1513,7 +1513,7 @@ struct PeekView: View {
                 } else if let s = doneSession {
                     VStack(alignment: .leading, spacing: 12) {
                         DoneScene(model: model, session: s, staged: true)
-                        buttons.padding(.leading, 60).modifier(SlideIn(delay: 0.95))
+                        buttons.padding(.leading, FinishedText.textInset).modifier(SlideIn(delay: 0.95))
                     }
                 } else {
                     plain
@@ -1536,14 +1536,17 @@ struct PeekView: View {
     }
 
     private var plain: some View {
-        HStack(alignment: .top, spacing: 12) {
-            if notice.kind == .claude {
-                // „Claude braucht dich" / „hat eine Frage": Boot mit blinkender Signalflagge.
-                StagedMascot(size: 42) { _ in notice.title.contains("braucht") ? .waiting : .idle }
-            } else {
-                // Die Kachel hat keine Zeilenluft wie der Text daneben: um diese tiefer, dann stehen beide auf `edge`.
-                AppIcon(id: notice.appID, size: 34).padding(.top, Raster.edge - Raster.textTop)
+        HStack(alignment: .top, spacing: FinishedText.symbolGap) {
+            Group {
+                if notice.kind == .claude {
+                    // „Claude braucht dich" / „hat eine Frage": Boot mit blinkender Signalflagge.
+                    StagedMascot(size: 42) { _ in notice.title.contains("braucht") ? .waiting : .idle }
+                } else {
+                    // Die Kachel hat keine Zeilenluft wie der Text daneben: um diese tiefer, dann stehen beide auf `edge`.
+                    AppIcon(id: notice.appID, size: 34).padding(.top, Raster.edge - Raster.textTop)
+                }
             }
+            .frame(width: FinishedText.symbolWidth, alignment: .leading)
             VStack(alignment: .leading, spacing: 8) {
                 if let s = finishedSession {
                     FinishedText(title: s.project, line: FinishedText.took(s.tookSeconds), dot: true)
@@ -1807,6 +1810,11 @@ struct FinishedText: View {
         }
     }
 
+    /// Linke Spalte für Boot oder App-Symbol und Abstand zum Text – so beginnt der Text in jedem Hinweis an derselben Stelle.
+    static let symbolWidth: CGFloat = 46
+    static let symbolGap: CGFloat = 16
+    static var textInset: CGFloat { symbolWidth + symbolGap }
+
     /// „Claude fertig in 20 s“ – oder schlicht „Claude ist fertig“, wenn die Dauer fehlt.
     static func took(_ seconds: Int?) -> String {
         guard let t = seconds else { return "Claude ist fertig" }
@@ -1820,13 +1828,16 @@ struct DoneScene: View {
     var staged = false
 
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            if staged {
-                // Erst wird das Boot gedruckt, dann fährt es einmal hinaus und legt wieder an.
-                StagedMascot(size: 46) { ready in .arriving(since: ready) }
-            } else {
-                Mascot(size: 46, state: .arriving(since: session.doneAt ?? .distantPast))
+        HStack(alignment: .center, spacing: FinishedText.symbolGap) {
+            Group {
+                if staged {
+                    // Erst wird das Boot gedruckt, dann fährt es einmal hinaus und legt wieder an.
+                    StagedMascot(size: 46) { ready in .arriving(since: ready) }
+                } else {
+                    Mascot(size: 46, state: .arriving(since: session.doneAt ?? .distantPast))
+                }
             }
+            .frame(width: FinishedText.symbolWidth)
             FinishedText(title: session.project, line: FinishedText.took(session.tookSeconds), sentence: session.summary, dot: true)
                 .modifier(SlideIn(delay: 0.78, active: staged))
             Spacer(minLength: 0)
