@@ -188,19 +188,33 @@ final class SpotifyConnect {
     /// Lässt sich das Token lesen, ohne dass macOS nach dem Schlüsselbund fragt? Vorher fragt Lotse nicht von selbst an.
     var silent: Bool { refreshToken != nil || UserDefaults.standard.bool(forKey: TokenFile.migratedKey) }
 
+    private var lastSaid = ""
+    /// Die Antwort fürs Protokoll, ohne Titel und Gerätenamen.
+    nonisolated static func describe(code: Int, _ data: Data) -> String {
+        guard let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return "Wiedergabe-Abfrage: Antwort \(code)" }
+        guard let d = j["device"] as? [String: Any] else { return "Wiedergabe-Abfrage: Antwort \(code), kein Gerät" }
+        return "Wiedergabe-Abfrage: \(d["type"] as? String ?? "–")\(d["id"] is String ? "" : ", ohne Kennung")\(d["is_restricted"] as? Bool == true ? ", gesperrt" : "")\(j["item"] is [String: Any] ? "" : ", ohne Titel")"
+    }
+
     /// Fragt Spotify, was gerade wo spielt.
     func player() async -> Player {
         guard let t = await bearer() else { return .failed }
         var r = URLRequest(url: URL(string: "https://api.spotify.com/v1/me/player")!, timeoutInterval: 5)
         r.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization")
         guard let (data, resp) = try? await URLSession.shared.data(for: r) else { return .failed }
-        return Self.player(code: (resp as? HTTPURLResponse)?.statusCode ?? 0, data)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        let said = Self.describe(code: code, data)
+        if said != lastSaid { lastSaid = said; log("Spotify: \(said)") }
+        return Self.player(code: code, data)
     }
 
     nonisolated static func player(code: Int, _ data: Data) -> Player {
         if code == 204 { return .here }        // nirgends aktiv
         guard code == 200, let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let d = (j["device"] as? [String: Any]).flatMap(device) else { return .failed }
+              var raw = j["device"] as? [String: Any] else { return .failed }
+        // Gesperrte Lautsprecher kommen ohne Kennung: Das aktive Gerät ist auch ohne sie eindeutig.
+        if !(raw["id"] is String) { raw["id"] = "" }
+        guard let d = device(raw) else { return .failed }
         guard d.type.lowercased() != "computer" else { return .here }
         guard let item = j["item"] as? [String: Any], let title = item["name"] as? String else { return .failed }
         let artists = (item["artists"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }.joined(separator: ", ")
@@ -267,7 +281,8 @@ final class SpotifyConnect {
 
     nonisolated static func volumeRequest(_ id: String, _ v: Double, token: String) -> URLRequest? {
         var c = URLComponents(string: "https://api.spotify.com/v1/me/player/volume")
-        c?.queryItems = [.init(name: "volume_percent", value: "\(Int((min(1, max(0, v)) * 100).rounded()))"), .init(name: "device_id", value: id)]
+        c?.queryItems = [.init(name: "volume_percent", value: "\(Int((min(1, max(0, v)) * 100).rounded()))")]
+        if !id.isEmpty { c?.queryItems?.append(.init(name: "device_id", value: id)) }   // ohne Kennung: das aktive Gerät
         guard let url = c?.url else { return nil }
         var r = URLRequest(url: url, timeoutInterval: 5)
         r.httpMethod = "PUT"
@@ -379,6 +394,7 @@ final class SpotifyConnect {
             if r.device.volume != 26 || r.track.title != "Lied" || r.track.artist != "A, B" || r.track.position != 61 || r.track.duration != 200
                 || !r.track.isPlaying || r.track.artworkURL != "https://x/1" { bad.append("Spotify: anderes Gerät falsch gelesen") }
         } else { bad.append("Spotify: anderes Gerät nicht erkannt") }
+        if case .remote(let r) = player(code: 200, Data(json.replacingOccurrences(of: "\"id\":\"1\"", with: "\"id\":null").utf8)), r.device.name == "Kino" {} else { bad.append("Spotify: Gerät ohne Kennung verworfen") }
         if case .here = player(code: 200, Data(json.replacingOccurrences(of: "Speaker", with: "Computer").utf8)) {} else { bad.append("Spotify: Computer gilt als anderes Gerät") }
         if case .here = player(code: 204, Data()) {} else { bad.append("Spotify: nichts aktiv") }
         if case .failed = player(code: 429, Data()) {} else { bad.append("Spotify: Fehler gilt als Antwort") }

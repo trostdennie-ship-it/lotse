@@ -223,7 +223,7 @@ final class RoomVolumeSource {
             case .sonos(let r): return await Sonos.volume(r)
             case .spotify(let d):
                 await SpotifyConnect.shared.refreshDevices()
-                guard let now = model.spotifyDevices.first(where: { $0.id == d.id }), now.adjustable, let p = now.volume else { return nil }
+                guard let now = model.spotifyDevices.first(where: { $0.id == d.id }) ?? (model.spotifyRemote?.id == d.id ? model.spotifyRemote : nil), now.adjustable, let p = now.volume else { return nil }
                 return .init(level: Double(p) / 100, muted: false)
             case .mac: return model.volumeAdjustable ? .init(level: model.volume, muted: model.muted) : nil
             case .lost: return nil
@@ -283,7 +283,7 @@ final class RoomVolumeSource {
 }
 
 extension IslandModel {
-    var volumeTarget: VolumeTarget { .pick(sonosActive: sonosActive, rooms: sonosRooms, devices: spotifyDevices) }
+    var volumeTarget: VolumeTarget { .pick(sonosActive: sonosActive, rooms: sonosRooms, devices: spotifyRemote.map { [$0] } ?? spotifyDevices) }
 
     /// Name über dem Regler.
     var volumeName: String {

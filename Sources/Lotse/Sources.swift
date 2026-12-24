@@ -1159,7 +1159,7 @@ final class MusicSource {
         if model.spotifyDevices.contains(where: { $0.id == r.device.id }) {
             let list = model.spotifyDevices.map { d in var d = d; d.active = d.id == r.device.id; return d.active ? r.device : d }
             if list != model.spotifyDevices { model.spotifyDevices = list }
-        } else { Task { await SpotifyConnect.shared.refreshDevices() } }
+        } else if !r.device.id.isEmpty { Task { await SpotifyConnect.shared.refreshDevices() } }
         var t = r.track
         let old = model.track
         let same = old?.title == t.title && old?.artist == t.artist

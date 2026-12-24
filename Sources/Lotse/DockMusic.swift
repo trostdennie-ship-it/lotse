@@ -763,7 +763,7 @@ struct MusicLipMenu: View {
     /// Raumwahl über Spotify Connect und Sonos: Ein Klick zeigt die Geräte und schickt die Musik dorthin.
     private var rooms: some View {
         let on = hovered == "rooms"
-        let elsewhere = model.sonosActive != nil || model.spotifyDevices.contains { $0.active && $0.type.lowercased() != "computer" }
+        let elsewhere = model.sonosActive != nil || model.spotifyRemote != nil || model.spotifyDevices.contains { $0.active && $0.type.lowercased() != "computer" }
         // Spotify zuerst: Ein Raum läuft nur über den Sonos-Weg, wenn Spotify ihn nicht selbst anbietet.
         let devices = model.spotifyDevices
         let extra = Sonos.missing(in: devices, rooms: model.sonosRooms, active: model.sonosActive)
