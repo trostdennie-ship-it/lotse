@@ -230,6 +230,9 @@ final class SpotifyConnect {
     /// Eine leere Suche löscht nichts, solange ein Raum spielt: Sonst verlören Tasten und Regler ihr Ziel.
     private var roomsAt: Date?
     private var searching = false
+    /// Direkt nach dem Start geht die Suche meist leer aus, kurz darauf klappt sie: nach einer leeren Suche von selbst nachfassen.
+    nonisolated static let retryAfter: [Double] = [5, 20, 60]
+    private var retries = 0
     func refreshRooms() async {
         if let a = roomsAt, Date().timeIntervalSince(a) < 30, !(model?.sonosRooms.isEmpty ?? true) { return }
         guard !searching else { return }
@@ -239,6 +242,14 @@ final class SpotifyConnect {
         let rooms = await Sonos.discover()
         if !rooms.isEmpty || model?.sonosActive == nil { model?.sonosRooms = rooms }
         log("Sonos: \(rooms.count) Räume gefunden")
+        guard rooms.isEmpty else { retries = 0; return }
+        guard retries < Self.retryAfter.count else { return }
+        let wait = Self.retryAfter[retries]
+        retries += 1
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            await self?.refreshRooms()
+        }
     }
 
     /// Übergibt die laufende Musik an einen Sonos-Raum und hält Spotify auf dem Mac an.
