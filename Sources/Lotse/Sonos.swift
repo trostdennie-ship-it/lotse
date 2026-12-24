@@ -211,6 +211,12 @@ enum Sonos {
         await soap(room.host, "AVTransport", action, action == "Play" ? "<InstanceID>0</InstanceID><Speed>1</Speed>" : "<InstanceID>0</InstanceID>")
     }
 
+    /// Räume, die Spotify nicht selbst anbietet (der gerade über Sonos spielende bleibt immer stehen).
+    static func missing(in devices: [SpotifyDevice], rooms: [SonosRoom], active: String?) -> [SonosRoom] {
+        let names = Set(devices.map(\.name))
+        return rooms.filter { $0.id == active || names.isDisjoint(with: $0.name.components(separatedBy: " + ")) }
+    }
+
     // MARK: Lautstärke
 
     private static let groupVolume = "/MediaRenderer/GroupRenderingControl/Control"
@@ -313,6 +319,10 @@ enum Sonos {
         check(volume(volume: "<CurrentVolume>35</CurrentVolume>", mute: "<CurrentMute>1</CurrentMute>") == .init(level: 0.35, muted: true), "Lautstärke gelesen")
         check(volume(volume: "", mute: "") == nil, "fehlende Lautstärke wird zu einem Wert")
         check(volumeBody(0.355) == "<InstanceID>0</InstanceID><DesiredVolume>36</DesiredVolume>" && volumeBody(3).contains(">100<"), "Lautstärke-Auftrag")
+        let bad1 = SonosRoom(id: "B", name: "Bad", host: ""), kino = SonosRoom(id: "K", name: "Kino", host: "")
+        let speaker = [SpotifyDevice(id: "1", name: "Kino", type: "Speaker", active: false)]
+        check(missing(in: speaker, rooms: [bad1, kino], active: nil) == [bad1], "Raum steht doppelt in der Raumwahl")
+        check(missing(in: speaker, rooms: [bad1, kino], active: "K") == [bad1, kino], "spielender Sonos-Raum fehlt in der Raumwahl")
         check(clock(3725) == "1:02:05", "Zeitformat")
         let pos = "<TrackMetaData>" + esc(#"<DIDL-Lite><item><dc:title>Song &amp; Co</dc:title><dc:creator>Band</dc:creator><upnp:albumArtURI>/getaa?s=1&amp;u=x</upnp:albumArtURI></item></DIDL-Lite>"#) + "</TrackMetaData>"
         let st = status(transport: "<CurrentTransportState>PAUSED_PLAYBACK</CurrentTransportState>", position: pos, host: "10.0.0.3")

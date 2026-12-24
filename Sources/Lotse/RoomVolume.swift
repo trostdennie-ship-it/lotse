@@ -14,12 +14,12 @@ enum VolumeTarget: Equatable {
     /// Ein Sonos-Raum spielt, Lotse findet ihn im WLAN gerade nicht.
     case lost
 
-    /// Reihenfolge wie bei der Raumwahl: Sonos-Raum, dann ein anderes aktives Spotify-Gerät, sonst der Mac.
-    /// Meldet Spotify einen Lautsprecher, der als Sonos-Raum bekannt ist, geht es direkt an den Raum.
+    /// Reihenfolge: ein über Lotse gewählter Sonos-Raum, dann das aktive Spotify-Gerät, sonst der Mac.
+    /// Nur wenn Spotify die Lautstärke eines Lautsprechers nicht stellen kann, geht es direkt an den gleichnamigen Sonos-Raum.
     static func pick(sonosActive: String?, rooms: [SonosRoom], devices: [SpotifyDevice]) -> VolumeTarget {
         if let id = sonosActive { return rooms.first { $0.id == id }.map(VolumeTarget.sonos) ?? .lost }
         guard let d = devices.first(where: { $0.active && $0.type.lowercased() != "computer" }) else { return .mac }
-        if let r = rooms.first(where: { $0.name.components(separatedBy: " + ").contains(d.name) }) { return .sonos(r) }
+        if !(d.adjustable && d.volume != nil), let r = rooms.first(where: { $0.name.components(separatedBy: " + ").contains(d.name) }) { return .sonos(r) }
         return .spotify(d)
     }
 
@@ -148,7 +148,7 @@ final class RoomVolume: ObservableObject {
 
         // Ziel: Sonos vor Spotify-Gerät vor Mac.
         let wz = SonosRoom(id: "A", name: "Kino + Wohnzimmer", host: "10.0.0.2")
-        let tv = SpotifyDevice(id: "1", name: "Fernseher", type: "TV", active: true)
+        let tv = SpotifyDevice(id: "1", name: "Fernseher", type: "TV", active: true, volume: 20)
         let mac = SpotifyDevice(id: "2", name: "Mac", type: "Computer", active: true)
         check(VolumeTarget.pick(sonosActive: "A", rooms: [wz], devices: [tv]) == .sonos(wz), "spielender Sonos-Raum nicht zuerst")
         check(VolumeTarget.pick(sonosActive: "A", rooms: [], devices: [tv]) == .lost, "nicht gefundener Raum fällt auf ein anderes Gerät")
@@ -156,7 +156,9 @@ final class RoomVolume: ObservableObject {
         check(VolumeTarget.pick(sonosActive: nil, rooms: [wz], devices: [mac]) == .mac, "Mac nicht gewählt")
         check(VolumeTarget.pick(sonosActive: nil, rooms: [wz], devices: []) == .mac, "ohne Geräte nicht der Mac")
         let viaSpotify = SpotifyDevice(id: "3", name: "Wohnzimmer", type: "Speaker", active: true)
-        check(VolumeTarget.pick(sonosActive: nil, rooms: [wz], devices: [viaSpotify]) == .sonos(wz), "Sonos-Raum über Spotify nicht erkannt")
+        check(VolumeTarget.pick(sonosActive: nil, rooms: [wz], devices: [viaSpotify]) == .sonos(wz), "Sonos-Raum springt nicht ein, wenn Spotify nicht regeln kann")
+        let regelbar = SpotifyDevice(id: "3", name: "Wohnzimmer", type: "Speaker", active: true, volume: 26)
+        check(VolumeTarget.pick(sonosActive: nil, rooms: [wz], devices: [regelbar]) == .spotify(regelbar), "Spotify hat nicht Vorrang vor Sonos")
 
         // Ablauf mit nachgestellter Quelle.
         let v = RoomVolume()
@@ -263,6 +265,7 @@ final class RoomVolumeSource {
         guard open else { model.room.release(); return }
         ticks = 0
         Task { @MainActor in
+            self.model.musicPoll?()
             if self.model.spotifyConnected { await SpotifyConnect.shared.refreshDevices() }
             await self.model.room.refresh()
         }

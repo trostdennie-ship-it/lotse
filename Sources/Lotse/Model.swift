@@ -503,6 +503,10 @@ final class IslandModel: ObservableObject {
     var openSettings: (() -> Void)?
     /// Sonos-Räume im WLAN und der Raum, an den Lotse zuletzt übergeben hat.
     @Published var sonosRooms: [SonosRoom] = []
+    /// Spotify spielt auf einem anderen Gerät (Lautsprecher, Handy, Fernseher): Titel, Tasten und Lautstärke laufen dann über Spotify.
+    @Published var spotifyRemote: SpotifyDevice?
+    /// Sofort bei Spotify nachsehen, was wo spielt (Menü auf, Gerät gewechselt).
+    var musicPoll: (() -> Void)?
     @Published var sonosActive: String? = UserDefaults.standard.string(forKey: "sonosActive") {
         didSet { UserDefaults.standard.set(sonosActive, forKey: "sonosActive") }
     }
