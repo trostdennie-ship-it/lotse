@@ -1075,12 +1075,19 @@ final class MusicSource {
                 }
                 return
             }
-            if self.model.spotifyRemote != nil {
+            if let device = self.model.spotifyRemote {
                 let playing = cmd == "playpause" ? !(self.model.track?.isPlaying ?? true) : (self.model.track?.isPlaying ?? false)
                 self.lastCommand = Date()
                 Task { @MainActor in
-                    let ok = await SpotifyConnect.shared.command(cmd, playing: playing)
-                    if cmd == "playpause" { self.model.settleMusic(ok ? !playing : nil) }
+                    if device.restricted, let room = Sonos.room(for: device, in: self.model.sonosRooms) {
+                        // Spotify lässt Lotse diesen Lautsprecher nicht steuern: dieselbe Wiedergabe direkt am Gerät bedienen.
+                        await Sonos.control(room, cmd, playing: playing)
+                        try? await Task.sleep(nanoseconds: 600_000_000)
+                        if cmd == "playpause" { self.model.settleMusic(await Sonos.status(room)?.playing) }
+                    } else {
+                        let ok = await SpotifyConnect.shared.command(cmd, playing: playing)
+                        if cmd == "playpause" { self.model.settleMusic(ok ? !playing : nil) }
+                    }
                     self.lastCommand = Date()
                     // Spotify meldet den neuen Stand einen Moment später.
                     try? await Task.sleep(nanoseconds: 1_600_000_000)
@@ -1106,9 +1113,11 @@ final class MusicSource {
 
     private var lastAsk = Date.distantPast, lastCommand = Date.distantPast
     private var asking = false
+    private var sonosSeen: String?, sonosSince = Date.distantPast
 
     private func pollSonos() {
-        if model.sonosActive == nil { pollSpotify(); return }
+        if model.sonosActive != sonosSeen { sonosSeen = model.sonosActive; sonosSince = Date() }
+        pollSpotify()
         guard let id = model.sonosActive, let room = model.sonosRooms.first(where: { $0.id == id }) else { return }
         Task { @MainActor in
             guard let st = await Sonos.status(room), self.model.sonosActive == id else { return }
@@ -1128,7 +1137,7 @@ final class MusicSource {
     /// Spielt Spotify auf einem anderen Gerät, zeigt Lotse das und steuert es über Spotify – auch wenn die Musik
     /// nicht über Lotse dorthin kam. Spielende Sonos-Räume übernimmt Lotse nicht von selbst.
     private func pollSpotify(force: Bool = false) {
-        guard model.spotifyConnected, model.sonosActive == nil, !asking else { return }
+        guard model.spotifyConnected, !asking else { return }
         let menu = model.dockMusicShown, remote = model.spotifyRemote != nil
         let every = Self.interval(remote: remote, playing: model.track?.isPlaying ?? false, menu: menu)
         guard force || Date().timeIntervalSince(lastAsk) >= every, Date().timeIntervalSince(lastCommand) > 1.5 else { return }
@@ -1139,8 +1148,13 @@ final class MusicSource {
             defer { self.asking = false }
             guard menu || SpotifyConnect.shared.silent else { return }
             let answer = await SpotifyConnect.shared.player()
-            // Inzwischen eine Taste gedrückt oder einen Sonos-Raum gewählt: Die Antwort ist überholt.
-            guard self.model.sonosActive == nil, self.lastCommand < asked else { return }
+            // Inzwischen eine Taste gedrückt: Die Antwort ist überholt.
+            guard self.lastCommand < asked else { return }
+            if self.model.sonosActive != nil {
+                // Spotify hat Vorrang: Spielt es woanders, endet der Sonos-Weg (nicht in den ersten Sekunden nach der Übergabe).
+                guard case .remote(let r) = answer, r.track.isPlaying, Date().timeIntervalSince(self.sonosSince) > 15 else { return }
+                self.model.sonosActive = nil
+            }
             switch answer {
             case .failed: return
             case .here:

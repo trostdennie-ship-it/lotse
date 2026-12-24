@@ -784,7 +784,7 @@ struct MusicLipMenu: View {
                     Section("Nur über Sonos") {
                         ForEach(extra) { r in
                             Button { Task { await SpotifyConnect.shared.play(on: r) } } label: {
-                                Label(r.name, systemImage: model.sonosActive == r.id ? "checkmark" : "hifispeaker.fill")
+                                Label(r.name, systemImage: model.sonosActive == r.id || (model.sonosActive == nil && playsHere(r)) ? "checkmark" : "hifispeaker.fill")
                             }
                         }
                     }
@@ -808,6 +808,9 @@ struct MusicLipMenu: View {
             }
         }
     }
+
+    /// Spielt Spotify gerade in diesem Raum?
+    private func playsHere(_ r: SonosRoom) -> Bool { model.spotifyRemote.flatMap { Sonos.room(for: $0, in: model.sonosRooms) }?.id == r.id }
 
     private func key(_ symbol: String, _ label: String, _ size: CGFloat, _ action: @escaping () -> Void) -> some View {
         let on = hovered == symbol

@@ -14,6 +14,8 @@ struct SpotifyDevice: Identifiable, Equatable {
     /// Lautstärke 0…100, soweit Spotify sie meldet, und ob sie sich von hier stellen lässt.
     var volume: Int? = nil
     var adjustable = true
+    /// Spotify nimmt für dieses Gerät keine Befehle von Lotse an (Sonos). Tasten gehen dann direkt an den Lautsprecher.
+    var restricted = false
 
     var symbol: String {
         switch type.lowercased() {
@@ -176,7 +178,8 @@ final class SpotifyConnect {
     nonisolated static func device(_ d: [String: Any]) -> SpotifyDevice? {
         guard let id = d["id"] as? String, let name = d["name"] as? String else { return nil }
         return SpotifyDevice(id: id, name: name, type: d["type"] as? String ?? "", active: d["is_active"] as? Bool ?? false,
-                             volume: d["volume_percent"] as? Int, adjustable: (d["supports_volume"] as? Bool ?? true) && !(d["is_restricted"] as? Bool ?? false))
+                             volume: d["volume_percent"] as? Int, adjustable: (d["supports_volume"] as? Bool ?? true) && !(d["is_restricted"] as? Bool ?? false),
+                             restricted: d["is_restricted"] as? Bool ?? false)
     }
 
     // MARK: Spielt woanders
@@ -330,6 +333,11 @@ final class SpotifyConnect {
 
     /// Übergibt die laufende Musik an einen Sonos-Raum und hält Spotify auf dem Mac an.
     func play(on room: SonosRoom) async {
+        // Spotify läuft dort schon: keine zweite Wiedergabe daneben starten, höchstens weiterspielen.
+        if let m = model, m.sonosActive == nil, let d = m.spotifyRemote, Sonos.room(for: d, in: m.sonosRooms)?.id == room.id {
+            if m.track?.isPlaying == false { m.musicCommand("playpause") }
+            return
+        }
         guard let p = await playing() else { log("Sonos: In Spotify läuft gerade nichts"); return }
         let ok = await Sonos.play(p, on: room)
         log("Sonos: Übergabe \(ok ? "gelungen" : "fehlgeschlagen") (\(p.context == nil ? "Titel" : "mit Playlist/Album"))")

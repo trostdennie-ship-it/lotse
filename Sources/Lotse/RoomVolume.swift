@@ -19,7 +19,7 @@ enum VolumeTarget: Equatable {
     static func pick(sonosActive: String?, rooms: [SonosRoom], devices: [SpotifyDevice]) -> VolumeTarget {
         if let id = sonosActive { return rooms.first { $0.id == id }.map(VolumeTarget.sonos) ?? .lost }
         guard let d = devices.first(where: { $0.active && $0.type.lowercased() != "computer" }) else { return .mac }
-        if !(d.adjustable && d.volume != nil), let r = rooms.first(where: { $0.name.components(separatedBy: " + ").contains(d.name) }) { return .sonos(r) }
+        if !(d.adjustable && d.volume != nil), let r = Sonos.room(for: d, in: rooms) { return .sonos(r) }
         return .spotify(d)
     }
 

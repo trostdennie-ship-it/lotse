@@ -211,6 +211,11 @@ enum Sonos {
         await soap(room.host, "AVTransport", action, action == "Play" ? "<InstanceID>0</InstanceID><Speed>1</Speed>" : "<InstanceID>0</InstanceID>")
     }
 
+    /// Der Raum hinter einem Spotify-Gerät: gleicher Name, auch als Teil einer Gruppe.
+    static func room(for device: SpotifyDevice, in rooms: [SonosRoom]) -> SonosRoom? {
+        rooms.first { $0.name.components(separatedBy: " + ").contains(device.name) }
+    }
+
     /// Räume, die Spotify nicht selbst anbietet (der gerade über Sonos spielende bleibt immer stehen).
     static func missing(in devices: [SpotifyDevice], rooms: [SonosRoom], active: String?) -> [SonosRoom] {
         let names = Set(devices.map(\.name))
