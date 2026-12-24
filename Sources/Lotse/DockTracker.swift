@@ -2,19 +2,23 @@ import AppKit
 import ApplicationServices
 
 /// Verfolgt die Dock-Leiste laufend, damit die Pillen mit ihr hoch- und herunterfahren.
-/// macOS meldet Bewegungen des Docks nicht (AXMoved/AXResized gibt es dort nicht), also wird abgefragt: 60-mal je Sekunde,
-/// solange das Dock sich bewegt oder die Maus unten am Rand ist, sonst 5-mal. Ein neues Symbol meldet macOS sofort
-/// (AXCreated, noch bevor das Dock wächst) – das weckt die schnelle Abfrage, sonst lägen die Pillen bis zu 0,2 s darüber. Gelesen wird neben dem Hauptfaden –
+/// macOS meldet Bewegungen des Docks nicht (AXMoved/AXResized gibt es dort nicht), also wird abgefragt: 120-mal je Sekunde, solange das
+/// Dock sich bewegt, 60-mal, wenn die Maus unten am Rand ist, sonst 15-mal. Ein neues Symbol meldet macOS sofort
+/// (AXCreated, noch bevor das Dock wächst) – das weckt die schnelle Abfrage, sonst lägen die Pillen kurz darüber. Gelesen wird neben dem Hauptfaden –
 /// eine Abfrage kostet rund 0,1 ms, in Ausreißern aber 30 ms, und die dürfen die Insel nicht anhalten.
 final class DockTracker {
     static let shared = DockTracker()
-    static let fast = 1.0 / 60, idle = 0.2
+    static let moveRate = 1.0 / 120, near = 1.0 / 60, idle = 1.0 / 15
     /// So lange nach der letzten Änderung gilt das Dock noch als bewegt.
     static let settle = 0.3
     /// Maus so nah am unteren Rand: Das Dock kann gleich kommen.
     static let edge: CGFloat = 100
 
-    /// Zuletzt gelesene Leiste (Cocoa-Koordinaten), auch unter dem Bildschirmrand. nil: nicht lesbar. Nur im Hauptfaden.
+    /// Bis die Pille auf dem Schirm steht, ist das Dock schon zwei Bilder weiter (Video, 24.12.2026: rund 40 ms, bis 20 pt).
+    /// Deshalb bekommt sie die Lage, die das Dock dann haben wird; `window` glättet das Tempo, die Lage kommt in ganzen Punkten.
+    static let lead = 0.04, window = 0.045
+
+    /// Leiste, an der sich die Pillen ausrichten (Cocoa-Koordinaten, in Fahrt vorausgerechnet), auch unter dem Bildschirmrand. nil: nicht lesbar. Nur im Hauptfaden.
     private(set) var frame: CGRect?
     private(set) var moving = false
     /// Abstand zwischen Unterkante der Symbolliste und Unterkante des Glases; am fest stehenden Dock nachgemessen (`learn`).
@@ -31,7 +35,12 @@ final class DockTracker {
     private var last: CGRect?
     private var lastChange = Date.distantPast
     private var settled = true
-    private var isFast = false
+    private var step = 0.0
+    private var trail: [(at: Date, rect: CGRect)] = []
+    private var sent: CGRect?
+    /// Höhe des ausgefahrenen Docks über dem Bildschirmrand: So weit rechnet die Vorausschau höchstens.
+    private var top: CGFloat = 10
+    private var hides = false, hidesAt = Date.distantPast
     private var screens: [CGRect] = []
     private var notifier: AXObserver?
 
@@ -57,10 +66,10 @@ final class DockTracker {
                 let t = DispatchSource.makeTimerSource(queue: queue)
                 t.setEventHandler { [weak self] in self?.tick() }
                 timer = t
-                isFast = false
+                step = Self.idle
                 t.schedule(deadline: .now(), repeating: Self.idle, leeway: .milliseconds(40))
                 t.resume()
-            } else if !on, let t = timer { t.cancel(); timer = nil; last = nil; list = nil }
+            } else if !on, let t = timer { t.cancel(); timer = nil; last = nil; list = nil; trail = []; sent = nil }
         }
     }
 
@@ -91,17 +100,51 @@ final class DockTracker {
         let now = Date()
         let f = read()
         if f != last {
+            // Vor der ersten Bewegung stand das Dock bis eben still.
+            if settled || trail.isEmpty, let l = last { trail = [(now.addingTimeInterval(-1.0 / 60), l)] }
             last = f; lastChange = now; settled = false
-            DispatchQueue.main.async { [self] in frame = f; moving = true; followers.forEach { if $0.on() { $0.move() } } }
-        } else if !settled, now.timeIntervalSince(lastChange) > Self.settle {
-            settled = true
-            DispatchQueue.main.async { [self] in moving = false; learn(); followers.forEach { if $0.on() { $0.move() } } }
+            if let f { trail.append((now, f)) } else { trail = [] }
+            while trail.count > 2, now.timeIntervalSince(trail[1].at) >= Self.window { trail.removeFirst() }
+            let limit = f.flatMap { d in DockSpot.screen(dock: d, screens: screens).map { screens[$0].minY + top } }
+            deliver(f.map { Self.ahead(trail, limit: limit ?? $0.minY) }, moving: true)
+        } else if !settled {
+            let quiet = now.timeIntervalSince(lastChange)
+            if quiet > Self.settle {
+                settled = true; trail = []
+                if let f, let i = DockSpot.screen(dock: f, screens: screens), f.minY >= screens[i].minY { top = f.minY - screens[i].minY }
+                deliver(f, moving: false)
+            } else if quiet > 0.03, sent != f {
+                trail = f.map { [(now, $0)] } ?? []
+                deliver(f, moving: true)     // steht: genau ans Dock
+            }
         }
-        let want = !settled || Self.nearEdge(mouse: mouse(), screens: screens)
-        guard want != isFast, let t = timer else { return }
-        isFast = want
-        let step = want ? Self.fast : Self.idle
-        t.schedule(deadline: .now() + step, repeating: step, leeway: .milliseconds(want ? 1 : 40))
+        // Automatisch ausgeblendet und gerade oben: Es fährt weg, sobald die Maus geht – auch wenn sie dann schon weit weg ist.
+        if now.timeIntervalSince(hidesAt) > 1 { hidesAt = now; hides = DockSpot.autohide }
+        let leaving = hides && (last.flatMap { d in DockSpot.screen(dock: d, screens: screens).map { d.maxY > screens[$0].minY } } ?? false)
+        let want = !settled ? Self.moveRate : leaving || Self.nearEdge(mouse: mouse(), screens: screens) ? Self.near : Self.idle
+        guard want != step, let t = timer else { return }
+        step = want
+        t.schedule(deadline: .now() + want, repeating: want, leeway: .milliseconds(want == Self.idle ? 10 : 1))
+    }
+
+    private func deliver(_ f: CGRect?, moving m: Bool) {
+        sent = f
+        DispatchQueue.main.async { [self] in
+            frame = f; moving = m
+            if !m { learn() }
+            followers.forEach { if $0.on() { $0.move() } }
+        }
+    }
+
+    /// Wo die Kanten in `lead` Sekunden sein werden, aus dem Tempo der letzten Stände. Nie höher als `limit` (ausgefahrenes Dock).
+    static func ahead(_ trail: [(at: Date, rect: CGRect)], limit: CGFloat) -> CGRect {
+        guard let a = trail.first, let b = trail.last else { return .zero }
+        let dt = b.at.timeIntervalSince(a.at)
+        // Ein Sprung (anderer Bildschirm, Neustart des Docks) ist keine Fahrt.
+        guard dt > 0.004, abs(b.rect.minX - a.rect.minX) < 80, abs(b.rect.maxX - a.rect.maxX) < 80, abs(b.rect.minY - a.rect.minY) <= 80 else { return b.rect }
+        func go(_ from: CGFloat, _ to: CGFloat) -> CGFloat { (to + (to - from) / dt * lead).rounded() }
+        let l = go(a.rect.minX, b.rect.minX), r = go(a.rect.maxX, b.rect.maxX), y = min(go(a.rect.minY, b.rect.minY), max(limit, b.rect.minY))
+        return CGRect(x: l, y: y, width: max(1, r - l), height: b.rect.height)
     }
 
     static func nearEdge(mouse m: CGPoint?, screens: [CGRect]) -> Bool {

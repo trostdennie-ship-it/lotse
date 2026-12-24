@@ -131,6 +131,13 @@ struct DockSpot {
         }
         if learnDrop(dock: mid, screen: screen, visible: visible) != 5 { out.append("Dock-Glas: Lage nicht 5 pt tiefer") }
         if learnDrop(dock: mid, screen: screen, visible: screen) != nil { out.append("Dock-Glas: Lage ohne Streifen gelernt") }
+        // Vorausschau: gleichmäßig breiter werdend (2 pt je Bild und Seite) nach außen, beim Hochfahren nie über das Ziel.
+        let t0 = Date(timeIntervalSince1970: 0)
+        let grow = (0...2).map { i in (at: t0.addingTimeInterval(Double(i) * 0.02), rect: mid.insetBy(dx: -2 * CGFloat(i), dy: 0)) }
+        if DockTracker.ahead(grow, limit: 10) != mid.insetBy(dx: -8, dy: 0) { out.append("Dock-Vorausschau: Breite falsch") }
+        let rise = [-20, 0] as [CGFloat]
+        let up = rise.enumerated().map { (at: t0.addingTimeInterval(Double($0.offset) * 0.02), rect: mid.offsetBy(dx: 0, dy: $0.element - 10)) }
+        if DockTracker.ahead(up, limit: 10).minY != 10 { out.append("Dock-Vorausschau: über das Ziel hinaus") }
         if DockTracker.nearEdge(mouse: CGPoint(x: 700, y: 400), screens: [screen]) || !DockTracker.nearEdge(mouse: CGPoint(x: 700, y: 0), screens: [screen]) {
             out.append("Dock-Verfolgung: Rand nicht erkannt")
         }
