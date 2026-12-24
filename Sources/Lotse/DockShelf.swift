@@ -174,6 +174,14 @@ final class DockShelfWindow {
         bag.append(model.$shelf.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.update() } })
         bag.append(model.$filesDragging.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.update() } })
         bag.append(model.$dockShelfOn.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.update() } })
+        DockTracker.shared.follow(while: { [weak self] in
+            guard let m = self?.model else { return false }
+            return m.dockShelfOn && (!m.shelf.isEmpty || m.filesDragging)
+        }) { [weak self] in self?.update() }
+        for p in [model.$dockShelfOn.map { _ in () }.eraseToAnyPublisher(), model.$shelf.map { _ in () }.eraseToAnyPublisher(),
+                  model.$filesDragging.map { _ in () }.eraseToAnyPublisher()] {
+            bag.append(p.receive(on: RunLoop.main).sink { DispatchQueue.main.async { DockTracker.shared.refresh() } })
+        }
         update()
     }
 
@@ -184,41 +192,28 @@ final class DockShelfWindow {
             timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.update() }
         } else if !active { timer?.invalidate(); timer = nil }
 
-        let screens = NSScreen.screens
-        guard !screens.isEmpty else { return }
         var spot: CGRect?
         var covers = false
-        if active, DockMusicWindow.dockNormallyBottom {
-            let dock = DockReader.frame()
-            if let i = DockSpot.pick(dock: dock, screens: screens.map { ($0.frame, $0.visibleFrame) }) {
-                let w = DockShelfLayout.width(count: model.shelf.count)
-                let (screen, visible) = (screens[i].frame, screens[i].visibleFrame)
-                // Steht links schon der Termin, setzt sich die Ablage außen daneben. Reicht der Platz nicht,
-                // liegt sie solange an seiner Stelle.
-                if let ev = DockEventWindow.current, let d = dock,
-                   let outer = DockSpot.left(dock: CGRect(x: ev.minX, y: d.minY, width: d.maxX - ev.minX, height: d.height),
-                                             screen: screen, visible: visible, width: w) {
-                    spot = outer
-                } else {
-                    spot = DockSpot.left(dock: dock, screen: screen, visible: visible, width: w)
-                    covers = DockEventWindow.current != nil && spot != nil
-                }
+        let at = active ? DockSpot.current() : nil
+        if let (d, screen, drop) = at {
+            let w = DockShelfLayout.width(count: model.shelf.count)
+            // Steht links schon der Termin, setzt sich die Ablage außen daneben. Reicht der Platz nicht,
+            // liegt sie solange an seiner Stelle.
+            if let ev = DockEventWindow.current,
+               let outer = DockSpot.left(dock: CGRect(x: ev.minX, y: d.minY, width: d.maxX - ev.minX, height: d.height),
+                                         screen: screen, drop: drop, width: w) {
+                spot = outer
+            } else {
+                spot = DockSpot.left(dock: d, screen: screen, drop: drop, width: w)
+                covers = DockEventWindow.current != nil && spot != nil
             }
         }
         if model.dockShelfCovers != covers { model.dockShelfCovers = covers }
-        if let r = spot {
-            if panel.frame != r { panel.setFrame(r, display: true, animate: panel.isVisible) }
-            if !panel.isVisible {
-                panel.alphaValue = 0
-                panel.orderFrontRegardless()
-                NSAnimationContext.runAnimationGroup { $0.duration = 0.2; panel.animator().alphaValue = 1 }
-            }
-        } else if panel.isVisible {
-            panel.orderOut(nil)
-        }
+        let seen = DockPill.show(panel, at: spot, animateResize: true)
         shadow.sync()
-        let state = spot == nil ? (active ? "ausgeblendet (Dock nicht unten oder kein Platz)" : "ausgeblendet") : "sichtbar"
-        if state != lastState { lastState = state; log("Ablage am Dock: \(state)") }
+        let state = !active ? "ausgeblendet" : at == nil ? "ausgeblendet (\(DockSpot.missing))" : spot == nil ? "ausgeblendet (kein Platz)"
+            : DockSpot.autohide ? "fährt mit dem Dock" : seen ? "sichtbar" : "ausgeblendet (Dock weggefahren, z. B. Vollbild)"
+        if state != lastState, !DockTracker.shared.moving { lastState = state; log("Ablage am Dock: \(state)") }
     }
 
     deinit {

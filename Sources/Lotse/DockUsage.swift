@@ -202,32 +202,22 @@ final class DockUsageWindow {
             bag.append(p.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.update() } })
         }
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.update() }
+        DockTracker.shared.follow(while: { [weak self] in self?.model.dockUsageOn ?? false }) { [weak self] in self?.update() }
+        bag.append(model.$dockUsageOn.receive(on: RunLoop.main).sink { _ in DispatchQueue.main.async { DockTracker.shared.refresh() } })
         update()
     }
 
     func update() {
-        let screens = NSScreen.screens
-        guard !screens.isEmpty else { return }
         let on = model.dockUsageOn
-        let normal = DockMusicWindow.dockNormallyBottom
-        let dock = on && normal ? DockReader.frame() : nil
-        let index = normal ? DockSpot.pick(dock: dock, screens: screens.map { ($0.frame, $0.visibleFrame) }) : nil
-        let spot = on ? index.flatMap { DockSpot.frame(dock: dock, screen: screens[$0].frame, visible: screens[$0].visibleFrame, width: DockSpot.usageWidth) } : nil
-        let reason = !on ? "abgeschaltet" : !normal ? "Dock seitlich oder ausgeblendet"
-            : index == nil ? "kein Dock zu sehen (Vollbild, gesperrt oder Bildschirm aus)" : spot == nil ? "kein Platz rechts neben dem Dock" : ""
-        if let r = spot {
-            if panel.frame != r { panel.setFrame(r, display: true) }
-            if !panel.isVisible {
-                panel.alphaValue = 0
-                panel.orderFrontRegardless()
-                NSAnimationContext.runAnimationGroup { $0.duration = 0.2; panel.animator().alphaValue = 1 }
-            }
-        } else if panel.isVisible {
-            panel.orderOut(nil)
-        }
+        let at = on ? DockSpot.current() : nil
+        let spot = at.flatMap { DockSpot.frame(dock: $0.dock, screen: $0.screen, drop: $0.drop, width: DockSpot.usageWidth) }
+        let seen = DockPill.show(panel, at: spot)
         shadow.sync()
-        let state = spot != nil ? "sichtbar" : "ausgeblendet (\(reason))"
-        if state != lastReason { lastReason = state; log("Nutzung am Dock: \(state)") }
-        if model.dockUsageShown != (spot != nil) { model.dockUsageShown = spot != nil }
+        // Mit automatisch ausgeblendetem Dock zählt der Platz, nicht der Augenblick – sonst schaltete jede Fahrt den Termin um.
+        let shown = seen || (spot != nil && DockSpot.autohide)
+        let state = !on ? "ausgeblendet (abgeschaltet)" : at == nil ? "ausgeblendet (\(DockSpot.missing))" : spot == nil ? "ausgeblendet (kein Platz rechts neben dem Dock)"
+            : DockSpot.autohide ? "fährt mit dem Dock" : seen ? "sichtbar" : "ausgeblendet (Dock weggefahren, z. B. Vollbild)"
+        if state != lastReason, !DockTracker.shared.moving { lastReason = state; log("Nutzung am Dock: \(state)") }
+        if model.dockUsageShown != shown { model.dockUsageShown = shown }
     }
 }

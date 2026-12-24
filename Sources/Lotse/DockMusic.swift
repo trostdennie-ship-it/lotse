@@ -17,38 +17,70 @@ struct DockSpot {
     /// Ab dieser Breite zeigen die Widgets ihre volle Fassung.
     static func isNarrow(_ w: CGFloat) -> Bool { w < (width + narrowWidth) / 2 }
 
-    /// `dock`: Rahmen der Dock-Leiste (Cocoa-Koordinaten) oder nil, wenn er sich nicht lesen lässt – dann die Ecke unten rechts.
-    /// nil, wenn das Dock nicht dauerhaft unten steht (seitlich, automatisch ausgeblendet, Vollbild) oder kein Platz ist.
-    /// Passt die volle Breite nicht, kommt die schmale.
-    static func frame(dock: CGRect?, screen: CGRect, visible: CGRect, width: CGFloat = width) -> CGRect? {
-        place(dock: dock, screen: screen, visible: visible, width: width, leftSide: false)
-            ?? place(dock: dock, screen: screen, visible: visible, width: narrowWidth, leftSide: false)
+    /// `dock`: gelesene Dock-Leiste (Cocoa-Koordinaten), auch während sie fährt oder unter dem Rand steht – die Pille liegt
+    /// immer an ihrer Außenkante. nil, wenn sie sich nicht lesen lässt (Freigabe fehlt) oder kein Platz ist: Eine geratene
+    /// Ecke läge bei breitem Dock darüber. Passt die volle Breite nicht, kommt die schmale.
+    static func frame(dock: CGRect?, screen: CGRect, drop: CGFloat = defaultDrop, width: CGFloat = width) -> CGRect? {
+        place(dock: dock, screen: screen, drop: drop, width: width, leftSide: false)
+            ?? place(dock: dock, screen: screen, drop: drop, width: narrowWidth, leftSide: false)
     }
 
     /// Dasselbe links vom Dock (Ablage), mit eigener Breite.
-    static func left(dock: CGRect?, screen: CGRect, visible: CGRect, width: CGFloat) -> CGRect? {
-        place(dock: dock, screen: screen, visible: visible, width: width, leftSide: true)
+    static func left(dock: CGRect?, screen: CGRect, drop: CGFloat = defaultDrop, width: CGFloat) -> CGRect? {
+        place(dock: dock, screen: screen, drop: drop, width: width, leftSide: true)
     }
 
     /// Termin links vom Dock: volle Breite, sonst die schmale.
-    static func leftFit(dock: CGRect?, screen: CGRect, visible: CGRect) -> CGRect? {
-        left(dock: dock, screen: screen, visible: visible, width: width) ?? left(dock: dock, screen: screen, visible: visible, width: narrowWidth)
+    static func leftFit(dock: CGRect?, screen: CGRect, drop: CGFloat = defaultDrop) -> CGRect? {
+        left(dock: dock, screen: screen, drop: drop, width: width) ?? left(dock: dock, screen: screen, drop: drop, width: narrowWidth)
     }
 
-    private static func place(dock: CGRect?, screen: CGRect, visible: CGRect, width w: CGFloat, leftSide: Bool) -> CGRect? {
-        guard visible.minX <= screen.minX, visible.maxX >= screen.maxX else { return nil }   // Dock links oder rechts
-        let strip = visible.minY - screen.minY
-        guard strip >= minStrip else { return nil }                                           // Dock unten nicht da oder ausgeblendet
-        guard let d = dock else {
-            return CGRect(x: leftSide ? screen.minX + gap : screen.maxX - w - gap, y: screen.minY, width: w, height: strip)
-        }
-        // Ein Rahmen außerhalb des Bildschirms gehört zu einem weggeschobenen Dock.
-        guard d.minY >= screen.minY - 1, d.maxY <= visible.minY + 8, d.minX >= screen.minX, d.maxX <= screen.maxX else { return nil }
-        // Am Dock von macOS 26 gemessen (Lichtkante mitgezählt): Das Glas ist so groß wie die Symbolliste der
-        // Bedienungshilfen und liegt 1 pt unter dem freigehaltenen Streifen (Glas 5…75, Streifen ab 76).
-        let h = d.height
-        let r = CGRect(x: leftSide ? d.minX - gap - w : d.maxX + gap, y: visible.minY - 1 - h, width: w, height: h)
+    private static func place(dock: CGRect?, screen: CGRect, drop: CGFloat, width w: CGFloat, leftSide: Bool) -> CGRect? {
+        guard let d = dock, d.minX >= screen.minX, d.maxX <= screen.maxX else { return nil }
+        let r = CGRect(x: leftSide ? d.minX - gap - w : d.maxX + gap, y: d.minY - drop, width: w, height: d.height)
         return r.minX >= screen.minX && r.maxX <= screen.maxX ? r : nil
+    }
+
+    /// Das Glas ist so groß wie die Symbolliste der Bedienungshilfen und liegt etwas tiefer. Am Dock von macOS 26 gemessen
+    /// (70 pt hoch, Lichtkante mitgezählt): Liste 10…80, Glas 5…75, freigehaltener Streifen ab 76.
+    static let defaultDrop: CGFloat = 5
+
+    /// Am fest stehenden Dock nachgerechnet: Das Glas endet 1 pt unter dem Streifen. Hilft bei anderen Dock-Größen.
+    static func learnDrop(dock d: CGRect, screen: CGRect, visible: CGRect) -> CGFloat? {
+        guard visible.minY - screen.minY >= minStrip else { return nil }
+        let x = d.minY - (visible.minY - 1 - d.height)
+        return (0...20).contains(x) ? x : nil
+    }
+
+    /// Bildschirm, zu dem die Leiste gehört – auch wenn sie gerade unter seinem Rand steht.
+    static func screen(dock d: CGRect, screens: [CGRect]) -> Int? {
+        screens.indices.filter { screens[$0].minX <= d.midX && d.midX <= screens[$0].maxX && abs(d.minY - screens[$0].minY) <= d.height + 40 }
+            .min { abs(d.minY - screens[$0].minY) < abs(d.minY - screens[$1].minY) }
+    }
+
+    /// Ist die Pille zu sehen? `still` (Bewegung reduzieren) oder ein Bildschirm darunter: nur am Ziel, nicht unterwegs –
+    /// sonst führe sie über den unteren Bildschirm.
+    static func onScreen(_ r: CGRect, screens: [CGRect], still: Bool) -> Bool {
+        guard let i = screen(dock: r, screens: screens) else { return false }
+        let s = screens[i]
+        let below = screens.contains { $0 != s && $0.maxY <= s.minY + 1 && $0.minX < r.maxX && $0.maxX > r.minX }
+        return still || below ? r.minY >= s.minY : r.maxY > s.minY
+    }
+
+    private static var dockDefaults: UserDefaults? { UserDefaults(suiteName: "com.apple.dock") }
+    /// Steht das Dock laut Einstellung unten? Seitlich gibt es keine Pillen.
+    static var atBottom: Bool { (dockDefaults?.string(forKey: "orientation") ?? "bottom") == "bottom" }
+    /// „Dock automatisch ein- und ausblenden“.
+    static var autohide: Bool { dockDefaults?.bool(forKey: "autohide") ?? false }
+
+    /// Was alle drei Pillen brauchen: die Leiste und ihr Bildschirm. nil: seitlich oder nicht lesbar.
+    static func current() -> (dock: CGRect, screen: CGRect, drop: CGFloat)? {
+        let screens = NSScreen.screens.map(\.frame)
+        guard atBottom, let d = DockTracker.shared.frame, let i = screen(dock: d, screens: screens) else { return nil }
+        return (d, screens[i], DockTracker.shared.drop)
+    }
+    static var missing: String {
+        !atBottom ? "Dock seitlich" : !AXIsProcessTrusted() ? "Freigabe „Bedienungshilfen“ fehlt" : "Dock-Position nicht lesbar"
     }
 
     /// Seitlicher Abstand für ein Element der Höhe `content` in einem Widget der Höhe `height`:
@@ -77,33 +109,42 @@ struct DockSpot {
         func check(_ name: String, _ got: CGRect?, _ want: CGRect?) {
             if got != want { out.append("Dock-Musik \(name): erwartet \(want.map { "\($0)" } ?? "nil"), bekommen \(got.map { "\($0)" } ?? "nil")") }
         }
-        // Werte vom MacBook: Symbolliste 10…80, Glas und Streifen enden bei 76.
-        check("neben dem Dock", frame(dock: CGRect(x: 400, y: 10, width: 700, height: 70), screen: screen, visible: visible),
-              CGRect(x: 1108, y: 5, width: 300, height: 70))
-        check("Ersatz-Ecke", frame(dock: nil, screen: screen, visible: visible), CGRect(x: 1512 - 300 - 8, y: 0, width: 300, height: 76))
-        check("Dock versteckt", frame(dock: nil, screen: screen, visible: screen), nil)
-        check("zu breit", frame(dock: CGRect(x: 300, y: 10, width: 1100, height: 70), screen: screen, visible: visible), nil)
+        // Werte vom MacBook: Symbolliste 10…80, Glas 5…75.
+        let mid = CGRect(x: 400, y: 10, width: 700, height: 70), wide = CGRect(x: 256, y: 10, width: 1000, height: 70)
+        check("neben dem Dock", frame(dock: mid, screen: screen), CGRect(x: 1108, y: 5, width: 300, height: 70))
+        check("nicht lesbar → rechts nichts", frame(dock: nil, screen: screen), nil)
+        check("nicht lesbar → links nichts", leftFit(dock: nil, screen: screen), nil)
+        check("zu breit", frame(dock: CGRect(x: 300, y: 10, width: 1100, height: 70), screen: screen), nil)
         // MacBook-Bildschirm, Dock 1000 breit: Für 300 kein Platz, die schmale Fassung passt.
-        check("schmal rechts", frame(dock: CGRect(x: 256, y: 10, width: 1000, height: 70), screen: screen, visible: visible),
-              CGRect(x: 1264, y: 5, width: 180, height: 70))
-        check("schmal links", leftFit(dock: CGRect(x: 256, y: 10, width: 1000, height: 70), screen: screen, visible: visible),
-              CGRect(x: 68, y: 5, width: 180, height: 70))
-        check("breit links", leftFit(dock: CGRect(x: 400, y: 10, width: 700, height: 70), screen: screen, visible: visible),
-              CGRect(x: 92, y: 5, width: 300, height: 70))
+        check("schmal rechts", frame(dock: wide, screen: screen), CGRect(x: 1264, y: 5, width: 180, height: 70))
+        check("schmal links", leftFit(dock: wide, screen: screen), CGRect(x: 68, y: 5, width: 180, height: 70))
+        check("breit links", leftFit(dock: mid, screen: screen), CGRect(x: 92, y: 5, width: 300, height: 70))
+        // Mitfahren: gemessene Zwischenstände (24.12.2026). Abstand und Höhe zum Dock bleiben gleich, nie eine Überlappung.
+        for y in [10, 9, 1, -5, -13, -21, -30, -39, -48, -56, -62, -67, -69, -70] as [CGFloat] {
+            let d = mid.offsetBy(dx: 0, dy: y - 10)
+            guard let r = frame(dock: d, screen: screen), let l = leftFit(dock: d, screen: screen) else { out.append("Dock-Fahrt \(y): Pille fehlt"); continue }
+            if r.minY != y - 5 || l.minY != y - 5 || r.minX - d.maxX != gap || d.minX - l.maxX != gap { out.append("Dock-Fahrt \(y): Pille nicht am Dock") }
+            if onScreen(r, screens: [screen], still: false) != (y > -65) { out.append("Dock-Fahrt \(y): Sichtbarkeit falsch") }
+            if onScreen(r, screens: [screen], still: true) != (y >= 5) { out.append("Dock-Fahrt \(y): Bewegung reduzieren falsch") }
+            let lower = CGRect(x: 0, y: -900, width: 1512, height: 900)
+            if onScreen(r, screens: [screen, lower], still: false) != (y >= 5) { out.append("Dock-Fahrt \(y): Pille auf dem unteren Bildschirm") }
+        }
+        if learnDrop(dock: mid, screen: screen, visible: visible) != 5 { out.append("Dock-Glas: Lage nicht 5 pt tiefer") }
+        if learnDrop(dock: mid, screen: screen, visible: screen) != nil { out.append("Dock-Glas: Lage ohne Streifen gelernt") }
+        if DockTracker.nearEdge(mouse: CGPoint(x: 700, y: 400), screens: [screen]) || !DockTracker.nearEdge(mouse: CGPoint(x: 700, y: 0), screens: [screen]) {
+            out.append("Dock-Verfolgung: Rand nicht erkannt")
+        }
         if !isNarrow(narrowWidth) || isNarrow(width) { out.append("Dock-Musik: Schwelle schmal/breit falsch") }
         // Ecken wie das Dock-Glas: 70 pt hoch → 22 pt Radius (gemessen).
         if radius(height: 70) != 22 { out.append("Dock-Glas: Radius bei 70 pt nicht 22") }
-        check("Ausblenden-Streifen", frame(dock: nil, screen: screen, visible: CGRect(x: 0, y: 4, width: 1512, height: 948)), nil)
-        check("Dock unter dem Rand", frame(dock: CGRect(x: 400, y: -66, width: 700, height: 70), screen: screen, visible: visible), nil)
         // Zweiter Bildschirm rechts daneben, das Dock steht dort.
         let second = (frame: CGRect(x: 1512, y: 0, width: 1920, height: 1080), visible: CGRect(x: 1512, y: 70, width: 1920, height: 980))
         let first = (frame: screen, visible: CGRect(x: 0, y: 0, width: 1512, height: 952))
         if pick(dock: CGRect(x: 2000, y: 0, width: 600, height: 70), screens: [first, second]) != 1 { out.append("Dock-Musik: Dock auf dem zweiten Bildschirm nicht gefunden") }
         if pick(dock: nil, screens: [first, second]) != 1 { out.append("Dock-Musik: Bildschirm mit Dock-Streifen nicht gefunden") }
-        check("links neben dem Dock", left(dock: CGRect(x: 400, y: 10, width: 700, height: 70), screen: screen, visible: visible, width: 200),
-              CGRect(x: 192, y: 5, width: 200, height: 70))
-        check("links Ersatz-Ecke", left(dock: nil, screen: screen, visible: visible, width: 200), CGRect(x: 8, y: 0, width: 200, height: 76))
-        check("links kein Platz", left(dock: CGRect(x: 100, y: 10, width: 1300, height: 70), screen: screen, visible: visible, width: 200), nil)
+        check("links neben dem Dock", left(dock: mid, screen: screen, width: 200), CGRect(x: 192, y: 5, width: 200, height: 70))
+        check("links kein Platz", left(dock: CGRect(x: 100, y: 10, width: 1300, height: 70), screen: screen, width: 200), nil)
+        if self.screen(dock: CGRect(x: 2000, y: -70, width: 600, height: 70), screens: [first.frame, second.frame]) != 1 { out.append("Dock-Musik: ausgeblendetes Dock auf dem zweiten Bildschirm nicht gefunden") }
         if pick(dock: nil, screens: [first]) != nil { out.append("Dock-Musik: Vollbild sollte keinen Bildschirm liefern") }
         return out
     }
@@ -123,6 +164,12 @@ enum DockReader {
     }
 
     private static func read() -> CGRect? {
+        guard let l = list(), let h = NSScreen.screens.first?.frame.height else { return nil }
+        return rect(l, primaryHeight: h)
+    }
+
+    /// Die Symbolliste des Docks. Darf auch neben dem Hauptfaden laufen (`DockTracker`).
+    static func list() -> AXUIElement? {
         guard AXIsProcessTrusted(),
               let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return nil }
         let app = AXUIElementCreateApplication(dock.processIdentifier)
@@ -132,7 +179,10 @@ enum DockReader {
               let children = kids as? [AXUIElement] else { return nil }
         // Die Zeitgrenze gilt je Element: Ein hängendes Dock darf die Insel nicht für Sekunden einfrieren.
         children.forEach { AXUIElementSetMessagingTimeout($0, 0.25) }
-        guard let list = children.first(where: { role($0) == kAXListRole as String }) else { return nil }
+        return children.first { role($0) == kAXListRole as String }
+    }
+
+    static func rect(_ list: AXUIElement, primaryHeight: CGFloat) -> CGRect? {
         var pos = CGPoint.zero, size = CGSize.zero
         var pv: CFTypeRef?, sv: CFTypeRef?
         guard AXUIElementCopyAttributeValue(list, kAXPositionAttribute as CFString, &pv) == .success,
@@ -140,9 +190,9 @@ enum DockReader {
               let p = pv, let z = sv else { return nil }
         AXValueGetValue(p as! AXValue, .cgPoint, &pos)
         AXValueGetValue(z as! AXValue, .cgSize, &size)
-        guard size.width > 0, size.height > 0, let primary = NSScreen.screens.first else { return nil }
+        guard size.width > 0, size.height > 0 else { return nil }
         // Bedienungshilfen zählen von oben links, Cocoa von unten links.
-        return CGRect(x: pos.x, y: primary.frame.height - pos.y - size.height, width: size.width, height: size.height)
+        return CGRect(x: pos.x, y: primaryHeight - pos.y - size.height, width: size.width, height: size.height)
     }
 
     private static func role(_ e: AXUIElement) -> String? {
@@ -949,11 +999,5 @@ final class DockMusicWindow {
     deinit {
         timer?.invalidate(); hover?.invalidate()
         bag.forEach { if !($0 is AnyCancellable) { NSWorkspace.shared.notificationCenter.removeObserver($0); NotificationCenter.default.removeObserver($0) } }
-    }
-
-    /// Steht das Dock laut Einstellung unten und wird nicht automatisch ausgeblendet?
-    static var dockNormallyBottom: Bool {
-        let d = UserDefaults(suiteName: "com.apple.dock")
-        return (d?.string(forKey: "orientation") ?? "bottom") == "bottom" && !(d?.bool(forKey: "autohide") ?? false)
     }
 }

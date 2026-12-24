@@ -200,7 +200,7 @@ private final class EventHost: NSHostingView<DockEventView> {
 }
 
 final class DockEventWindow {
-    /// Wo das Widget gerade steht – die Ablage setzt sich links daneben.
+    /// Der Platz des Widgets am Dock, auch unter dem Bildschirmrand – die Ablage setzt sich links daneben.
     static var current: CGRect?
 
     private let model: IslandModel
@@ -237,6 +237,8 @@ final class DockEventWindow {
                   model.$dockShelfCovers.map { _ in () }.eraseToAnyPublisher(), model.$events.map { _ in () }.eraseToAnyPublisher()] {
             bag.append(p.receive(on: RunLoop.main).sink { [weak self] in DispatchQueue.main.async { self?.update() } })
         }
+        DockTracker.shared.follow(while: { [weak self] in self?.model.dockEventOn ?? false }) { [weak self] in self?.update() }
+        bag.append(model.$dockEventOn.receive(on: RunLoop.main).sink { _ in DispatchQueue.main.async { DockTracker.shared.refresh() } })
         update()
     }
 
@@ -245,40 +247,23 @@ final class DockEventWindow {
             timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.update() }
         } else if !model.dockEventOn { timer?.invalidate(); timer = nil }
 
-        let screens = NSScreen.screens
-        guard !screens.isEmpty else { return }
         let now = Date()
         let wanted = model.dockEventOn && DockEvent.wanted(DockEvent.pick(model.events, now: now), now: now, musicShown: model.dockUsageShown)
-        var spot: CGRect?
-        // Warum nichts steht, genau benennen – „Dock nicht unten oder kein Platz“ allein hilft bei der Fehlersuche nicht.
-        var why = "Dock seitlich oder automatisch ausgeblendet"
-        if wanted, DockMusicWindow.dockNormallyBottom {
-            let dock = DockReader.frame()
-            if let i = DockSpot.pick(dock: dock, screens: screens.map { ($0.frame, $0.visibleFrame) }) {
-                spot = DockSpot.leftFit(dock: dock, screen: screens[i].frame, visible: screens[i].visibleFrame)
-                why = "kein Platz links neben dem Dock"
-            } else {
-                why = "kein Dock zu sehen (Vollbild, gesperrt oder Bildschirm aus)"
-            }
-        }
+        let at = wanted ? DockSpot.current() : nil
+        let spot = at.flatMap { DockSpot.leftFit(dock: $0.dock, screen: $0.screen, drop: $0.drop) }
         Self.current = spot
-        // Steht der Termin unten, gehört er nicht mehr in die Laufschrift – auch wenn die Ablage ihn kurz verdeckt.
-        if model.dockEventHint != (spot != nil) { model.dockEventHint = spot != nil }
-        let shown = model.dockShelfCovers ? nil : spot
-        if let r = shown {
-            if panel.frame != r { panel.setFrame(r, display: true) }
-            if !panel.isVisible {
-                panel.alphaValue = 0
-                panel.orderFrontRegardless()
-                NSAnimationContext.runAnimationGroup { $0.duration = 0.2; panel.animator().alphaValue = 1 }
-            }
-        } else if panel.isVisible {
-            panel.orderOut(nil)
-        }
+        let seen = DockPill.show(panel, at: model.dockShelfCovers ? nil : spot)
         shadow.sync()
-        let state = shown != nil ? "sichtbar" : !model.dockEventOn ? "ausgeblendet (abgeschaltet)" : !wanted ? "ausgeblendet (nichts anstehend)"
-            : model.dockShelfCovers ? "ausgeblendet (Ablage liegt davor)" : "ausgeblendet (\(why))"
-        if state != lastState { lastState = state; log("Termin am Dock: \(state)") }
+        // Steht der Termin dauerhaft unten, gehört er nicht mehr in die Laufschrift – auch wenn die Ablage ihn kurz verdeckt.
+        // Fährt das Dock automatisch weg, bleibt er oben, sonst wäre er meistens nirgends zu sehen.
+        let hint = !DockSpot.autohide && (seen || (model.dockShelfCovers && spot != nil))
+        if model.dockEventHint != hint { model.dockEventHint = hint }
+        // Warum nichts steht, genau benennen – „kein Platz“ allein hilft bei der Fehlersuche nicht.
+        let state = !model.dockEventOn ? "ausgeblendet (abgeschaltet)" : !wanted ? "ausgeblendet (nichts anstehend)"
+            : at == nil ? "ausgeblendet (\(DockSpot.missing))" : spot == nil ? "ausgeblendet (kein Platz links neben dem Dock)"
+            : model.dockShelfCovers ? "ausgeblendet (Ablage liegt davor)" : DockSpot.autohide ? "fährt mit dem Dock"
+            : seen ? "sichtbar" : "ausgeblendet (Dock weggefahren, z. B. Vollbild)"
+        if state != lastState, !DockTracker.shared.moving { lastState = state; log("Termin am Dock: \(state)") }
     }
 
     deinit {

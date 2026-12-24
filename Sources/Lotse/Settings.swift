@@ -87,6 +87,9 @@ private struct GeneralPane: View {
                                     set: { on in if on { model.hidden.remove(key) } else { model.hidden.insert(key) } }))
     }
 
+    /// Ohne „Bedienungshilfen“ kennt Lotse die Lage des Docks nicht und zeigt daneben nichts.
+    @State private var dockReadable = AXIsProcessTrusted()
+
     var body: some View {
         Form {
             Section {
@@ -126,6 +129,13 @@ private struct GeneralPane: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Dock") {
+                if !dockReadable, model.dockUsageOn || model.dockEventOn || model.dockShelfOn {
+                    LabeledContent("Neben dem Dock erscheint nichts: Dafür fehlt die Freigabe „Bedienungshilfen“.") {
+                        Button("Freigabe öffnen") {
+                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                        }
+                    }
+                }
                 Toggle("Claude-Nutzung neben dem Dock", isOn: $model.dockUsageOn)
                 Text("Zeigt rechts neben dem Dock, wie viel vom 5-Stunden- und vom Wochenlimit verbraucht ist und wann es wieder frei wird.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -177,6 +187,7 @@ private struct GeneralPane: View {
             }
         }
         .formStyle(.grouped)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in dockReadable = AXIsProcessTrusted() }
     }
 }
 
