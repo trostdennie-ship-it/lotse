@@ -508,6 +508,8 @@ final class IslandModel: ObservableObject {
     }
     /// Gerade wird irgendwo eine Datei gezogen.
     @Published var filesDragging = false
+    /// Lautstärke des Raums, in dem die Musik läuft (Regler im Musik-Menü).
+    let room = RoomVolume()
     /// Hinweis im Musik-Menü, wenn „Spotify fortsetzen“ nicht klappt (Freigabe fehlt, nicht installiert).
     @Published var musicHint: String?
     /// Das Musik-Menü an der Lippe ist gerade herausgefahren.

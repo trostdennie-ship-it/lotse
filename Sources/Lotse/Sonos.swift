@@ -11,7 +11,7 @@ struct SonosRoom: Identifiable, Equatable {
 
 /// Spielt, was gerade in Spotify läuft (Playlist oder Album samt Titel und Stelle), auf einem Sonos-Raum weiter.
 /// Spotify meldet Sonos-Lautsprecher über die Web-API nicht zuverlässig, deshalb geht Lotse den lokalen Weg:
-/// Räume per SSDP finden, die Warteschlange über UPnP füllen. Am Lautsprecher wird nichts eingestellt.
+/// Räume per SSDP finden, die Warteschlange über UPnP füllen. Am Lautsprecher stellt Lotse nur die Lautstärke, und nur per Regler.
 enum Sonos {
     /// Spotify ist auf Sonos als Dienst 9 hinterlegt (Europa); die Kontonummer kommt aus den Sonos-Favoriten.
     static let sid = 9
@@ -20,15 +20,23 @@ enum Sonos {
     // MARK: Räume finden
 
     /// Sucht per SSDP einen Sonos-Lautsprecher und liest von ihm die Gruppen aller Räume.
+    /// Die Suche geht im WLAN manchmal leer aus, obwohl alle Räume da sind. Dann fragt Lotse die zuletzt bekannten
+    /// Lautsprecher direkt – einer genügt, er kennt alle Gruppen.
     static func discover() async -> [SonosRoom] {
-        let hosts = await ssdp()
-        for h in hosts {
-            if let xml = await soap(h, "ZoneGroupTopology", "GetZoneGroupState", ""), !xml.isEmpty {
-                return rooms(fromZoneGroupState: xml)
-            }
+        let found = await ssdp()
+        let known = UserDefaults.standard.stringArray(forKey: "sonosHosts") ?? []
+        for h in searchOrder(found: found, known: known) {
+            guard let xml = await soap(h, "ZoneGroupTopology", "GetZoneGroupState", "", timeout: found.contains(h) ? 5 : 2) else { continue }
+            let list = rooms(fromZoneGroupState: xml)
+            guard !list.isEmpty else { continue }
+            if found.isEmpty { log("Sonos: Suche leer, Räume über bekannten Lautsprecher gelesen") }
+            UserDefaults.standard.set(list.map(\.host), forKey: "sonosHosts")
+            return list
         }
         return []
     }
+
+    static func searchOrder(found: [String], known: [String]) -> [String] { found + known.filter { !found.contains($0) } }
 
     /// Aus GetZoneGroupState: je Gruppe ein Raum, unsichtbare Geräte (Boost, Bridge) zählen nicht.
     static func rooms(fromZoneGroupState raw: String) -> [SonosRoom] {
@@ -203,14 +211,44 @@ enum Sonos {
         await soap(room.host, "AVTransport", action, action == "Play" ? "<InstanceID>0</InstanceID><Speed>1</Speed>" : "<InstanceID>0</InstanceID>")
     }
 
+    // MARK: Lautstärke
+
+    private static let groupVolume = "/MediaRenderer/GroupRenderingControl/Control"
+
+    /// Lautstärke der ganzen Gruppe (ein einzelner Raum ist eine Gruppe mit einem Mitglied).
+    static func volume(_ room: SonosRoom) async -> RoomVolume.Reading? {
+        guard let v = await soap(room.host, "GroupRenderingControl", "GetGroupVolume", "<InstanceID>0</InstanceID>", path: groupVolume),
+              let m = await soap(room.host, "GroupRenderingControl", "GetGroupMute", "<InstanceID>0</InstanceID>", path: groupVolume) else { return nil }
+        return volume(volume: v, mute: m)
+    }
+
+    static func volume(volume v: String, mute m: String) -> RoomVolume.Reading? {
+        guard let n = first(#"<CurrentVolume>(\d+)</CurrentVolume>"#, v).flatMap({ Int($0) }) else { return nil }
+        return .init(level: Double(min(100, n)) / 100, muted: first(#"<CurrentMute>(\d)</CurrentMute>"#, m) == "1")
+    }
+
+    /// Stellt die Gruppe (0…1). Beim ersten Wert eines Griffs merkt sich Sonos das Verhältnis der Räume
+    /// (`SnapshotGroupVolume`) und behält es, auch wenn der Regler zwischendurch auf 0 steht; stumme Räume werden wieder laut.
+    static func setVolume(_ room: SonosRoom, _ v: Double, first: Bool) async -> Bool {
+        if first {
+            await soap(room.host, "GroupRenderingControl", "SnapshotGroupVolume", "<InstanceID>0</InstanceID>", path: groupVolume)
+            await soap(room.host, "GroupRenderingControl", "SetGroupMute", "<InstanceID>0</InstanceID><DesiredMute>0</DesiredMute>", path: groupVolume)
+        }
+        return await soap(room.host, "GroupRenderingControl", "SetGroupVolume", volumeBody(v), path: groupVolume) != nil
+    }
+
+    static func volumeBody(_ v: Double) -> String {
+        "<InstanceID>0</InstanceID><DesiredVolume>\(Int((min(1, max(0, v)) * 100).rounded()))</DesiredVolume>"
+    }
+
     // MARK: UPnP
 
     @discardableResult
-    static func soap(_ host: String, _ service: String, _ action: String, _ args: String, path: String? = nil) async -> String? {
+    static func soap(_ host: String, _ service: String, _ action: String, _ args: String, path: String? = nil, timeout: TimeInterval = 5) async -> String? {
         let ns = service == "ContentDirectory" ? "urn:schemas-upnp-org:service:ContentDirectory:1" : "urn:schemas-upnp-org:service:\(service):1"
         let p = path ?? (service == "AVTransport" ? "/MediaRenderer/AVTransport/Control" : "/\(service)/Control")
         guard let url = URL(string: "http://\(host):1400\(p)") else { return nil }
-        var r = URLRequest(url: url, timeoutInterval: 5)
+        var r = URLRequest(url: url, timeoutInterval: timeout)
         r.httpMethod = "POST"
         r.setValue("text/xml; charset=\"utf-8\"", forHTTPHeaderField: "Content-Type")
         r.setValue("\"\(ns)#\(action)\"", forHTTPHeaderField: "SOAPACTION")
@@ -271,6 +309,10 @@ enum Sonos {
         let tr = enqueueItem(Playing(track: "spotify:track:T1", context: nil, seconds: 0), sn: "1", token: "0")
         check(tr.uri == "x-sonos-spotify:spotify%3atrack%3aT1?sid=9&flags=8224&sn=1", "Titel-URI \(tr.uri)")
         check(tr.meta.contains("SA_RINCON2311_X_#Svc2311-0-Token"), "Beschreibung ohne Konto")
+        check(searchOrder(found: [], known: ["a", "b"]) == ["a", "b"] && searchOrder(found: ["b"], known: ["a", "b"]) == ["b", "a"], "bekannte Lautsprecher nach der Suche")
+        check(volume(volume: "<CurrentVolume>35</CurrentVolume>", mute: "<CurrentMute>1</CurrentMute>") == .init(level: 0.35, muted: true), "Lautstärke gelesen")
+        check(volume(volume: "", mute: "") == nil, "fehlende Lautstärke wird zu einem Wert")
+        check(volumeBody(0.355) == "<InstanceID>0</InstanceID><DesiredVolume>36</DesiredVolume>" && volumeBody(3).contains(">100<"), "Lautstärke-Auftrag")
         check(clock(3725) == "1:02:05", "Zeitformat")
         let pos = "<TrackMetaData>" + esc(#"<DIDL-Lite><item><dc:title>Song &amp; Co</dc:title><dc:creator>Band</dc:creator><upnp:albumArtURI>/getaa?s=1&amp;u=x</upnp:albumArtURI></item></DIDL-Lite>"#) + "</TrackMetaData>"
         let st = status(transport: "<CurrentTransportState>PAUSED_PLAYBACK</CurrentTransportState>", position: pos, host: "10.0.0.3")

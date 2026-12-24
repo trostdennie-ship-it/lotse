@@ -286,10 +286,20 @@ enum LipSpot {
     static let keySize: CGFloat = 18
     static let keyHit: CGFloat = 30
     static let keySpacing: CGFloat = 16
+    /// Lautstärke des Raums unter den Tasten: Name und Prozent (`roomHeight`), darunter die Leiste mit rundem Griff.
+    static let keysToRoom: CGFloat = 8
+    static let roomHeight: CGFloat = 12
+    static let roomToKnob: CGFloat = 4
+    static let knobSize: CGFloat = 16
+    /// So hoch ist die Greiffläche um den Griff.
+    static let knobHit: CGFloat = 28
     /// Ecken im Menü: Cover und Knopf `itemRadius`, das Menü konzentrisch dazu (+ Rand).
     static let itemRadius: CGFloat = 9
     static let menuRadius: CGFloat = itemRadius + menuPad
-    static let menuSize = CGSize(width: 250, height: coverSize + coverToBar + barHeight + barToTimes + timesHeight + timesToKeys + keySize + 2 * menuPad)
+    static let menuSize = CGSize(width: 250, height: idleHeight + keysToRoom + roomHeight + roomToKnob + knobSize)
+    /// Ohne Musik gibt es nichts zu regeln: Das Menü ist um den Regler niedriger. Das Fenster bleibt so groß wie `menuSize`.
+    static let idleHeight: CGFloat = coverSize + coverToBar + barHeight + barToTimes + timesHeight + timesToKeys + keySize + 2 * menuPad
+    static func menuHeight(music: Bool) -> CGFloat { music ? menuSize.height : idleHeight }
     /// Wie das Dock mit „automatisch ausblenden“: Die Maus muss kurz auf der Lippe ruhen (vorbeistreifen öffnet nichts) …
     /// Zeiten und Bewegung teilt sie mit der Insel (`IslandModel.hoverOpenDelay` …).
     static let openDelay = IslandModel.hoverOpenDelay
@@ -337,8 +347,10 @@ enum LipSpot {
         let s = CGRect(x: 0, y: 0, width: 1512, height: 982)
         let l = lip(screen: s), m = menu(screen: s)
         check("Lippe falsch: \(l)", l == CGRect(x: 1503, y: 444, width: 9, height: 94))
-        check("Menü falsch: \(m)", m == CGRect(x: 1262, y: 414, width: 250, height: 154))
-        check("Menühöhe ungerade", Int(menuSize.height) % 2 == 0)
+        check("Menü falsch: \(m)", m == CGRect(x: 1262, y: 394, width: 250, height: 194))
+        check("Menühöhe ungerade", Int(menuSize.height) % 2 == 0 && Int(idleHeight) % 2 == 0)
+        check("Menü ohne Musik nicht mehr 140 hoch", idleHeight == 140 && menuHeight(music: false) == 140)
+        check("Greiffläche überdeckt die Tasten", (knobHit - knobSize) / 2 <= roomHeight + roomToKnob)
         check("Menü nicht genau mittig zur Lippe", m.midY == l.midY)
         check("Menü deckt die Lippe nicht", m.contains(l))
         // Öffnen nur auf der Lippe, nicht daneben oder darüber.
@@ -592,10 +604,11 @@ struct MusicLipMorph: View {
                                                 removal: .opacity.animation(.easeOut(duration: 0.06))))
                 }
             }
-            .modifier(LipForm(progress: open ? 1 : 0))
+            .modifier(LipForm(progress: open ? 1 : 0, height: LipSpot.menuHeight(music: model.track != nil)))
         }
         .frame(width: LipSpot.menuSize.width, height: LipSpot.menuSize.height + 2 * LipSpot.ear)
         .animation(Motion.size(LipSpot.motion), value: open)
+        .animation(Motion.content, value: model.track != nil)
         // „Bewegung reduzieren“: Lippe und Menü wechseln ohne Wachsen, die Fläche blendet nur ein.
         .modifier(ReducedFade(value: open))
     }
@@ -605,13 +618,18 @@ struct MusicLipMorph: View {
 /// alles in einem Zug verformt.
 private struct LipForm: ViewModifier, Animatable {
     var progress: CGFloat
-    var animatableData: CGFloat { get { progress } set { progress = newValue } }
+    /// Höhe des offenen Menüs: mit Musik um den Regler höher.
+    var height: CGFloat = LipSpot.menuSize.height
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(progress, height) }
+        set { progress = newValue.first; height = newValue.second }
+    }
     func body(content: Content) -> some View {
         let p = progress
         let e = LipSpot.lipEar + (LipSpot.ear - LipSpot.lipEar) * p
         content
             .frame(width: LipSpot.depth + (LipSpot.menuSize.width - LipSpot.depth) * p,
-                   height: LipSpot.length + (LipSpot.menuSize.height - LipSpot.length) * p, alignment: .trailing)
+                   height: LipSpot.length + (height - LipSpot.length) * p, alignment: .trailing)
             .padding(.vertical, e)
             .modifier(LipSkin(radius: LipSpot.depth / 2 + (LipSpot.menuRadius - LipSpot.depth / 2) * p, ear: e))
     }
@@ -647,7 +665,7 @@ struct MusicLipMenu: View {
         }
         .modifier(LandedOverlay(model: model, place: .lip, dock: true))
         .padding(LipSpot.menuPad)
-        .frame(width: LipSpot.menuSize.width, height: LipSpot.menuSize.height)
+        .frame(width: LipSpot.menuSize.width, height: LipSpot.menuHeight(music: model.track != nil))
     }
 
     /// Wie „Jetzt läuft“ im Kontrollzentrum: oben Cover, Titel und Raumwahl, darunter der Fortschritt mit Zeiten,
@@ -699,6 +717,8 @@ struct MusicLipMenu: View {
                 key("forward.fill", "Weiter", 13) { model.musicCommand("next track") }
             }
             .frame(maxWidth: .infinity).frame(height: LipSpot.keySize)
+            Spacer().frame(height: LipSpot.keysToRoom)
+            RoomVolumeRow(model: model, room: model.room)
         }
     }
 
@@ -905,9 +925,15 @@ final class DockMusicWindow {
         // In Vollbild-Spaces ist die Lippe nicht zu sehen – dann holt auch der Rand nichts heraus.
         guard lipPanel.isOnActiveSpace else { since = nil; setOpen(false); return }
         if menuTracking { since = nil; return }
+        // Griff des Lautstärkereglers in der Hand: Das Menü bleibt, auch wenn die Maus beim Ziehen herausrutscht.
+        if model.room.held {
+            if NSEvent.pressedMouseButtons & 1 != 0 { since = nil; return }
+            model.room.release()   // das Loslassen kam nicht an (z. B. Wechsel des Schreibtischs)
+        }
         // Zum Nachmessen am echten Bildschirm: `defaults write local.lotse.app lipHoldOpen -bool true` hält das Menü offen.
         if UserDefaults.standard.bool(forKey: "lipHoldOpen") { since = nil; setOpen(true); return }
-        let wants = LipSpot.wantsOpen(mouse: NSEvent.mouseLocation, lip: l, menu: m, open: open)
+        let spare = (LipSpot.menuSize.height - LipSpot.menuHeight(music: model.track != nil)) / 2
+        let wants = LipSpot.wantsOpen(mouse: NSEvent.mouseLocation, lip: l, menu: m.insetBy(dx: 0, dy: spare), open: open)
         // `since` zählt, wie lange der Zustand schon vom jetzigen abweicht (zu + Maus da, oder offen + Maus weg).
         if wants == open { since = nil; return }
         let now = Date()

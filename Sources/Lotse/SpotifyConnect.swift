@@ -11,6 +11,9 @@ struct SpotifyDevice: Identifiable, Equatable {
     var name: String
     var type: String
     var active: Bool
+    /// Lautstärke 0…100, soweit Spotify sie meldet, und ob sie sich von hier stellen lässt.
+    var volume: Int? = nil
+    var adjustable = true
 
     var symbol: String {
         switch type.lowercased() {
@@ -164,11 +167,12 @@ final class SpotifyConnect {
         guard let (data, _) = try? await URLSession.shared.data(for: r),
               let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let list = j["devices"] as? [[String: Any]] else { return }
-        let devices = list.compactMap { d -> SpotifyDevice? in
+        let devices = Self.sorted(list.compactMap { d -> SpotifyDevice? in
             guard let id = d["id"] as? String, let name = d["name"] as? String else { return nil }
-            return SpotifyDevice(id: id, name: name, type: d["type"] as? String ?? "", active: d["is_active"] as? Bool ?? false)
-        }
-        model?.spotifyDevices = Self.sorted(devices)
+            return SpotifyDevice(id: id, name: name, type: d["type"] as? String ?? "", active: d["is_active"] as? Bool ?? false,
+                                 volume: d["volume_percent"] as? Int, adjustable: d["supports_volume"] as? Bool ?? true)
+        })
+        if devices != model?.spotifyDevices { model?.spotifyDevices = devices }
     }
 
     /// Schickt die laufende Wiedergabe auf das Gerät und spielt dort weiter.
@@ -192,6 +196,24 @@ final class SpotifyConnect {
         await refreshDevices()
     }
 
+    /// Lautstärke eines Geräts stellen (0…1). false, wenn Spotify ablehnt (Gerät weg, nicht regelbar, zu viele Anfragen).
+    func setVolume(_ device: SpotifyDevice, _ v: Double) async -> Bool {
+        guard let t = await bearer(), let r = Self.volumeRequest(device.id, v, token: t) else { return false }
+        let code = ((try? await URLSession.shared.data(for: r))?.1 as? HTTPURLResponse)?.statusCode ?? 0
+        if !(200..<300).contains(code) { log("Spotify: Lautstärke abgelehnt (\(device.type), Antwort \(code))") }
+        return (200..<300).contains(code)
+    }
+
+    nonisolated static func volumeRequest(_ id: String, _ v: Double, token: String) -> URLRequest? {
+        var c = URLComponents(string: "https://api.spotify.com/v1/me/player/volume")
+        c?.queryItems = [.init(name: "volume_percent", value: "\(Int((min(1, max(0, v)) * 100).rounded()))"), .init(name: "device_id", value: id)]
+        guard let url = c?.url else { return nil }
+        var r = URLRequest(url: url, timeoutInterval: 5)
+        r.httpMethod = "PUT"
+        r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return r
+    }
+
     /// Was gerade in Spotify läuft – für die Übergabe an Sonos.
     func playing() async -> Sonos.Playing? {
         guard let t = await bearer() else { return nil }
@@ -205,12 +227,17 @@ final class SpotifyConnect {
     }
 
     /// Sonos-Räume im WLAN, höchstens alle 30 Sekunden neu gesucht.
+    /// Eine leere Suche löscht nichts, solange ein Raum spielt: Sonst verlören Tasten und Regler ihr Ziel.
     private var roomsAt: Date?
+    private var searching = false
     func refreshRooms() async {
         if let a = roomsAt, Date().timeIntervalSince(a) < 30, !(model?.sonosRooms.isEmpty ?? true) { return }
+        guard !searching else { return }
+        searching = true
+        defer { searching = false }
         roomsAt = Date()
         let rooms = await Sonos.discover()
-        model?.sonosRooms = rooms
+        if !rooms.isEmpty || model?.sonosActive == nil { model?.sonosRooms = rooms }
         log("Sonos: \(rooms.count) Räume gefunden")
     }
 
@@ -270,6 +297,10 @@ final class SpotifyConnect {
                     SpotifyDevice(id: "3", name: "Bad", type: "Speaker", active: false)]).map(\.id)
         if s != ["3", "2", "1"] { bad.append("Spotify: Reihenfolge der Geräte \(s)") }
         if formBody(["a": "x y+z"]) != "a=x%20y%2Bz" { bad.append("Spotify: Formular-Kodierung") }
+        let vr = volumeRequest("a b", 0.355, token: "x")
+        if vr?.httpMethod != "PUT" || vr?.url?.absoluteString != "https://api.spotify.com/v1/me/player/volume?volume_percent=36&device_id=a%20b" {
+            bad.append("Spotify: Lautstärke-Anfrage \(vr?.url?.absoluteString ?? "–")")
+        }
         bad += TokenFile.selfTest()
         return bad
     }

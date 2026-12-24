@@ -119,6 +119,8 @@ final class Driver {
             case "focus-reset": model.focusReset()
             case "focus-plus": model.focusAdjust(5)
             case "focus-minus": model.focusAdjust(-5)
+            case "volume-plus": model.room.step(0.05)      // stellt die echte Lautstärke des spielenden Raums
+            case "volume-minus": model.room.step(-0.05)
             case "clear": model.clearNotices()
             case "undo": model.restoreNotices()
             case "peek-later": model.dismissPeek()
