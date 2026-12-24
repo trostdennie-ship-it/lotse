@@ -3,7 +3,8 @@ import ApplicationServices
 
 /// Verfolgt die Dock-Leiste laufend, damit die Pillen mit ihr hoch- und herunterfahren.
 /// macOS meldet Bewegungen des Docks nicht (AXMoved/AXResized gibt es dort nicht), also wird abgefragt: 60-mal je Sekunde,
-/// solange das Dock sich bewegt oder die Maus unten am Rand ist, sonst 5-mal. Gelesen wird neben dem Hauptfaden –
+/// solange das Dock sich bewegt oder die Maus unten am Rand ist, sonst 5-mal. Ein neues Symbol meldet macOS sofort
+/// (AXCreated, noch bevor das Dock wächst) – das weckt die schnelle Abfrage, sonst lägen die Pillen bis zu 0,2 s darüber. Gelesen wird neben dem Hauptfaden –
 /// eine Abfrage kostet rund 0,1 ms, in Ausreißern aber 30 ms, und die dürfen die Insel nicht anhalten.
 final class DockTracker {
     static let shared = DockTracker()
@@ -32,12 +33,16 @@ final class DockTracker {
     private var settled = true
     private var isFast = false
     private var screens: [CGRect] = []
+    private var notifier: AXObserver?
 
     /// `move` läuft im Hauptfaden nach jeder Änderung, in der Reihenfolge der Anmeldung (die Ablage richtet sich nach dem Termin).
     func follow(while on: @escaping () -> Bool, _ move: @escaping () -> Void) {
         followers.append((on, move))
         if observer == nil {
             observer = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.refresh() }
+            for n in [NSWorkspace.willLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+                NSWorkspace.shared.notificationCenter.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in self?.wake() }
+            }
         }
         refresh()
     }
@@ -57,6 +62,29 @@ final class DockTracker {
                 t.resume()
             } else if !on, let t = timer { t.cancel(); timer = nil; last = nil; list = nil }
         }
+    }
+
+    /// Gleich bewegt sich das Dock: sofort lesen und schnell weiterfragen.
+    private func wake() {
+        queue.async { [self] in
+            guard timer != nil else { return }
+            lastChange = Date(); settled = false
+            tick()
+        }
+    }
+
+    /// Meldet sich beim Dock für neue und entfernte Symbole an. Nach einem Neustart des Docks gibt es eine neue Liste, also neu.
+    private func listen(_ l: AXUIElement) {
+        var pid: pid_t = 0
+        var o: AXObserver?
+        guard AXUIElementGetPid(l, &pid) == .success,
+              AXObserverCreate(pid, { _, _, _, _ in DockTracker.shared.wake() }, &o) == .success, let o else { return }
+        for n in [kAXCreatedNotification, kAXUIElementDestroyedNotification, kAXSelectedChildrenChangedNotification] {
+            AXObserverAddNotification(o, l, n as CFString, nil)
+        }
+        if let old = notifier { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(old), .commonModes) }
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(o), .commonModes)
+        notifier = o
     }
 
     private func tick() {
@@ -96,6 +124,7 @@ final class DockTracker {
     private func read() -> CGRect? {
         if let l = list, let r = rect(l) { return r }
         list = DockReader.list()
+        if let l = list { listen(l) }
         return list.flatMap(rect)
     }
 
@@ -126,5 +155,59 @@ enum DockPill {
             if !rising { NSAnimationContext.runAnimationGroup { $0.duration = 0.2; panel.animator().alphaValue = 1 } }
         }
         return true
+    }
+}
+
+/// `Lotse --dock-probe [Läufe]`: stellt mehrmals kurz ein eigenes Symbol ins echte Dock und misst, wie nah unsichtbare
+/// Pillen ihm dabei kommen. Klickt nichts an, ändert keine Einstellung. Braucht „Bedienungshilfen“ für das aufrufende Programm.
+enum DockProbe {
+    /// Kindprozess: nur ein Dock-Symbol, kein Fenster.
+    static func icon() -> Never {
+        NSApplication.shared.setActivationPolicy(.regular)
+        NSApplication.shared.finishLaunching()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 1.3))
+        exit(0)
+    }
+
+    static func run(_ runs: Int) -> Never {
+        _ = NSApplication.shared
+        func panel() -> NSPanel {
+            let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+            p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false; p.ignoresMouseEvents = true
+            return p
+        }
+        let left = panel(), right = panel()
+        DockTracker.shared.follow(while: { true }) {
+            guard let c = DockSpot.current() else { return }
+            if let r = DockSpot.leftFit(dock: c.dock, screen: c.screen, drop: c.drop) { left.setFrame(r, display: true) }
+            if let r = DockSpot.frame(dock: c.dock, screen: c.screen, drop: c.drop, width: DockSpot.usageWidth) { right.setFrame(r, display: true) }
+        }
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
+        guard let h = NSScreen.screens.first?.frame.height, let list = DockReader.list(), DockTracker.shared.frame != nil, right.frame.width > 0, left.frame.width > 0 else {
+            print("Dock nicht lesbar oder kein Platz daneben"); exit(2)
+        }
+        var bad = false
+        for n in 1...max(1, runs) {
+            var gapL = CGFloat.infinity, gapR = CGFloat.infinity, narrow = CGFloat.infinity, wide: CGFloat = 0, over = 0.0
+            let p = Process()
+            p.executableURL = Bundle.main.executableURL; p.arguments = ["--dock-icon"]
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: Double.random(in: 0...DockTracker.idle)))   // Takt der Abfrage nicht immer gleich treffen
+            try? p.run()
+            let end = Date(timeIntervalSinceNow: 2.6)
+            var before = Date()
+            while Date() < end {
+                if let d = DockReader.rect(list, primaryHeight: h) {
+                    let l = d.minX - left.frame.maxX, r = right.frame.minX - d.maxX
+                    gapL = min(gapL, l); gapR = min(gapR, r); narrow = min(narrow, d.width); wide = max(wide, d.width)
+                    if min(l, r) < 0 { over += Date().timeIntervalSince(before) }
+                }
+                before = Date()
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.004))
+            }
+            if gapL < 0 || gapR < 0 || wide == narrow { bad = true }
+            print("Lauf \(n): Dock \(Int(narrow))…\(Int(wide)) pt, kleinster Abstand links \(gapL), rechts \(gapR) pt, Überlappung \(Int(over * 1000)) ms")
+        }
+        print(bad ? "NICHT in Ordnung" : "In Ordnung: keine Überlappung")
+        exit(bad ? 1 : 0)
     }
 }
