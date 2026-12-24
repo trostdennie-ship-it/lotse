@@ -363,6 +363,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.askWeatherCity = { [weak self] in self?.openSettings() }
         model.openSettings = { [weak self] in self?.openSettings() }
         SpotifyConnect.shared.model = model
+        model.sonosActive = nil   // von früheren Fassungen gemerkter Sonos-Raum: Es gilt nur noch Spotify
         model.spotifyConnected = SpotifyConnect.shared.likelyConnected   // ohne Schlüsselbund, damit der Start nicht wartet
         // Gleich die Sonos-Räume suchen, damit die Tasten einen spielenden Raum steuern können.
         if model.sonosActive != nil || model.spotifyConnected { Task { await SpotifyConnect.shared.refreshRooms() } }

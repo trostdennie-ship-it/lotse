@@ -764,9 +764,8 @@ struct MusicLipMenu: View {
     private var rooms: some View {
         let on = hovered == "rooms"
         let elsewhere = model.sonosActive != nil || model.spotifyRemote != nil || model.spotifyDevices.contains { $0.active && $0.type.lowercased() != "computer" }
-        // Spotify zuerst: Ein Raum läuft nur über den Sonos-Weg, wenn Spotify ihn nicht selbst anbietet.
+        // Nur, was Spotify anbietet: Ein eigener Sonos-Weg daneben kam der Spotify-Wiedergabe in die Quere.
         let devices = model.spotifyDevices
-        let extra = Sonos.missing(in: devices, rooms: model.sonosRooms, active: model.sonosActive)
         return Menu {
             if !model.spotifyConnected {
                 Button("Mit Spotify verbinden …") { model.openSettings?() }
@@ -775,21 +774,12 @@ struct MusicLipMenu: View {
                     Section("Spotify Connect") {
                         ForEach(devices) { d in
                             Button { Task { await SpotifyConnect.shared.play(on: d) } } label: {
-                                Label(d.name, systemImage: d.active && model.sonosActive == nil ? "checkmark" : d.symbol)
+                                Label(d.name, systemImage: d.active ? "checkmark" : d.symbol)
                             }
                         }
                     }
                 }
-                if !extra.isEmpty {
-                    Section("Nur über Sonos") {
-                        ForEach(extra) { r in
-                            Button { Task { await SpotifyConnect.shared.play(on: r) } } label: {
-                                Label(r.name, systemImage: model.sonosActive == r.id || (model.sonosActive == nil && playsHere(r)) ? "checkmark" : "hifispeaker.fill")
-                            }
-                        }
-                    }
-                }
-                if extra.isEmpty && devices.isEmpty { Text("Keine Räume gefunden") }
+                if devices.isEmpty { Text("Keine Räume gefunden") }
             }
         } label: {
             Image(systemName: elsewhere ? "hifispeaker.2.fill" : "hifispeaker.fill").font(.system(size: 12, weight: .semibold))
@@ -808,9 +798,6 @@ struct MusicLipMenu: View {
             }
         }
     }
-
-    /// Spielt Spotify gerade in diesem Raum?
-    private func playsHere(_ r: SonosRoom) -> Bool { model.spotifyRemote.flatMap { Sonos.room(for: $0, in: model.sonosRooms) }?.id == r.id }
 
     private func key(_ symbol: String, _ label: String, _ size: CGFloat, _ action: @escaping () -> Void) -> some View {
         let on = hovered == symbol
