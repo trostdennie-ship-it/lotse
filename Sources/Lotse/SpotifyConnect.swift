@@ -170,7 +170,7 @@ final class SpotifyConnect {
         let devices = Self.sorted(list.compactMap { d -> SpotifyDevice? in
             guard let id = d["id"] as? String, let name = d["name"] as? String else { return nil }
             return SpotifyDevice(id: id, name: name, type: d["type"] as? String ?? "", active: d["is_active"] as? Bool ?? false,
-                                 volume: d["volume_percent"] as? Int, adjustable: d["supports_volume"] as? Bool ?? true)
+                                 volume: d["volume_percent"] as? Int, adjustable: (d["supports_volume"] as? Bool ?? true) && !(d["is_restricted"] as? Bool ?? false))
         })
         if devices != model?.spotifyDevices { model?.spotifyDevices = devices }
     }

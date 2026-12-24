@@ -606,6 +606,7 @@ enum Demo {
         if base == "dock-music-lippe-film" {
             m.track?.artwork = NSWorkspace.shared.icon(forFile: "/Applications/Spotify.app")
             m.track?.isPlaying = true; m.track?.position = 92; m.track?.duration = 250; m.track?.positionAt = Date()
+            m.room.demo(.init(level: 0.35, muted: false))
             try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
             func ease(_ x: Double) -> Double { let c = min(max(x, 0), 1); return 1 - (1 - c) * (1 - c) }
             var n = 0

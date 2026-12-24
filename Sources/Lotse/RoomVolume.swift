@@ -108,9 +108,10 @@ final class RoomVolume: ObservableObject {
         grip = nil
         let mine = turn, asked = wish, bad = failed
         Task { @MainActor in
-            // Spotify meldet den neuen Wert erst Sekunden später: Hat es angenommen, gilt der Wunsch.
+            // Nur Sonos meldet den neuen Wert sofort. Spotify und macOS brauchen einen Moment: Haben sie angenommen,
+            // gilt der Wunsch, sonst spränge der Griff kurz zurück.
             var r: Reading?
-            if case .spotify = g, !bad {} else { r = await self.read?(g) }
+            if bad { r = await self.read?(g) } else if case .sonos = g { r = await self.read?(g) }
             guard self.turn == mine, self.grip == nil else { return }
             // Meldet die Quelle nichts, gilt der angenommene Wunsch; ging er nicht hinaus, der alte Wert.
             if let r { self.reading = r } else if !bad, let asked { self.reading = Reading(level: asked, muted: false) }
@@ -222,13 +223,11 @@ final class RoomVolumeSource {
                 await SpotifyConnect.shared.refreshDevices()
                 guard let now = model.spotifyDevices.first(where: { $0.id == d.id }), now.adjustable, let p = now.volume else { return nil }
                 return .init(level: Double(p) / 100, muted: false)
-            case .mac:
-                try? await Task.sleep(nanoseconds: 60_000_000)   // macOS meldet die neue Lautstärke einen Moment später
-                return model.volumeAdjustable ? .init(level: model.volume, muted: model.muted) : nil
+            case .mac: return model.volumeAdjustable ? .init(level: model.volume, muted: model.muted) : nil
             case .lost: return nil
             }
         }
-        room.send = { [weak model] t, v, first in
+        room.send = { [weak self, weak model] t, v, first in
             switch t {
             case .sonos(let r):
                 let ok = await Sonos.setVolume(r, v, first: first)
@@ -236,7 +235,8 @@ final class RoomVolumeSource {
                 return ok
             case .spotify(let d):
                 let ok = await SpotifyConnect.shared.setVolume(d, v)
-                // Spotify begrenzt die Zahl der Anfragen und meldet den neuen Wert erst kurz danach.
+                // Spotify begrenzt die Zahl der Anfragen und meldet den neuen Wert erst kurz danach: das Nachsehen beginnt neu zu zählen.
+                await MainActor.run { self?.ticks = 0 }
                 try? await Task.sleep(nanoseconds: 300_000_000)
                 return ok
             case .mac:
@@ -337,7 +337,7 @@ struct RoomVolumeRow: View {
             HStack(spacing: 8) {
                 Text(model.volumeName).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
-                Text(value(level)).monospacedDigit().foregroundStyle(room.held ? DockInk.primary : DockInk.secondary).fixedSize()
+                Text(value(level)).monospacedDigit().foregroundStyle(lit ? DockInk.primary : DockInk.secondary).fixedSize()
             }
             .font(Theme.font(TypeScale.caption, .medium)).foregroundStyle(DockInk.secondary)
             .frame(height: LipSpot.roomHeight)
@@ -363,7 +363,7 @@ struct RoomVolumeRow: View {
                 .gesture(DragGesture(minimumDistance: 0).onChanged { d in drag(d, width: w) }.onEnded { _ in letGo() })
             }
             .frame(height: LipSpot.knobSize)
-            .animation(.easeOut(duration: 0.2), value: level == nil)
+            .animation(Motion.fade, value: level == nil)
             .onHover { hovered = $0 && room.level != nil }
         }
         .onAppear { known = level != nil }
