@@ -285,7 +285,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if args.contains("--dock-icon") { DockProbe.icon() }
         if let i = args.firstIndex(of: "--dock-probe") { DockProbe.run(args.count > i + 1 ? Int(args[i + 1]) ?? 5 : 5) }
         if args.contains("--selftest") {
-            let problems = IslandFlow.selfTest() + Risk.selfTest() + WindowSnap.selfTest() + ClaudeHooks.selfTest() + Leave.selfTest() + DockSpot.selfTest() + LipSpot.selfTest() + ResumePlan.selfTest() + UsageText.selfTest() + DockShelfLayout.selfTest() + DockEvent.selfTest() + SpotifyConnect.selfTest() + Sonos.selfTest() + LayoutCheck.selfTest()
+            let problems = IslandFlow.selfTest() + Risk.selfTest() + WindowSnap.selfTest() + ClaudeHooks.selfTest() + Leave.selfTest() + DockSpot.selfTest() + LipSpot.selfTest() + ResumePlan.selfTest() + UsageText.selfTest() + DockShelfLayout.selfTest() + DockEvent.selfTest() + SpotifyConnect.selfTest() + Sonos.selfTest() + RoomVolume.selfTest() + KnobTrack.selfTest() + LayoutCheck.selfTest()
             print(problems.isEmpty ? "Selbsttest: Insel-Abläufe, Risiko-Regeln, Einrast-Zonen, Claude-Hooks, Losgehen und Dock-Musik in Ordnung" : problems.joined(separator: "\n"))
             exit(problems.isEmpty ? 0 : 1)
         }
@@ -346,6 +346,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         news.start()
         let mixer = MixerBridge(model: model)
         mixer.start()
+        let roomVolume = RoomVolumeSource(model: model)
+        roomVolume.start()
         var recorder: Any = 0
         if #available(macOS 15.0, *) {
             let r = CallRecorder(model: model)
@@ -363,6 +365,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.askWeatherCity = { [weak self] in self?.openSettings() }
         model.openSettings = { [weak self] in self?.openSettings() }
         SpotifyConnect.shared.model = model
+        model.sonosActive = nil   // von früheren Fassungen gemerkter Sonos-Raum: Es gilt nur noch Spotify
         model.spotifyConnected = SpotifyConnect.shared.likelyConnected   // ohne Schlüsselbund, damit der Start nicht wartet
         // Gleich die Sonos-Räume suchen, damit die Tasten einen spielenden Raum steuern können.
         if model.sonosActive != nil || model.spotifyConnected { Task { await SpotifyConnect.shared.refreshRooms() } }
@@ -395,7 +398,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.showAway = { [weak away] since in away?.show(since: since) }
         let leave = LeaveWatcher(model: model)
         leave.start()
-        sources = [cal, claude, notes, music, usage, keys, meeting, news, mixer, weather, clipboard, recorder, stats, scribe, away, leave, dockMusic, dockUsage, dockEvent, dockShelf]
+        sources = [cal, claude, notes, music, usage, keys, meeting, news, mixer, roomVolume, weather, clipboard, recorder, stats, scribe, away, leave, dockMusic, dockUsage, dockEvent, dockShelf]
         Driver.shared = Driver(model: model, controller: controller!)
         snap.start()
         setupMenu()
@@ -606,6 +609,7 @@ enum Demo {
         if base == "dock-music-lippe-film" {
             m.track?.artwork = NSWorkspace.shared.icon(forFile: "/Applications/Spotify.app")
             m.track?.isPlaying = true; m.track?.position = 92; m.track?.duration = 250; m.track?.positionAt = Date()
+            m.room.demo(.init(level: 0.35, muted: false))
             try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
             func ease(_ x: Double) -> Double { let c = min(max(x, 0), 1); return 1 - (1 - c) * (1 - c) }
             var n = 0
@@ -641,6 +645,11 @@ enum Demo {
                 m.track?.artwork = NSWorkspace.shared.icon(forFile: "/Applications/Spotify.app")
                 m.track?.isPlaying = true; m.track?.position = 92; m.track?.duration = 250; m.track?.positionAt = Date()
             }
+            // Regler: LOTSE_VOLUME=35 (Vorgabe), 0…100, „–“ = kein Wert.
+            let vol = ProcessInfo.processInfo.environment["LOTSE_VOLUME"] ?? "35"
+            m.spotifyDevices = [SpotifyDevice(id: "probe", name: "Wohnzimmer + Küche", type: "Speaker", active: true)]
+            m.room.target = { .spotify(m.spotifyDevices[0]) }
+            m.room.demo(Double(vol).map { .init(level: $0 / 100, muted: false) })
             let opened = state.hasPrefix("auf")
             let piece = MusicLipMorph(model: m, state: LipState(open: opened))
             let scene = base == "dock-music" ? AnyView(piece.padding(24).background(Color(red: 0.36, green: 0.42, blue: 0.58)))

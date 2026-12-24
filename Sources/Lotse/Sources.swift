@@ -1039,6 +1039,11 @@ final class MusicSource {
                 guard info["Player State"] as? String == "Playing" else { return }
                 self.model.sonosActive = nil
             }
+            // Läuft Spotify auf einem anderen Gerät, sagt Spotify selbst, was gilt; die App auf dem Mac ist nur der Anstoß.
+            if self.model.spotifyRemote != nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { self.pollSpotify(force: true) }
+                return
+            }
             let state = info["Player State"] as? String ?? ""
             if state == "Stopped" { self.model.track = nil; return }
             let title = info["Name"] as? String ?? ""
@@ -1055,7 +1060,7 @@ final class MusicSource {
             forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
         ) { [weak self] n in
             let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            if app?.bundleIdentifier == Apps.spotify { self?.model.track = nil }
+            if app?.bundleIdentifier == Apps.spotify, self?.model.spotifyRemote == nil { self?.model.track = nil }
         }
         model.musicAction = { [weak self] cmd in
             guard let self else { return }
@@ -1070,6 +1075,26 @@ final class MusicSource {
                 }
                 return
             }
+            if let device = self.model.spotifyRemote {
+                let playing = cmd == "playpause" ? !(self.model.track?.isPlaying ?? true) : (self.model.track?.isPlaying ?? false)
+                self.lastCommand = Date()
+                Task { @MainActor in
+                    if device.restricted, let room = Sonos.room(for: device, in: self.model.sonosRooms) {
+                        // Spotify lässt Lotse diesen Lautsprecher nicht steuern: dieselbe Wiedergabe direkt am Gerät bedienen.
+                        await Sonos.control(room, cmd, playing: playing)
+                        try? await Task.sleep(nanoseconds: 600_000_000)
+                        if cmd == "playpause" { self.model.settleMusic(await Sonos.status(room)?.playing) }
+                    } else {
+                        let ok = await SpotifyConnect.shared.command(cmd, playing: playing)
+                        if cmd == "playpause" { self.model.settleMusic(ok ? !playing : nil) }
+                    }
+                    self.lastCommand = Date()
+                    // Spotify meldet den neuen Stand einen Moment später.
+                    try? await Task.sleep(nanoseconds: 1_600_000_000)
+                    self.pollSpotify(force: true)
+                }
+                return
+            }
             self.run("tell application \"Spotify\" to \(cmd)") { out in
                 guard cmd == "playpause" else { return }
                 // Folgt Spotify nicht (läuft nicht, Freigabe fehlt), springt die Taste zurück; sonst gilt Spotifys Zustand.
@@ -1080,15 +1105,19 @@ final class MusicSource {
                 }
             }
         }
-        // Spielt ein Sonos-Raum, holt Lotse Titel und Zustand alle drei Sekunden von dort.
+        model.musicPoll = { [weak self] in self?.pollSpotify(force: true) }
+        // Spielt ein Sonos-Raum, holt Lotse Titel und Zustand alle drei Sekunden von dort, sonst fragt es Spotify.
         Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.pollSonos() }
         refresh()
     }
 
-    private var lastAdopt = Date.distantPast
+    private var lastAsk = Date.distantPast, lastCommand = Date.distantPast
+    private var asking = false
+    private var sonosSeen: String?, sonosSince = Date.distantPast
 
     private func pollSonos() {
-        if model.sonosActive == nil { adoptSonos(); return }
+        if model.sonosActive != sonosSeen { sonosSeen = model.sonosActive; sonosSince = Date() }
+        pollSpotify()
         guard let id = model.sonosActive, let room = model.sonosRooms.first(where: { $0.id == id }) else { return }
         Task { @MainActor in
             guard let st = await Sonos.status(room), self.model.sonosActive == id else { return }
@@ -1102,22 +1131,63 @@ final class MusicSource {
         }
     }
 
-    /// Läuft auf dem Mac nichts, aber ein Sonos-Raum spielt, übernehmen die Tasten diesen Raum –
-    /// auch wenn die Musik nicht über Lotse dorthin kam. Höchstens alle zehn Sekunden nachsehen.
-    private func adoptSonos() {
-        guard model.spotifyConnected, !(model.track?.isPlaying ?? false), !model.sonosRooms.isEmpty,
-              Date().timeIntervalSince(lastAdopt) > 10 else { return }
-        lastAdopt = Date()
-        let rooms = model.sonosRooms
+    /// Wie oft nachsehen: dicht, solange woanders Musik läuft oder das Menü offen ist, sonst selten.
+    static func interval(remote: Bool, playing: Bool, menu: Bool) -> TimeInterval { menu || (remote && playing) ? 2.5 : remote ? 10 : 30 }
+
+    /// Spielt Spotify auf einem anderen Gerät, zeigt Lotse das und steuert es über Spotify – auch wenn die Musik
+    /// nicht über Lotse dorthin kam. Spielende Sonos-Räume übernimmt Lotse nicht von selbst.
+    private func pollSpotify(force: Bool = false) {
+        guard model.spotifyConnected, !asking else { return }
+        let menu = model.dockMusicShown, remote = model.spotifyRemote != nil
+        let every = Self.interval(remote: remote, playing: model.track?.isPlaying ?? false, menu: menu)
+        guard force || Date().timeIntervalSince(lastAsk) >= every, Date().timeIntervalSince(lastCommand) > 1.5 else { return }
+        let asked = Date()
+        lastAsk = asked
+        asking = true
         Task { @MainActor in
-            for r in rooms {
-                guard let st = await Sonos.status(r), st.playing else { continue }
-                guard self.model.sonosActive == nil, !(self.model.track?.isPlaying ?? false) else { return }
-                log("Sonos: spielender Raum übernommen")
-                self.model.sonosActive = r.id
-                self.pollSonos()
-                return
+            defer { self.asking = false }
+            guard menu || SpotifyConnect.shared.silent else { return }
+            let answer = await SpotifyConnect.shared.player()
+            // Inzwischen eine Taste gedrückt: Die Antwort ist überholt.
+            guard self.lastCommand < asked else { return }
+            if self.model.sonosActive != nil {
+                // Spotify hat Vorrang: Spielt es woanders, endet der Sonos-Weg (nicht in den ersten Sekunden nach der Übergabe).
+                guard case .remote(let r) = answer, r.track.isPlaying, Date().timeIntervalSince(self.sonosSince) > 15 else { return }
+                self.model.sonosActive = nil
             }
+            switch answer {
+            case .failed: return
+            case .here:
+                guard self.model.spotifyRemote != nil else { return }
+                self.model.spotifyRemote = nil
+                log("Spotify: spielt nicht mehr auf einem anderen Gerät")
+                if self.running { self.model.track?.isPlaying = false; self.refresh() } else { self.model.track = nil }
+            case .remote(let r): self.show(r)
+            }
+        }
+    }
+
+    @MainActor private func show(_ r: SpotifyConnect.Remote) {
+        if model.spotifyRemote?.id != r.device.id { log("Spotify: spielt auf einem anderen Gerät (\(r.device.type))") }
+        if model.spotifyRemote != r.device { model.spotifyRemote = r.device }
+        if model.spotifyDevices.contains(where: { $0.id == r.device.id }) {
+            let list = model.spotifyDevices.map { d in var d = d; d.active = d.id == r.device.id; return d.active ? r.device : d }
+            if list != model.spotifyDevices { model.spotifyDevices = list }
+        } else if !r.device.id.isEmpty { Task { await SpotifyConnect.shared.refreshDevices() } }
+        var t = r.track
+        let old = model.track
+        let same = old?.title == t.title && old?.artist == t.artist
+        if same, let old, old.isPlaying == t.isPlaying, old.artwork != nil, let p = old.position, let q = t.position {
+            // Nur neu zeichnen, wenn die Stelle wirklich abweicht (gespult, gestockt).
+            let now = p + (old.isPlaying ? Date().timeIntervalSince(old.positionAt) : 0)
+            if abs(now - q) < 2 { return }
+        }
+        if same { t.artwork = old?.artwork }
+        model.track = t
+        guard t.artwork == nil, let a = t.artworkURL, let url = URL(string: a) else { return }
+        Task { @MainActor in
+            if let (data, _) = try? await URLSession.shared.data(from: url), let img = NSImage(data: data),
+               self.model.track?.artworkURL == a { self.model.track?.artwork = img }
         }
     }
 

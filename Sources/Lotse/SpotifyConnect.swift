@@ -11,6 +11,11 @@ struct SpotifyDevice: Identifiable, Equatable {
     var name: String
     var type: String
     var active: Bool
+    /// Lautstärke 0…100, soweit Spotify sie meldet, und ob sie sich von hier stellen lässt.
+    var volume: Int? = nil
+    var adjustable = true
+    /// Spotify nimmt für dieses Gerät keine Befehle von Lotse an (Sonos). Tasten gehen dann direkt an den Lautsprecher.
+    var restricted = false
 
     var symbol: String {
         switch type.lowercased() {
@@ -164,11 +169,87 @@ final class SpotifyConnect {
         guard let (data, _) = try? await URLSession.shared.data(for: r),
               let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let list = j["devices"] as? [[String: Any]] else { return }
-        let devices = list.compactMap { d -> SpotifyDevice? in
-            guard let id = d["id"] as? String, let name = d["name"] as? String else { return nil }
-            return SpotifyDevice(id: id, name: name, type: d["type"] as? String ?? "", active: d["is_active"] as? Bool ?? false)
+        let devices = Self.sorted(list.compactMap { d -> SpotifyDevice? in
+            Self.device(d)
+        })
+        if devices != model?.spotifyDevices { model?.spotifyDevices = devices }
+    }
+
+    nonisolated static func device(_ d: [String: Any]) -> SpotifyDevice? {
+        guard let id = d["id"] as? String, let name = d["name"] as? String else { return nil }
+        return SpotifyDevice(id: id, name: name, type: d["type"] as? String ?? "", active: d["is_active"] as? Bool ?? false,
+                             volume: d["volume_percent"] as? Int, adjustable: (d["supports_volume"] as? Bool ?? true) && !(d["is_restricted"] as? Bool ?? false),
+                             restricted: d["is_restricted"] as? Bool ?? false)
+    }
+
+    // MARK: Spielt woanders
+
+    /// Was Spotify auf einem anderen Gerät spielt.
+    struct Remote { var device: SpotifyDevice; var track: Track }
+    enum Player { case failed, here, remote(Remote) }
+
+    /// Lässt sich das Token lesen, ohne dass macOS nach dem Schlüsselbund fragt? Vorher fragt Lotse nicht von selbst an.
+    var silent: Bool { refreshToken != nil || UserDefaults.standard.bool(forKey: TokenFile.migratedKey) }
+
+    private var lastSaid = ""
+    /// Die Antwort fürs Protokoll, ohne Titel und Gerätenamen.
+    nonisolated static func describe(code: Int, _ data: Data) -> String {
+        guard let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return "Wiedergabe-Abfrage: Antwort \(code)" }
+        guard let d = j["device"] as? [String: Any] else { return "Wiedergabe-Abfrage: Antwort \(code), kein Gerät" }
+        return "Wiedergabe-Abfrage: \(d["type"] as? String ?? "–")\(d["id"] is String ? "" : ", ohne Kennung")\(d["is_restricted"] as? Bool == true ? ", gesperrt" : "")\(j["item"] is [String: Any] ? "" : ", ohne Titel")"
+    }
+
+    /// Fragt Spotify, was gerade wo spielt.
+    func player() async -> Player {
+        guard let t = await bearer() else { return .failed }
+        var r = URLRequest(url: URL(string: "https://api.spotify.com/v1/me/player")!, timeoutInterval: 5)
+        r.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization")
+        guard let (data, resp) = try? await URLSession.shared.data(for: r) else { return .failed }
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        let said = Self.describe(code: code, data)
+        if said != lastSaid { lastSaid = said; log("Spotify: \(said)") }
+        return Self.player(code: code, data)
+    }
+
+    nonisolated static func player(code: Int, _ data: Data) -> Player {
+        if code == 204 { return .here }        // nirgends aktiv
+        guard code == 200, let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              var raw = j["device"] as? [String: Any] else { return .failed }
+        // Gesperrte Lautsprecher kommen ohne Kennung: Das aktive Gerät ist auch ohne sie eindeutig.
+        if !(raw["id"] is String) { raw["id"] = "" }
+        guard let d = device(raw) else { return .failed }
+        guard d.type.lowercased() != "computer" else { return .here }
+        guard let item = j["item"] as? [String: Any], let title = item["name"] as? String else { return .failed }
+        let artists = (item["artists"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }.joined(separator: ", ")
+        let show = item["show"] as? [String: Any]      // Podcast
+        let images = ((item["album"] as? [String: Any]) ?? item)["images"] as? [[String: Any]]
+        return .remote(Remote(device: d, track: Track(
+            title: title, artist: artists.isEmpty ? show?["name"] as? String ?? "" : artists, isPlaying: j["is_playing"] as? Bool ?? false,
+            artworkURL: images?.first?["url"] as? String,
+            position: (j["progress_ms"] as? Double).map { $0 / 1000 }, duration: (item["duration_ms"] as? Double).map { $0 / 1000 })))
+    }
+
+    /// Methode und Pfad für eine Taste; `playing` ist der Zustand vor dem Druck.
+    nonisolated static func route(_ cmd: String, playing: Bool) -> (method: String, path: String)? {
+        switch cmd {
+        case "playpause": return ("PUT", playing ? "pause" : "play")
+        case "pause": return ("PUT", "pause")
+        case "next track": return ("POST", "next")
+        case "previous track": return ("POST", "previous")
+        default: return nil
         }
-        model?.spotifyDevices = Self.sorted(devices)
+    }
+
+    /// Eine Taste für das aktive Spotify-Gerät. false, wenn Spotify ablehnt.
+    func command(_ cmd: String, playing: Bool) async -> Bool {
+        guard let c = Self.route(cmd, playing: playing), let t = await bearer() else { return false }
+        var r = URLRequest(url: URL(string: "https://api.spotify.com/v1/me/player/\(c.path)")!, timeoutInterval: 5)
+        r.httpMethod = c.method
+        r.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization")
+        r.httpBody = Data()
+        let code = ((try? await URLSession.shared.data(for: r))?.1 as? HTTPURLResponse)?.statusCode ?? 0
+        if !(200..<300).contains(code) { log("Spotify: \(c.path) abgelehnt (Antwort \(code))") }
+        return (200..<300).contains(code)
     }
 
     /// Schickt die laufende Wiedergabe auf das Gerät und spielt dort weiter.
@@ -190,6 +271,26 @@ final class SpotifyConnect {
         if (200..<300).contains(code) { model?.land("Wiedergabe gewechselt", device.name, at: .lip) }
         try? await Task.sleep(nanoseconds: 1_500_000_000)
         await refreshDevices()
+        model?.musicPoll?()
+    }
+
+    /// Lautstärke eines Geräts stellen (0…1). false, wenn Spotify ablehnt (Gerät weg, nicht regelbar, zu viele Anfragen).
+    func setVolume(_ device: SpotifyDevice, _ v: Double) async -> Bool {
+        guard let t = await bearer(), let r = Self.volumeRequest(device.id, v, token: t) else { return false }
+        let code = ((try? await URLSession.shared.data(for: r))?.1 as? HTTPURLResponse)?.statusCode ?? 0
+        if !(200..<300).contains(code) { log("Spotify: Lautstärke abgelehnt (\(device.type), Antwort \(code))") }
+        return (200..<300).contains(code)
+    }
+
+    nonisolated static func volumeRequest(_ id: String, _ v: Double, token: String) -> URLRequest? {
+        var c = URLComponents(string: "https://api.spotify.com/v1/me/player/volume")
+        c?.queryItems = [.init(name: "volume_percent", value: "\(Int((min(1, max(0, v)) * 100).rounded()))")]
+        if !id.isEmpty { c?.queryItems?.append(.init(name: "device_id", value: id)) }   // ohne Kennung: das aktive Gerät
+        guard let url = c?.url else { return nil }
+        var r = URLRequest(url: url, timeoutInterval: 5)
+        r.httpMethod = "PUT"
+        r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return r
     }
 
     /// Was gerade in Spotify läuft – für die Übergabe an Sonos.
@@ -205,17 +306,38 @@ final class SpotifyConnect {
     }
 
     /// Sonos-Räume im WLAN, höchstens alle 30 Sekunden neu gesucht.
+    /// Eine leere Suche löscht nichts, solange ein Raum spielt: Sonst verlören Tasten und Regler ihr Ziel.
     private var roomsAt: Date?
+    private var searching = false
+    /// Direkt nach dem Start geht die Suche meist leer aus, kurz darauf klappt sie: nach einer leeren Suche von selbst nachfassen.
+    nonisolated static let retryAfter: [Double] = [5, 20, 60]
+    private var retries = 0
     func refreshRooms() async {
         if let a = roomsAt, Date().timeIntervalSince(a) < 30, !(model?.sonosRooms.isEmpty ?? true) { return }
+        guard !searching else { return }
+        searching = true
+        defer { searching = false }
         roomsAt = Date()
         let rooms = await Sonos.discover()
-        model?.sonosRooms = rooms
+        if !rooms.isEmpty || model?.sonosActive == nil { model?.sonosRooms = rooms }
         log("Sonos: \(rooms.count) Räume gefunden")
+        guard rooms.isEmpty else { retries = 0; return }
+        guard retries < Self.retryAfter.count else { return }
+        let wait = Self.retryAfter[retries]
+        retries += 1
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            await self?.refreshRooms()
+        }
     }
 
     /// Übergibt die laufende Musik an einen Sonos-Raum und hält Spotify auf dem Mac an.
     func play(on room: SonosRoom) async {
+        // Spotify läuft dort schon: keine zweite Wiedergabe daneben starten, höchstens weiterspielen.
+        if let m = model, m.sonosActive == nil, let d = m.spotifyRemote, Sonos.room(for: d, in: m.sonosRooms)?.id == room.id {
+            if m.track?.isPlaying == false { m.musicCommand("playpause") }
+            return
+        }
         guard let p = await playing() else { log("Sonos: In Spotify läuft gerade nichts"); return }
         let ok = await Sonos.play(p, on: room)
         log("Sonos: Übergabe \(ok ? "gelungen" : "fehlgeschlagen") (\(p.context == nil ? "Titel" : "mit Playlist/Album"))")
@@ -223,6 +345,7 @@ final class SpotifyConnect {
             // Erst Spotify auf dem Mac anhalten, dann gehören die Tasten dem Raum.
             model?.musicAction?("pause")
             try? await Task.sleep(nanoseconds: 300_000_000)
+            model?.spotifyRemote = nil
             model?.sonosActive = room.id
             model?.land("Wiedergabe gewechselt", room.name, at: .lip)
         }
@@ -270,6 +393,21 @@ final class SpotifyConnect {
                     SpotifyDevice(id: "3", name: "Bad", type: "Speaker", active: false)]).map(\.id)
         if s != ["3", "2", "1"] { bad.append("Spotify: Reihenfolge der Geräte \(s)") }
         if formBody(["a": "x y+z"]) != "a=x%20y%2Bz" { bad.append("Spotify: Formular-Kodierung") }
+        let vr = volumeRequest("a b", 0.355, token: "x")
+        if vr?.httpMethod != "PUT" || vr?.url?.absoluteString != "https://api.spotify.com/v1/me/player/volume?volume_percent=36&device_id=a%20b" {
+            bad.append("Spotify: Lautstärke-Anfrage \(vr?.url?.absoluteString ?? "–")")
+        }
+        let json = #"{"device":{"id":"1","name":"Kino","type":"Speaker","is_active":true,"volume_percent":26,"supports_volume":true},"is_playing":true,"progress_ms":61000,"item":{"name":"Lied","duration_ms":200000,"artists":[{"name":"A"},{"name":"B"}],"album":{"images":[{"url":"https://x/1"}]}}}"#
+        if case .remote(let r) = player(code: 200, Data(json.utf8)) {
+            if r.device.volume != 26 || r.track.title != "Lied" || r.track.artist != "A, B" || r.track.position != 61 || r.track.duration != 200
+                || !r.track.isPlaying || r.track.artworkURL != "https://x/1" { bad.append("Spotify: anderes Gerät falsch gelesen") }
+        } else { bad.append("Spotify: anderes Gerät nicht erkannt") }
+        if case .remote(let r) = player(code: 200, Data(json.replacingOccurrences(of: "\"id\":\"1\"", with: "\"id\":null").utf8)), r.device.name == "Kino" {} else { bad.append("Spotify: Gerät ohne Kennung verworfen") }
+        if case .here = player(code: 200, Data(json.replacingOccurrences(of: "Speaker", with: "Computer").utf8)) {} else { bad.append("Spotify: Computer gilt als anderes Gerät") }
+        if case .here = player(code: 204, Data()) {} else { bad.append("Spotify: nichts aktiv") }
+        if case .failed = player(code: 429, Data()) {} else { bad.append("Spotify: Fehler gilt als Antwort") }
+        if route("playpause", playing: true)?.path != "pause" || route("playpause", playing: false)?.path != "play"
+            || route("next track", playing: true)?.method != "POST" || route("x", playing: true) != nil { bad.append("Spotify: Tasten für andere Geräte") }
         bad += TokenFile.selfTest()
         return bad
     }

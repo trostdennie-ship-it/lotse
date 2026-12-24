@@ -14,6 +14,12 @@ enum Motion {
     static let duration: TimeInterval = 0.35
     static let ease = Animation.easeInOut(duration: duration)
 
+    /// Kleines, das an seinen neuen Platz gleitet (Griff des Lautstärkereglers). Mit „Bewegung reduzieren“ springt es.
+    static var small: Animation? { reduced ? nil : .easeOut(duration: 0.2) }
+
+    /// Kleines, das an seinem Platz ein- oder ausblendet; bleibt auch mit „Bewegung reduzieren“.
+    static let fade = Animation.easeOut(duration: 0.2)
+
     /// Drücken: Der Knopf gibt sofort nach (0,96) und federt beim Loslassen zurück, beides in 0,1 s.
     static let pressScale: CGFloat = 0.96
     static let pressDuration: TimeInterval = 0.1
