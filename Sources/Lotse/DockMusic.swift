@@ -711,6 +711,50 @@ struct MusicLipShape: View {
     }
 }
 
+/// Fortschritt des Titels in der Lichtsprache der Nutzungs-Ringe: Am Ende des gefüllten Teils sitzt derselbe Lichtpunkt (`spark`)
+/// in einem weichen Schein. Kein Griff: Der Kern ist schmaler als der Balken, ohne Rand und Schatten. Er wandert nur mit dem
+/// Fortschritt; in der Pause wird er blasser. Punkt und Schein ragen über den Balken hinaus, ohne Platz zu beanspruchen.
+struct LipProgress: View {
+    /// nil = Länge unbekannt (Sonos): blasse, leere Bahn ohne Licht.
+    var progress: Double?
+    var playing: Bool
+
+    /// Radien: Kern (Balken 4 hoch), Hof wie am Ring, Schein. Der Schein bleibt weit im 16-pt-Rand der Lippe.
+    static let core = 1.7, glow = 4.8, reach = 9.0
+    static let paused = 0.4
+
+    var body: some View {
+        let h = LipSpot.barHeight
+        GeometryReader { g in
+            // Nie kürzer als hoch: Sonst wäre das Ende kein Halbkreis, und das Licht stünde neben dem Balken.
+            let end = max(h, g.size.width * (progress ?? 0))
+            Capsule().fill(DockInk.raised)
+                .overlay(alignment: .leading) {
+                    if progress != nil { Capsule().fill(Theme.accent).frame(width: end) }
+                }
+                .overlay(alignment: .topLeading) {
+                    if progress != nil {
+                        Canvas { c, sz in
+                            let m = CGPoint(x: sz.width / 2, y: sz.height / 2)
+                            let halo = Gradient(stops: [.init(color: Theme.accent.opacity(0.55), location: 0), .init(color: Theme.accent.opacity(0.28), location: 0.4),
+                                                        .init(color: Theme.accent.opacity(0.08), location: 0.72), .init(color: Theme.accent.opacity(0), location: 1)])
+                            c.fill(Path(ellipseIn: CGRect(origin: .zero, size: sz)), with: .radialGradient(halo, center: m, startRadius: 0, endRadius: Self.reach))
+                            spark(c, m, core: Self.core, glow: Self.glow)
+                        }
+                        .frame(width: 2 * Self.reach, height: 2 * Self.reach)
+                        .opacity(playing ? 1 : Self.paused)
+                        .animation(Motion.fade, value: playing)
+                        .offset(x: end - h / 2 - Self.reach, y: h / 2 - Self.reach)
+                        .allowsHitTesting(false)
+                    }
+                }
+        }
+        .frame(height: h)
+        .opacity(progress == nil ? 0.4 : 1)
+        .accessibilityHidden(true)      // die Zeiten darunter sagen dasselbe
+    }
+}
+
 /// Das herausgefahrene Musik-Menü: Cover, Titel, Raumwahl, ⏮ ⏯ ⏭, Fortschritt. Ohne Musik „Nichts läuft“.
 struct MusicLipMenu: View {
     @ObservedObject var model: IslandModel
@@ -751,12 +795,7 @@ struct MusicLipMenu: View {
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
                 let p = t.progress(at: ctx.date)
                 VStack(spacing: LipSpot.barToTimes) {
-                    GeometryReader { g in
-                        Capsule().fill(DockInk.raised)
-                            .overlay(alignment: .leading) { Capsule().fill(Theme.accent).frame(width: g.size.width * (p ?? 0)) }
-                    }
-                    .frame(height: LipSpot.barHeight)
-                    .opacity(p == nil ? 0.4 : 1)
+                    LipProgress(progress: p, playing: t.isPlaying)
                     HStack {
                         Text(Self.clock(p.flatMap { q in t.duration.map { q * $0 } }))
                         Spacer(minLength: 0)

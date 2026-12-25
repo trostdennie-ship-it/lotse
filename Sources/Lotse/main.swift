@@ -627,7 +627,9 @@ enum Demo {
             let state = base.hasPrefix("dock-music-lippe-") ? String(base.dropFirst("dock-music-lippe-".count)) : "auf"
             if state.hasSuffix("leer") { m.track = nil } else {
                 m.track?.artwork = NSWorkspace.shared.icon(forFile: "/Applications/Spotify.app")
-                m.track?.isPlaying = true; m.track?.position = 92; m.track?.duration = 250; m.track?.positionAt = Date()
+                let env = ProcessInfo.processInfo.environment     // LOTSE_PROGRESS=0…100, LOTSE_PAUSED=1
+                m.track?.isPlaying = env["LOTSE_PAUSED"] != "1"; m.track?.duration = 250; m.track?.positionAt = Date()
+                m.track?.position = env["LOTSE_PROGRESS"].flatMap { Double($0) }.map { $0 * 2.5 } ?? 92
             }
             // Regler: LOTSE_VOLUME=35 (Vorgabe), 0…100, „–“ = kein Wert.
             let vol = ProcessInfo.processInfo.environment["LOTSE_VOLUME"] ?? "35"
@@ -647,7 +649,7 @@ enum Demo {
             // Zum Ausmessen: LOTSE_BG=key → nur das Menü-Fenster auf Magenta, LOTSE_SCALE=1 → 1 Pixel = 1 pt.
             let env = ProcessInfo.processInfo.environment
             let measured = env["LOTSE_BG"] == "key" ? AnyView(piece.background(Color(red: 1, green: 0, blue: 1))) : scene
-            let r = ImageRenderer(content: measured.environment(\.colorScheme, .dark))
+            let r = ImageRenderer(content: measured.environment(\.colorScheme, env["LOTSE_LIGHT"] == "1" ? .light : .dark))
             r.scale = env["LOTSE_SCALE"].flatMap { Double($0) }.map { CGFloat($0) } ?? 2
             if let img = r.nsImage, let tiff = img.tiffRepresentation,
                let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {

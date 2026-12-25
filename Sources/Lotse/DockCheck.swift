@@ -140,6 +140,29 @@ import SwiftUI
                 out.append("\(name), Anmelden: Abstand \(g.text) pt, mindestens \(Int(edge))")
             }
         } }
+        return out + lipTest()
+    }
+
+    /// Licht am Fortschritt der Musik-Lippe: Kern innerhalb des Balkens, Schein innerhalb der Lippe. Abstände des Kerns zum Balken,
+    /// des Scheins zum Rand des Menüs (oben und unten: zum Balken).
+    static func lip(_ share: Double, playing: Bool = true) -> (core: Gaps, glow: Gaps)? {
+        let w = LipSpot.menuSize.width - 2 * LipSpot.menuPad, h = LipSpot.barHeight
+        guard let p = draw(LipProgress(progress: share, playing: playing), width: w, height: h),
+              let core = cream(p, width: w, height: h, cols: 0..<p.w, rows: 0..<p.h), var glow = gaps(p, width: w, height: h, min: 3) else { return nil }
+        glow.left += LipSpot.menuPad; glow.right += LipSpot.menuPad
+        return (core, glow)
+    }
+
+    static func lipTest() -> [String] {
+        var out: [String] = []
+        for v in [0, 0.02, 0.5, 0.98, 1] {
+            let name = "Musik-Lippe, Licht bei \(Int(v * 100)) %"
+            guard let r = lip(v) else { out.append("\(name): fehlt"); continue }
+            if r.core.least < 0 { out.append("\(name): Kern ragt über den Balken, \(r.core.text) pt") }
+            if min(r.glow.left, r.glow.right) < 6 { out.append("\(name): Schein zu nah am Rand der Lippe, \(r.glow.text) pt") }
+            // Seitlich symmetrisch um den Kern, auch an den Balkenenden: sonst wäre der Schein abgeschnitten.
+            if min(r.glow.top, r.glow.bottom) > -4 || abs(r.glow.top - r.glow.bottom) > 0.5 { out.append("\(name): Schein abgeschnitten, \(r.glow.text) pt") }
+        }
         return out
     }
 
@@ -155,6 +178,9 @@ import SwiftUI
             if let p = draw(DockUsageView(model: usage([], login: true), narrow: narrow), width: width(narrow), height: h),
                let g = gaps(p, width: width(narrow), height: h, min: 60) { print("Anmelden \(narrow ? "schmal" : "breit") \(Int(h))\talles \(g.text)") }
         } }
+        for v in [0, 0.02, 0.5, 0.98, 1] {
+            if let r = lip(v) { print("Lippe \(Int(v * 100)) %\tKern zum Balken \(r.core.text)\tSchein zum Menürand \(r.glow.text)") }
+        }
         // Termin links vom Dock: nur messen.
         for narrow in [false, true] { for h in heights {
             let m = usage([42, 42, 42]), w = narrow ? DockSpot.narrowWidth : DockSpot.width
