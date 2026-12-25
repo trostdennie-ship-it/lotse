@@ -95,7 +95,7 @@ struct DockUsageView: View {
                 // egal wie lang „frei …" gerade ist.
                 ForEach(Array(slots.enumerated()), id: \.offset) { i, s in
                     if i > 0 { Spacer(minLength: narrow ? 6 : 12) }
-                    column(s.limit, narrow: narrow, pending: s.missing)
+                    column(s.limit, narrow: narrow, height: height, pending: s.missing)
                 }
             }
         }
@@ -107,11 +107,14 @@ struct DockUsageView: View {
         .help(model.usageHint.isEmpty ? "Claude-Nutzung: verbraucht und übrig" : model.usageHint)
     }
 
-    private func column(_ l: UsageLimit, narrow: Bool, pending: Bool = false) -> some View {
+    private func column(_ l: UsageLimit, narrow: Bool, height: CGFloat, pending: Bool = false) -> some View {
         let high = !pending && UsageTone.tight(l.percent)
         let size: CGFloat = narrow ? 30 : 36
+        // Luft über dem Ring: Das Fenster endet an der Pille, ein weiterer Schein wäre dort hart abgeschnitten (kleines Dock).
+        // Schmal steht der Name darunter: Ring und Name zusammen 46.
+        let air = (height - (narrow ? 46 : size)) / 2
         let ring = ZStack {
-                UsageRing(size: size, percent: pending ? nil : l.percent)
+                UsageRing(size: size, percent: pending ? nil : l.percent, reach: min(UsageRing.reach, max(0, air)))
                 Text(pending ? "–" : "\(Int(l.percent.rounded()))").font(Theme.font(TypeScale.small, .semibold)).monospacedDigit()
                     .foregroundStyle(high ? UsageTone.textColor(l.percent) : DockInk.primary)
             }
@@ -157,6 +160,8 @@ private struct UsageRing: View {
     var size: CGFloat
     /// nil = kein Wert: nur die leere Bahn.
     var percent: Double?
+    /// Reichweite des Scheins hier, höchstens `Self.reach`; 0 = kein Platz, kein Schein.
+    var reach = Self.reach
 
     static let line: CGFloat = 4
     /// So weit reicht der Schein über den Ring hinaus: bleibt in der Pille (Rand schmal 12, breit 16).
@@ -178,7 +183,7 @@ private struct UsageRing: View {
             }
         }
         .frame(width: size, height: size)
-        .background { halo(tint).opacity(UsageTone.tight(percent ?? 0) ? 1 : 0) }
+        .background { halo(tint).opacity(reach > 0 && UsageTone.tight(percent ?? 0) ? 1 : 0) }
         .overlay {
             // Gedreht statt versetzt: So wandert der Punkt mit dem Bogen auf der Bahn. Ist der Ring voll, gibt es kein Ende mehr.
             Canvas { g, sz in spark(g, CGPoint(x: sz.width / 2, y: sz.height / 2), core: Self.core, glow: Self.glow) }
@@ -192,11 +197,11 @@ private struct UsageRing: View {
 
     /// Weicher Schein ab der Außenkante, läuft ohne Kante auf null aus; innen ausgespart.
     private func halo(_ tint: Color) -> some View {
-        let r = size / 2, end = r + Self.reach, steps = 8
+        let r = size / 2, end = r + reach, steps = 8
         var stops: [Gradient.Stop] = [.init(color: tint.opacity(0), location: (r - 0.3) / end)]
         for i in 0...steps {
             let k = Double(i) / Double(steps)
-            stops.append(.init(color: tint.opacity(0.6 * (1 - k) * (1 - k)), location: (r + Self.reach * k) / end))
+            stops.append(.init(color: tint.opacity(0.6 * (1 - k) * (1 - k)), location: (r + reach * k) / end))
         }
         return Circle().fill(RadialGradient(gradient: Gradient(stops: stops), center: .center, startRadius: 0, endRadius: end))
             .frame(width: 2 * end, height: 2 * end)
