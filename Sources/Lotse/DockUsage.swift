@@ -70,7 +70,6 @@ enum UsageText {
 struct DockUsageView: View {
     @ObservedObject var model: IslandModel
     var narrow = false
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         GeometryReader { g in content(narrow: narrow || DockSpot.isNarrow(g.size.width), height: g.size.height) }
@@ -109,7 +108,6 @@ struct DockUsageView: View {
     }
 
     private func column(_ l: UsageLimit, narrow: Bool, height: CGFloat, pending: Bool = false) -> some View {
-        let high = !pending && UsageTone.tight(l.percent)
         let size: CGFloat = narrow ? 30 : 36
         // Luft über dem Ring: Das Fenster endet an der Pille, ein weiterer Schein wäre dort hart abgeschnitten (kleines Dock).
         // Schmal steht der Name darunter: Ring und Name zusammen 46.
@@ -117,7 +115,7 @@ struct DockUsageView: View {
         let ring = ZStack {
                 UsageRing(size: size, percent: pending ? nil : l.percent, reach: min(UsageRing.reach, max(0, air)))
                 Text(pending ? "–" : "\(Int(l.percent.rounded()))").font(Theme.font(TypeScale.small, .semibold)).monospacedDigit()
-                    .foregroundStyle(high ? UsageTone.dockTextColor(l.percent, scheme) : DockInk.primary)
+                    .foregroundStyle(DockInk.primary)     // immer neutral: Gewarnt wird nur mit Ring und Schein
             }
         .frame(width: size, height: size)
         return Group {
@@ -128,19 +126,19 @@ struct DockUsageView: View {
                     Text(UsageText.short(l.label)).font(Theme.font(TypeScale.caption, .medium)).foregroundStyle(DockInk.primary).fixedSize()
                 }
             } else {
-                HStack(spacing: 8) { ring; details(l, pending: pending, high: high) }
+                HStack(spacing: 8) { ring; details(l, pending: pending) }
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(pending ? "\(l.label): kein Wert" : "\(l.label): \(Int(l.percent.rounded())) Prozent verbraucht, noch \(UsageText.left(l.percent)) Prozent")
     }
 
-    private func details(_ l: UsageLimit, pending: Bool, high: Bool) -> some View {
+    private func details(_ l: UsageLimit, pending: Bool) -> some View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(UsageText.short(l.label)).font(Theme.font(12, .medium)).foregroundStyle(DockInk.primary).fixedSize()
                 Group {
                     Text(pending ? "noch – %" : "noch \(UsageText.left(l.percent)) %").font(Theme.font(TypeScale.small)).monospacedDigit()
-                        .foregroundStyle(high ? UsageTone.dockTextColor(l.percent, scheme) : DockInk.secondary)
+                        .foregroundStyle(DockInk.secondary)
                     if pending {
                         // So breit wie die spätere Zeile „frei 19:09“ / „frei Fr 21:33“: Die Ringe bleiben stehen.
                         Text(l.label == "5 Stunden" ? "frei –:––" : "frei –– –:––").font(Theme.font(TypeScale.caption)).foregroundStyle(DockInk.faint)
