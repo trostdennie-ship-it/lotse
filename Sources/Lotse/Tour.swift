@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Vorführung aller Zustände des Boots mit einer Probe-Session (Menü „Boot-Zustände vorführen").
+/// Vorführung aller Zustände des Leuchtfeuers mit einer Probe-Session (Einstellungen → „Zustände vorführen").
 /// Die echten Sessions und Nutzungsstände bleiben unberührt und stehen danach wieder da.
 extension IslandModel {
     func runTour() {
@@ -30,29 +30,29 @@ extension IslandModel {
             at += pause
         }
 
-        // 1 · Arbeiten ohne Plan: das Boot segelt auf der Stelle
-        step(4) { limit(12); change { $0.detail = "1 von 6 · Claude arbeitet – das Boot segelt" } }
-        // 2 · Strecke: fünf Schritte bis zum Hafen
+        // 1 · Arbeiten ohne Plan: ein Lichtpunkt läuft um den Ring
+        step(4) { limit(12); change { $0.detail = "1 von 6 · Claude arbeitet, der Lichtpunkt läuft um" } }
+        // 2 · Plan: fünf Schritte, der Ring schließt sich
         for done in 0...5 {
             step(done == 5 ? 3 : 1.8) {
                 change {
                     $0.planTotal = 5; $0.planDone = done
-                    $0.planStep = done < 5 ? "Schritt \(done + 1) von 5" : "im Hafen"
-                    $0.detail = "2 von 6 · Mit Plan fährt das Boot die Strecke ab"
+                    $0.planStep = done < 5 ? "Schritt \(done + 1) von 5" : "alle Schritte erledigt"
+                    $0.detail = "2 von 6 · Mit Plan schließt sich der Ring Schritt für Schritt"
                 }
             }
         }
-        // 3 · Warten: Leuchtturm
+        // 3 · Warten: das Licht ist frei
         step(5) { change { $0.planTotal = 0; $0.planDone = 0; $0.planStep = ""; $0.status = .waiting
-                           $0.message = "3 von 6 · Claude braucht dich – der Leuchtturm blinkt" } }
-        // 4 · Limit ab 80 %: höhere Wellen
-        step(5) { limit(86); change { $0.status = .working; $0.message = ""; $0.detail = "4 von 6 · Limit bei 86 % – höherer Seegang" } }
-        // 5 · Limit ab 95 %: Gewitter
-        step(6) { limit(97); change { $0.detail = "5 von 6 · Limit bei 97 % – Gewitter zieht auf" } }
-        // 6 · Fertig: das Boot fährt hinaus und legt wieder an
+                           $0.message = "3 von 6 · Claude braucht dich, das Leuchtfeuer kreist" } }
+        // 4 · Limit ab 80 %: gelbe Korona
+        step(5) { limit(86); change { $0.status = .working; $0.message = ""; $0.detail = "4 von 6 · Limit bei 86 %, das Licht wird unruhig" } }
+        // 5 · Limit ab 95 %: rote Korona
+        step(6) { limit(97); change { $0.detail = "5 von 6 · Limit bei 97 %, es wird knapp" } }
+        // 6 · Fertig: ein Funke am Ring
         step(5) {
             self.limits = realLimits
-            change { $0.status = .done; $0.detail = ""; $0.summary = "6 von 6 · Claude ist fertig – das Boot legt an."
+            change { $0.status = .done; $0.detail = ""; $0.summary = "6 von 6 · Claude ist fertig, einmal blitzt es auf."
                      $0.tookSeconds = 42; $0.doneAt = Date(); $0.startedAt = nil }
         }
         step(0) {
@@ -100,7 +100,7 @@ extension IslandModel {
         step(2.5) { if !self.pinnedOpen { self.togglePinned() } }
         step(2) { change(1) { $0.planDone = 1; $0.planStep = "Schritt 2 von 5" }; change(2) { $0.planDone = 1; $0.planStep = "Schritt 2 von 4" } }
         step(2) { change(1) { $0.planDone = 2; $0.planStep = "Schritt 3 von 5" }; change(3) { $0.detail = "Vergleicht mit der Vorwoche" } }
-        // Eine braucht dich: sie rückt nach oben, der Leuchtturm blinkt.
+        // Eine braucht dich: sie rückt nach oben, das Leuchtfeuer kreist.
         step(5) { change(2) { $0.status = .waiting; $0.message = "Braucht dich – die anderen arbeiten weiter" } }
         step(2.5) { change(2) { $0.status = .working; $0.message = ""; $0.planDone = 2; $0.planStep = "Schritt 3 von 4" }
                     change(1) { $0.planDone = 3; $0.planStep = "Schritt 4 von 5" } }

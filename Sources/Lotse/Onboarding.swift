@@ -231,7 +231,7 @@ private struct OnboardingView: View {
     @ViewBuilder private var welcome: some View {
         title("Willkommen an Bord", "Lotse ist die kleine Insel oben in der Mitte deines Bildschirms. Sie zeigt, woran Claude arbeitet, deinen nächsten Termin, Musik und Mitteilungen – und klappt auf, wenn du mit dem Zeiger darauf ruhst.")
         point("1", "**Zeiger auf die Insel** – sie klappt auf. Zeiger weg – sie klappt wieder zu.")
-        point("2", "**Rechtsklick auf die Insel** oder das Segelboot in der Menüleiste öffnet die Einstellungen.")
+        point("2", "**Rechtsklick auf die Insel** oder den Ring in der Menüleiste öffnet die Einstellungen.")
         point("3", "**Dateien auf die Insel ziehen** legt sie für kurze Zeit in der Ablage ab.")
         Spacer().frame(height: 6)
         note("Die nächsten Schritte verbinden Lotse mit Claude, deinem Kalender und den Mitteilungen deiner Apps. Einige Freigaben kann nur du selbst in den Systemeinstellungen erteilen – der Assistent öffnet jeweils die richtige Stelle und zeigt, sobald es geklappt hat. Du kannst jeden Schritt überspringen und später über Einstellungen → Hilfe zurückkommen.")

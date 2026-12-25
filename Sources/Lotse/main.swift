@@ -28,7 +28,7 @@ final class IslandPanel: NSPanel {
     /// Das ist eine interne AppKit-Abfrage: Fällt sie in einem späteren macOS weg, wird das Glas wieder matt.
     @objc(_hasActiveAppearance) func lotseHasActiveAppearance() -> Bool { true }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
-    /// Film-Aufnahme: Das Fenster gibt sich als Retina aus. So zeichnet SwiftUI Schrift und Boot in doppelter Auflösung,
+    /// Film-Aufnahme: Das Fenster gibt sich als Retina aus. So zeichnet SwiftUI Schrift und Leuchtfeuer in doppelter Auflösung,
     /// und zusammen mit der doppelten Größe landet jedes dieser Pixel genau auf einem Bildschirmpixel.
     override var backingScaleFactor: CGFloat { FilmState.active ? 2 : super.backingScaleFactor }
 }
@@ -419,37 +419,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Das Pixel-Segelboot für die Menüleiste – dasselbe Boot wie in der Insel, einfarbig, damit macOS es
-    /// je nach heller oder dunkler Menüleiste selbst einfärbt.
-    private static func menuBoat() -> NSImage {
-        let art = Mascot.boat
-        let px: CGFloat = 2, w = 24.0, h = 20.0
-        let hair = 1 / (NSScreen.main?.backingScaleFactor ?? 2)
-        let img = NSImage(size: NSSize(width: w, height: h), flipped: true) { _ in
-            for (y, row) in art.enumerated() {
-                for (x, c) in row.enumerated() where c != "." {
-                    // Kästchen rasten einzeln auf ganze Punkte ein: scharf auch ohne Retina.
-                    let x0 = (CGFloat(x) * px).rounded(), x1 = (CGFloat(x + 1) * px).rounded()
-                    let y0 = (CGFloat(y) * px).rounded(), y1 = (CGFloat(y + 1) * px).rounded()
-                    // Schmaler Spalt zwischen den Kästchen wie im App-Symbol.
-                    // Der Spalt ist nur abgedunkelt, nicht leer – sonst wirkt das Boot neben anderen Symbolen grau.
-                    let a: CGFloat = c == "s" || c == "h" ? 0.8 : 1
-                    NSColor.black.withAlphaComponent(a * (hair >= 1 ? 0.42 : 0.5)).setFill()
-                    NSRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0).fill()
-                    NSColor.black.withAlphaComponent(a).setFill()
-                    NSRect(x: x0, y: y0, width: x1 - x0 - hair, height: y1 - y0 - hair).fill()
-                }
-            }
-            return true
-        }
-        img.isTemplate = true
-        img.accessibilityDescription = "Lotse"
-        return img
-    }
-
     private func setupMenu() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = Self.menuBoat()
+        item.button?.image = LotseSymbol.menuBar()
         let menu = NSMenu()
         // Das Menü bleibt kurz: Alles Einstellbare steht im Einstellungsfenster. Nur der Besprechungsmodus
         // ist hier direkt erreichbar, weil man ihn mitten im Call schnell braucht.
@@ -598,6 +570,16 @@ enum Demo {
             let r = ImageRenderer(content: DockUsageView(model: m, narrow: narrow).frame(width: narrow ? DockSpot.narrowWidth : DockSpot.usageWidth, height: Demo.dockHeight).padding(24)
                 .background(dockBackdrop))
             r.scale = dockScale
+            if let img = r.nsImage, let tiff = img.tiffRepresentation,
+               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                try? png.write(to: URL(fileURLWithPath: path))
+            }
+            return
+        }
+        // Leuchtfeuer: `ring-sheet` = alle Zustände nebeneinander, `app-icon` = das App-Symbol in 1024 Pixeln (scripts/make-icon.sh).
+        if base == "ring-sheet" || base == "app-icon" {
+            let r = ImageRenderer(content: (base == "app-icon" ? AnyView(LotseSymbol.AppIconArt()) : AnyView(LotseSymbol.Sheet())).environment(\.colorScheme, .dark))
+            r.scale = base == "app-icon" ? 1 : 2
             if let img = r.nsImage, let tiff = img.tiffRepresentation,
                let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
                 try? png.write(to: URL(fileURLWithPath: path))

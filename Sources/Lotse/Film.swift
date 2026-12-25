@@ -13,7 +13,7 @@ enum FilmState {
 
 /// Film-Aufnahme (`Lotse --film <ordner>`): Die echte Insel spielt am Notch eine Vorführung mit Beispieldaten ab,
 /// und Lotse schneidet dabei nur das eigene Insel-Fenster mit – mit durchsichtigem Hintergrund, ohne Mauszeiger.
-/// So zeigt ein Film das tatsächliche Verhalten (Federn, gestaffelte Kacheln, segelndes Boot) statt einer Nachbildung.
+/// So zeigt ein Film das tatsächliche Verhalten (Federn, gestaffelte Kacheln, kreisendes Leuchtfeuer) statt einer Nachbildung.
 /// Ergebnis: `insel.mov` (ProRes 4444 mit Alpha) und `ablauf.json` (wann was passiert ist, in Sekunden ab erstem Bild).
 @available(macOS 15.0, *)
 final class Film: NSObject, SCStreamOutput, SCStreamDelegate {

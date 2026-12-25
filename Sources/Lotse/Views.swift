@@ -17,7 +17,7 @@ enum Theme {
     static var accent: Color { tones.accent }                            // Punkt, Balken, Countdown
     static var ice: Color { tones.light }                                // helle Fläche gewählter Knöpfe
     static var warn: Color { tones.warn }                                // Warnung: fast volles Limit, riskanter Befehl
-    /// macOS-Einstellung „Bewegung reduzieren": dann stehen Boot und Punkte still.
+    /// macOS-Einstellung „Bewegung reduzieren": dann stehen Leuchtfeuer und Punkte still.
     static var calm: Bool { Motion.reduced }
     static var onIce: Color { tones.onLight }                            // dunkle Schrift auf hellen Knöpfen
 
@@ -144,7 +144,7 @@ extension EnvironmentValues {
     }
 }
 
-/// Seegang um das Boot: 0 = ruhig, 1 = höhere Wellen (5-Stunden-Limit ab 80 %), 2 = Gewitter (ab 95 %) – dieselben Schwellen wie die Farben (`UsageTone`).
+/// Unruhe der Korona: 0 = ruhig, 1 = gelb (5-Stunden-Limit ab 80 %), 2 = rot und höher (ab 95 %) – dieselben Schwellen wie die Farben (`UsageTone`).
 enum Probe {
     static let frame: Int? = ProcessInfo.processInfo.environment["LOTSE_FRAME"].flatMap { Int($0) }
     static let time: Double? = ProcessInfo.processInfo.environment["LOTSE_T"].flatMap { Double($0) }
@@ -458,274 +458,6 @@ struct AppIcon: View {
     }
 }
 
-/// Lotses kleines Pixel-Segelboot. Es zeigt, was Claude gerade tut:
-/// segelt (wippt, Wellen laufen) = arbeitet · Signalflagge blinkt = wartet auf dich ·
-/// fährt einmal hinaus und legt wieder an = gerade fertig geworden · liegt still = ruht.
-struct Mascot: View {
-    enum State: Equatable { case sailing, waiting, idle, arriving(since: Date) }
-    var size: CGFloat = 44
-    var state: State = .idle
-    /// Für den Aufbau einer Karte: Anteil der schon gedruckten Zeilen (nil = fertig gezeichnet).
-    var printing: Double? = nil
-    /// Solange nicht „an", erscheinen die Punkte in gedämpftem Grau.
-    var lit = true
-    @SwiftUI.State private var settled = false
-    @Environment(\.sea) private var sea
-    @Environment(\.displayScale) private var scale
-
-    /// Wartet Claude auf dich, steht statt des Boots ein Leuchtturm da – sein Licht schwenkt hin und her.
-    private static let tower = [
-        ".....LL.....",
-        "....HHHH....",
-        ".....SS.....",
-        ".....ss.....",
-        ".....SS.....",
-        ".....ss.....",
-        "....SSSS....",
-        "....ssss....",
-        "...HHHHHH...",
-        "..hhhhhhhh..",
-    ]
-
-    /// Auch die Menüleiste zeichnet dieses Muster – so bleiben beide Boote gleich.
-    static let boat = [
-        ".....MS.....",
-        ".....MSS....",
-        "....sMSS....",
-        "...ssMSSS...",
-        "..sssMSSSS..",
-        ".ssssMSSSSS.",
-        ".....M......",
-        "HHHHHHHHHHHH",
-        ".HHHHHHHHHH.",
-        "...hhhhhh...",
-    ]
-    private static let waves = ["w.ww.ww.ww.w", ".ww.ww.ww.ww", "ww.ww.ww.ww."]
-
-    /// Große Boote (ab etwa 36 Punkt auf Retina, ab 48 Punkt ohne Retina) bekommen das Feinraster des App-Symbols: doppelt so viele Punkte je Richtung.
-    private static let fineBoat: [String] = {
-        var g = Array(repeating: Array(repeating: Character("."), count: 24), count: 20)
-        for r in 1...12 {                                             // Großsegel rechts vom Mast
-            let w = max(1, Int((Double(r) * 8 / 12).rounded()))
-            for c in 12..<(12 + w) { g[r + 2][c] = "S" }
-        }
-        for r in 5...12 { for c in (11 - min(6, r - 4))..<11 { g[r + 2][c] = "s" } }     // Vorsegel links
-        for r in 2...15 { g[r][11] = "M" }                                             // Mast
-        for (i, span) in [(2, 21), (3, 20), (4, 19), (6, 17)].enumerated() {           // Rumpf
-            for c in span.0...span.1 { g[16 + i][c] = i == 3 ? "h" : "H" }
-        }
-        return g.map { String($0) }
-    }()
-
-    private static let fineTower: [String] = {
-        var g = Array(repeating: Array(repeating: Character("."), count: 24), count: 20)
-        func fill(_ r: Int, _ a: Int, _ b: Int, _ ch: Character) { for c in a...b { g[r][c] = ch } }
-        fill(0, 11, 12, "H"); fill(1, 10, 13, "H")                    // Dach
-        fill(2, 10, 13, "L"); fill(3, 10, 13, "L")                    // Laterne
-        fill(4, 8, 15, "H"); fill(5, 9, 14, "h")                      // Galerie
-        for r in 6...17 {                                             // Schaft, nach unten breiter, quer gestreift
-            let half = r < 10 ? 2 : r < 14 ? 3 : 4
-            fill(r, 12 - half, 11 + half, ((r - 6) / 2) % 2 == 0 ? "S" : "s")
-        }
-        fill(18, 6, 17, "H"); fill(19, 5, 18, "h")                    // Sockel
-        return g.map { String($0) }
-    }()
-    /// Bilder pro Sekunde für Segeln und Leuchtturm (`defaults write local.lotse.app boatFPS 20`).
-    private static let fps: Double = { let v = UserDefaults.standard.double(forKey: "boatFPS"); return v >= 2 ? min(v, 60) : 30 }()
-    /// Zum Ausprobieren: LOTSE_FINE=1 erzwingt das Feinraster auch für kleine Boote, =0 schaltet es ab.
-    private static let fineOverride: Bool? = ProcessInfo.processInfo.environment["LOTSE_FINE"].map { $0 == "1" }
-
-    var body: some View {
-        switch state {
-        case .idle:
-            canvas(frame: 0)
-        case .arriving(let since):
-            // Einmalige Sequenz (gut 1,6 s): hinausfahren, kurz weg sein, wieder anlegen.
-            if let t = Probe.time {
-                canvas(frame: 0, bright: true, shift: Self.glide(t) == nil ? 99 : 0, time: t, slide: Self.glide(t))
-            } else if Theme.calm || settled || Date().timeIntervalSince(since) > 1.7 {
-                canvas(frame: 0, bright: true)
-            } else {
-                TimelineView(.animation(minimumInterval: 1.0 / 30)) { ctx in
-                    let t = ctx.date.timeIntervalSince(since)
-                    canvas(frame: 0, bright: true, shift: Self.glide(t) == nil ? 99 : 0,
-                           time: ctx.date.timeIntervalSinceReferenceDate, slide: Self.glide(t))
-                }
-                .task(id: since) {
-                    try? await Task.sleep(nanoseconds: UInt64(max(0, 1.75 - Date().timeIntervalSince(since)) * 1_000_000_000))
-                    settled = true
-                }
-            }
-        case .sailing, .waiting:
-            if let f = Probe.frame {
-                canvas(frame: f)
-            } else if let t = Probe.time {
-                canvas(frame: Int(t / (state == .sailing ? 0.28 : 0.5)), time: t)
-            } else if Theme.calm {
-                canvas(frame: 0)
-            } else {
-                // Fließend: Das Boot wiegt sich, die Wellen laufen durch, der Lichtkegel blendet über.
-                let step = state == .sailing ? 0.28 : 0.5
-                TimelineView(.animation(minimumInterval: 1.0 / Self.fps)) { ctx in
-                    let t = ctx.date.timeIntervalSinceReferenceDate
-                    canvas(frame: Int(t / step), time: t)
-                }
-            }
-        }
-    }
-
-    /// Seitlicher Versatz in Bildpunkten: beschleunigt nach rechts hinaus (0,73 s), bleibt weg (0,63 s),
-    /// kommt von links zurück und bremst ab (0,25 s).
-    private static func voyage(_ t: Double) -> Int {
-        let span = 14.0
-        if t < 0.73 { let k = t / 0.73; return Int((span * k * k).rounded()) }
-        if t < 1.36 { return 99 }
-        if t < 1.61 { let k = (t - 1.36) / 0.25; return -Int((span * (1 - k) * (1 - k)).rounded()) }
-        return 0
-    }
-
-    /// Dasselbe wie `voyage`, aber stufenlos und in Rasterschritten mit Nachkommastellen; nil = gerade außer Sicht.
-    private static func glide(_ t: Double) -> Double? {
-        let span = 14.0
-        if t < 0.73 { let k = t / 0.73; return span * k * k }
-        if t < 1.36 { return nil }
-        if t < 1.61 { let k = (t - 1.36) / 0.25; return -span * (1 - k) * (1 - k) }
-        return 0
-    }
-
-    /// `time` (Sekunden) schaltet auf fließende Bewegung; ohne sie springt alles in ganzen Rasterschritten (Probebilder).
-    private func canvas(frame: Int, bright: Bool = false, shift: Int = 0, time: Double? = nil, slide: Double? = nil) -> some View {
-        Canvas { ctx, sz in
-            // Feinraster nur, wenn ein Punkt wenigstens drei Bildschirmpixel bekommt – sonst verschwimmt es.
-            // Ohne Retina reichen zwei Pixel je Punkt; die Lücke wird dort nur abgedunkelt (siehe `soft`).
-            let dotPx = min(sz.width, sz.height) * scale / 24
-            let fine = Self.fineOverride ?? (dotPx >= 3 || (scale < 2 && dotPx >= 2))
-            let k = fine ? 2 : 1
-            let art = fine ? (state == .waiting ? Self.fineTower : Self.fineBoat) : (state == .waiting ? Self.tower : Self.boat)
-            let cols = CGFloat(Self.boat[0].count * k), rows = CGFloat((Self.boat.count + 2) * k)
-            // Kleine Boote dürfen halbe Schritte nehmen (1,5 Punkt je Kästchen): Die Kästchen rasten dann einzeln auf
-            // ganze Punkte ein und bleiben auch auf einem Bildschirm ohne Retina scharf.
-            let px = fine ? (min(sz.width / cols, sz.height / rows) * scale).rounded(.down) / scale
-                          : min(sz.width / cols, sz.height / rows).rounded(.down)
-            // Zwischen den Kästchen bleibt ein schmaler Spalt – so sieht das Boot aus wie im App-Symbol.
-            // Der Spalt ist ein Bildschirmpixel breit; bei ganz kleinen Booten ohne Retina wird er nur abgedunkelt,
-            // sonst bliebe vom Kästchen zu wenig übrig.
-            let hair = 1 / max(1, scale)
-            let soft = px - hair < 1.4 && scale < 2
-            let gap = fine ? hair : px < 2 ? 0 : (px >= 5 ? (px * 0.16 * scale).rounded() / scale : hair)
-            let snap = { (v: CGFloat) in fine ? (v * scale).rounded() / scale : v.rounded() }
-            let ox = snap((sz.width - px * cols) / 2)
-            let oy = snap((sz.height - px * rows) / 2 + px * CGFloat(k))
-            var bob = 0
-            if state == .sailing { bob = [0, -1, 0, 1][frame % 4] }
-            /// Ein Punkt des gezeichneten Rasters (im Feinraster halb so groß).
-            /// `dx`/`dy` verschieben den Punkt stufenlos (in Punkt) – das Raster selbst bleibt eingerastet.
-            func cell(_ x: Int, _ y: Int, _ color: Color, dx: CGFloat = 0, dy: CGFloat = 0) {
-                let x0 = snap(ox + CGFloat(x) * px) + dx, x1 = snap(ox + CGFloat(x + 1) * px) + dx
-                let y0 = snap(oy + CGFloat(y) * px) + dy, y1 = snap(oy + CGFloat(y + 1) * px) + dy
-                if soft, gap > 0 { ctx.fill(Path(CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)), with: .color(color.opacity(0.42))) }
-                ctx.fill(Path(CGRect(x: x0, y: y0, width: x1 - x0 - gap, height: y1 - y0 - gap)), with: .color(color))
-            }
-            /// Ein Punkt im groben Zwölfer-Raster – im Feinraster ein Block aus vier Punkten.
-            func dot(_ x: Int, _ y: Int, _ color: Color) {
-                for dy in 0..<k { for dx in 0..<k { cell(x * k + dx, y * k + dy, color) } }
-            }
-            let unit = px * CGFloat(k)                                    // ein Schritt im Zwölfer-Raster
-            let moveX = CGFloat(slide ?? Double(shift)) * unit
-            // Wiegen: fließend eine knappe halbe Rasterhöhe auf und ab, sonst ganze Schritte.
-            let bobY: CGFloat = state != .sailing ? 0
-                : time.map { CGFloat(sin($0 * 2 * .pi / 1.12)) * unit * 0.45 } ?? CGFloat(bob) * px
-            let fade = state == .idle && !bright ? 0.82 : 1.0
-            if shift != 99 {
-                for (y, row) in art.enumerated() {
-                    if let p = printing, Double(y) >= p * Double(art.count) { continue }
-                    for (x, c) in row.enumerated() {
-                        if !lit { if c != "." { cell(x, y, Color.white.opacity(0.35)) }; continue }
-                        switch c {
-                        case "L": cell(x, y, Color.white.opacity(Theme.calm ? 1 : time.map { 0.78 + 0.22 * cos($0 * 2 * .pi) } ?? (frame % 2 == 0 ? 1 : 0.55)), dx: moveX, dy: bobY)
-                        case "S": cell(x, y, Color.white.opacity(0.96 * fade), dx: moveX, dy: bobY)
-                        case "s": cell(x, y, Color.white.opacity(0.70 * fade), dx: moveX, dy: bobY)
-                        case "M": cell(x, y, Color.white.opacity(0.80 * fade), dx: moveX, dy: bobY)
-                        case "H": cell(x, y, Theme.accent.opacity(fade), dx: moveX, dy: bobY)
-                        case "h": cell(x, y, Theme.accent.opacity(0.65 * fade), dx: moveX, dy: bobY)
-                        default: break
-                        }
-                    }
-                }
-                // Kielwasser hinter dem Rumpf, solange das Boot Fahrt macht.
-                let out = slide ?? Double(shift)
-                if out > 0.5 {
-                    for i in 1...min(4, Int(out.rounded(.up))) {
-                        for d in 0..<(k * k) { cell(-i * k + d % k, 9 * k + d / k, Color.white.opacity(0.45 - 0.09 * Double(i)), dx: moveX) }
-                    }
-                }
-            }
-            // Der Lichtkegel des Leuchtturms: schwenkt abwechselnd nach rechts und links.
-            if state == .waiting, lit, (printing ?? 1) >= 1, !Theme.calm {
-                let side = frame % 4
-                let by = fine ? 1 : 0     // im Feinraster sitzt die Laterne eine Zeile tiefer
-                // Fließend blendet der Kegel im Zwei-Sekunden-Takt von rechts nach links über.
-                let swing = time.map { cos($0 * .pi) }
-                let right = swing.map { max(0, $0) } ?? (side == 0 ? 1 : 0), left = swing.map { max(0, -$0) } ?? (side == 2 ? 1 : 0)
-                for (i, a) in [0.85, 0.55, 0.3, 0.15].enumerated() {
-                    if right > 0.02 { dot(7 + i, by, .white.opacity(a * right)) }
-                    if left > 0.02 { dot(4 - i, by, .white.opacity(a * left)) }
-                }
-            }
-            // Wetter: Ab 95 % des Limits zieht eine Gewitterwolke auf, gelegentlich blitzt es.
-            if sea >= 2, lit, (printing ?? 1) >= 1, shift == 0 {
-                let cloud = Color.white.opacity(0.5)
-                for x in 1...3 { dot(x, -1, cloud) }
-                for x in 0...4 { dot(x, 0, cloud) }
-                if frame % 7 == 0, state != .idle { dot(2, 1, Theme.warn); dot(1, 2, Theme.warn); dot(2, 3, Theme.warn) }
-            }
-            let moving = state == .sailing || shift != 0
-            let wave = Self.waves[moving ? frame % 3 : 0]
-            let sea0 = Color.white.opacity(state == .idle && !bright ? 0.22 : 0.42)
-            if let time, lit, (printing ?? 1) >= 1 {
-                // Die Wellen wandern stufenlos nach links (ein Rasterschritt je 0,28 s); an den Rändern blenden sie aus.
-                // Steht das Boot oder der Leuchtturm, bleiben sie am Ort. In beiden Fällen plätschert das Wasser leicht:
-                // Jeder Punkt hebt und senkt sich ein wenig, versetzt zu seinen Nachbarn.
-                let n = 12 * k, base = Array(Self.waves[0])
-                let phase = moving ? (time / (0.28 / Double(k))).truncatingRemainder(dividingBy: 3) : 0
-                func lap(_ x: Int) -> CGFloat { CGFloat(sin(time * 2 * .pi / 2.6 + Double(x) * 1.9 / Double(k))) * unit * 0.11 }
-                let whole = Int(phase), frac = CGFloat(phase - Double(whole))
-                for x in 0...n {
-                    let src = (x + whole) % 12
-                    let pos = CGFloat(x) - frac
-                    let edge = min(1, max(0, min(pos + 1, CGFloat(n) - pos)))
-                    guard edge > 0 else { continue }
-                    if fine {
-                        cell(x, Self.boat.count * 2 + (base[src] == "w" ? 1 : 0), sea0.opacity(Double(edge)), dx: -frac * px, dy: lap(x + whole))
-                    } else if base[src] == "w" {
-                        cell(x, Self.boat.count, sea0.opacity(Double(edge)), dx: -frac * px, dy: lap(x + whole))
-                    }
-                }
-            } else if fine, lit, (printing ?? 1) >= 1 {
-                // Wie im App-Symbol: zwei versetzte Reihen, die zusammen eine Wellenlinie ergeben.
-                let w = Array(wave)
-                for x in 0..<24 { cell(x, Self.boat.count * 2 + (w[x % 12] == "w" ? 1 : 0), sea0) }
-            } else {
-                for (x, c) in wave.enumerated() where c == "w" && lit && (printing ?? 1) >= 1 { dot(x, Self.boat.count, sea0) }
-            }
-            // Höherer Seegang ab 80 % des Limits: eine zweite, versetzte Wellenreihe schlägt am Rumpf hoch.
-            if sea >= 1, lit, (printing ?? 1) >= 1, state != .waiting {
-                let crest = Self.waves[(moving ? frame + 1 : 1) % 3]
-                if fine {
-                    let w = Array(crest)
-                    for x in 0..<24 where w[x % 12] == "w" && (x + frame) % 3 == 0 { cell(x, Self.boat.count * 2 - 1, Color.white.opacity(0.5)) }
-                } else {
-                    for (x, c) in crest.enumerated() where c == "w" && (x + frame) % 3 == 0 {
-                        dot(x, Self.boat.count + 1, Color.white.opacity(0.5))
-                    }
-                }
-            }
-        }
-        .frame(width: size, height: size)
-        .clipped()
-    }
-}
-
 // MARK: - Insel
 
 struct IslandView: View {
@@ -742,10 +474,10 @@ struct IslandView: View {
             let s = TopRow.status(for: model)
             let w = ceil((s.text as NSString).size(withAttributes: [.font: NSFont.menuBarFont(ofSize: 0)]).width)
             let trail = TopRow.hasTrail(model)
-            if s.text.isEmpty, !trail { return 80 }                                     // nur das Boot
-            var chrome: CGFloat = 79                                                    // Ränder 44, Boot 25, Abstand 8, 2 Luft
+            if s.text.isEmpty, !trail { return 80 }                                     // nur das Leuchtfeuer
+            var chrome: CGFloat = 79                                                    // Ränder 44, Leuchtfeuer 25, Abstand 8, 2 Luft
             // Rechts genau so viel Platz, wie Laufzeit, Zähler oder Timer wirklich brauchen (gemessen) – so ist der
-            // Abstand zwischen Text und Laufzeit derselbe wie zwischen Boot und Text.
+            // Abstand zwischen Text und Laufzeit derselbe wie zwischen Leuchtfeuer und Text.
             if trail { chrome += 8 + (model.trailWidth > 0 ? model.trailWidth : (model.focusRunning && model.unread == 0 && !model.discreet ? 52 : 30)) }
             if s.text.isEmpty { chrome -= 8 }
             return min(max(120, ceil(w + chrome)), 520)
@@ -790,7 +522,7 @@ struct IslandView: View {
         }
     }
 
-    /// Das Wetter um das Boot folgt dem 5-Stunden-Limit.
+    /// Die Korona des Leuchtfeuers folgt dem 5-Stunden-Limit.
     private var sea: Int {
         guard let p = model.limits.first(where: { $0.label == "5 Stunden" })?.percent else { return 0 }
         return p >= UsageTone.redFrom ? 2 : p >= UsageTone.yellowFrom ? 1 : 0
@@ -1138,7 +870,7 @@ struct TopRow: View {
             let time = Fmt.time.string(from: e.start)
             return Status(text: hide ? "Termin · \(time)" : "\(e.title) · \(time)", short: time)
         }
-        // Nichts los: Datum und Uhr stehen schon in der Menüleiste – die Pille zeigt dann nur das Boot.
+        // Nichts los: Datum und Uhr stehen schon in der Menüleiste – die Pille zeigt dann nur das Leuchtfeuer.
         return Status(text: "")
     }
 
@@ -1158,8 +890,8 @@ struct TopRow: View {
     var body: some View {
         HStack(spacing: 8) {
             if model.mode == .compact, !model.hasNotch, status.text.isEmpty, !Self.hasTrail(model) {
-                // Nichts zu melden: nur das Boot, mittig.
-                Mascot(size: 25, state: boat).frame(maxWidth: .infinity)
+                // Nichts zu melden: nur das Leuchtfeuer, mittig.
+                Mascot(size: 25, state: mood, plan: Mascot.plan(mood == .working ? workingForTrail : nil)).frame(maxWidth: .infinity)
             } else {
                 if model.hasNotch {
                     // Am Notch: zwei gleich breite Flügel, dazwischen die Aussparung. Was nicht in einen Flügel
@@ -1179,7 +911,7 @@ struct TopRow: View {
                 if model.mode == .expanded { tabs } else { lead }
                 if model.mode == .compact {
                     // Zugeklappt ohne Notch: Die Laufzeit rückt bis auf denselben Abstand an den Text heran,
-                    // den auch das Boot zum Text hat. Der Text darf sich zuerst ausbreiten.
+                    // den auch das Leuchtfeuer zum Text hat. Der Text darf sich zuerst ausbreiten.
                     trail.fixedSize()
                         .background(GeometryReader { g in Color.clear.preference(key: TrailWidthKey.self, value: g.size.width) })
                         .onPreferenceChange(TrailWidthKey.self) { w in
@@ -1201,8 +933,8 @@ struct TopRow: View {
         if model.mode == .compact, let t = model.track, t.isPlaying, !s.pulsing {
             Cover(image: t.artwork, size: 16, radius: 4)
         } else if model.mode == .compact {
-            // Das Boot ist die Statusanzeige der Ruhe-Pille: segelt = Claude arbeitet, Flagge = wartet auf dich.
-            Mascot(size: 25, state: boat)
+            // Das Leuchtfeuer ist die Statusanzeige der Ruhe-Pille: Punkt läuft um = Claude arbeitet, Strahlen = braucht dich.
+            Mascot(size: 25, state: mood, plan: Mascot.plan(mood == .working ? workingForTrail : nil))
         } else {
             Dot(color: s.color, pulsing: s.pulsing).id("\(s.pulsing)-\(model.mode == .peek)")
         }
@@ -1218,9 +950,9 @@ struct TopRow: View {
         }
     }
 
-    private var boat: Mascot.State {
+    private var mood: Mascot.State {
         if !model.asks.isEmpty || model.sessions.contains(where: { $0.status == .waiting }) { return .waiting }
-        if model.sessions.contains(where: { $0.status == .working }) { return .sailing }
+        if model.sessions.contains(where: { $0.status == .working }) { return .working }
         return .idle
     }
 
@@ -1322,7 +1054,7 @@ struct TopRow: View {
             HStack(spacing: 8) {
                 // Hat Claude einen Plan, füllt sich mit jedem erledigten Schritt ein schmaler Balken.
                 if s.planTotal > 0 {
-                    PlanFill(done: s.planDone, total: s.planTotal)
+                    PlanTrack(done: s.planDone, total: s.planTotal).frame(width: 40)
                         .help("Schritt \(min(s.planDone + 1, s.planTotal)) von \(s.planTotal)")
                         .accessibilityLabel("Claude hat \(s.planDone) von \(s.planTotal) Schritten erledigt")
                 }
@@ -1333,47 +1065,6 @@ struct TopRow: View {
                             .font(Theme.bar).monospacedDigit().foregroundStyle(Theme.muted)
                             .accessibilityLabel("Claude arbeitet seit \(Int(ctx.date.timeIntervalSince(since)) / 60) Minuten")
                     }
-                }
-            }
-        }
-    }
-}
-
-/// Fortschritt für die Ruhe-Pille im Pixelraster des Boots: drei Reihen quadratischer Punkte,
-/// erledigte Schritte leuchten in der Akzentfarbe, der laufende Schritt glimmt, der Rest bleibt blass.
-struct PlanFill: View {
-    let done: Int
-    let total: Int
-    static let cell: CGFloat = 1.5, gap: CGFloat = 0.5, cols = 20, rows = 3      // dasselbe Raster wie das Boot: 2 pt Schritt, 0,5 pt Spalt
-    static var size: CGSize { CGSize(width: CGFloat(cols) * (cell + gap) - gap, height: CGFloat(rows) * (cell + gap) - gap) }
-    @State private var glow = false
-
-    /// Welche Spalten erledigt sind und bis wohin der laufende Schritt reicht.
-    static func columns(done: Int, total: Int) -> (filled: Int, current: Int) {
-        let n = max(total, 1), d = min(max(done, 0), n)
-        let filled = Int((Double(d) / Double(n) * Double(cols)).rounded())
-        let current = d >= n ? filled : max(filled + 1, Int((Double(d + 1) / Double(n) * Double(cols)).rounded()))
-        return (filled, min(current, cols))
-    }
-
-    var body: some View {
-        let c = Self.columns(done: done, total: total)
-        ZStack {
-            grid { col in col < c.filled ? Theme.accent : col < c.current ? nil : Color.white.opacity(0.16) }
-            grid { col in col >= c.filled && col < c.current ? Theme.accent : nil }
-                .opacity(glow ? 0.75 : 0.25)
-        }
-        .frame(width: Self.size.width, height: Self.size.height)
-        .onAppear { withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { glow = true } }
-    }
-
-    private func grid(_ color: @escaping (Int) -> Color?) -> some View {
-        Canvas { g, _ in
-            for col in 0..<Self.cols {
-                guard let fill = color(col) else { continue }
-                for row in 0..<Self.rows {
-                    let r = CGRect(x: CGFloat(col) * (Self.cell + Self.gap), y: CGFloat(row) * (Self.cell + Self.gap), width: Self.cell, height: Self.cell)
-                    g.fill(Path(r), with: .color(fill))
                 }
             }
         }
@@ -1539,7 +1230,7 @@ struct PeekView: View {
         HStack(alignment: .top, spacing: FinishedText.symbolGap) {
             Group {
                 if notice.kind == .claude {
-                    // „Claude braucht dich" / „hat eine Frage": Boot mit blinkender Signalflagge.
+                    // „Claude braucht dich" / „hat eine Frage": das Leuchtfeuer mit kreisenden Strahlen.
                     StagedMascot(size: 42) { _ in notice.title.contains("braucht") ? .waiting : .idle }
                 } else {
                     // Die Kachel hat keine Zeilenluft wie der Text daneben: um diese tiefer, dann stehen beide auf `edge`.
@@ -1622,34 +1313,6 @@ struct CalendarPeek: View {
         .foregroundStyle(Theme.soft)
         .padding(.horizontal, 8).frame(height: 22)
         .background(Capsule().fill(Theme.tile))
-    }
-}
-
-/// Das Boot baut sich auf wie die Grafik einer Geräte-Karte: Zeile für Zeile gedruckt, dann leuchtet es auf –
-/// erst danach übernimmt die normale Zustands-Animation (segeln, Flagge, anlegen).
-struct StagedMascot: View {
-    var size: CGFloat
-    /// Der Zustand nach dem Aufbau; bekommt den Zeitpunkt, zu dem der Aufbau fertig ist.
-    var then: (Date) -> Mascot.State
-    @State private var start = Date()
-    @State private var built = false
-    /// Für Probebilder: sofort fertig zeigen.
-    static var instant = false
-
-    var body: some View {
-        if built || Theme.calm || Self.instant {
-            Mascot(size: size, state: then(start.addingTimeInterval(1.0)))
-        } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 30)) { ctx in
-                let t = ctx.date.timeIntervalSince(start) - 0.28            // erst, wenn die Form fast steht
-                Mascot(size: size, state: .idle, printing: min(1, max(0, t / 0.4)), lit: t >= 0.5)
-            }
-            .task {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                built = true
-            }
-            .onAppear { start = Date() }
-        }
     }
 }
 
@@ -1784,7 +1447,7 @@ struct DeviceCard: View {
     }
 }
 
-/// „Claude ist fertig": Das Boot legt an, daneben steht in einem Satz, was erreicht wurde.
+/// „Claude ist fertig": ein Funke am Ring, daneben steht in einem Satz, was erreicht wurde.
 /// Text eines Fertig-Hinweises – überall gleich: Titel 13 halbfett, Statuszeile 11, Ergebnissatz 13.
 /// Gilt für Claudes Fertig-Karte (mit und ohne Ergebnissatz) und die Fertig-Mitteilung der Claude-App.
 struct FinishedText: View {
@@ -1810,7 +1473,7 @@ struct FinishedText: View {
         }
     }
 
-    /// Linke Spalte für Boot oder App-Symbol und Abstand zum Text – so beginnt der Text in jedem Hinweis an derselben Stelle.
+    /// Linke Spalte für Leuchtfeuer oder App-Symbol und Abstand zum Text – so beginnt der Text in jedem Hinweis an derselben Stelle.
     static let symbolWidth: CGFloat = 46
     static let symbolGap: CGFloat = 16
     static var textInset: CGFloat { symbolWidth + symbolGap }
@@ -1831,10 +1494,10 @@ struct DoneScene: View {
         HStack(alignment: .center, spacing: FinishedText.symbolGap) {
             Group {
                 if staged {
-                    // Erst wird das Boot gedruckt, dann fährt es einmal hinaus und legt wieder an.
-                    StagedMascot(size: 46) { ready in .arriving(since: ready) }
+                    // Erst zeichnet sich der Ring, dann blitzt einmal der Funke auf.
+                    StagedMascot(size: 46) { ready in .done(since: ready) }
                 } else {
-                    Mascot(size: 46, state: .arriving(since: session.doneAt ?? .distantPast))
+                    Mascot(size: 46, state: .done(since: session.doneAt ?? .distantPast))
                 }
             }
             .frame(width: FinishedText.symbolWidth)
@@ -2043,7 +1706,7 @@ struct DropTargets: View {
         let on = model.dropTarget == s.id
         let state = s.status == .working ? "arbeitet" : s.status == .waiting ? "wartet auf dich" : "fertig · " + Fmt.ago(s.doneAt ?? s.updated, now: model.now)
         return HStack(spacing: 8) {
-            Mascot(size: 26, state: s.status == .waiting ? .waiting : s.status == .working ? .sailing : .idle, lit: true)
+            Mascot(size: 26, state: s.status == .waiting ? .waiting : s.status == .working ? .working : .idle, lit: true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(s.project).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(on ? Theme.onIce : Theme.text).lineLimit(1)
                 Text(state).font(Theme.font(TypeScale.small)).foregroundStyle(on ? Theme.onIce.opacity(0.7) : Theme.faint).lineLimit(1)
@@ -2477,13 +2140,13 @@ struct ClaudeTile: View {
         return model.sessions.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
     }
 
-    /// Eine Bahn: links das Boot als Status, in der Mitte Projekt und Tätigkeit, rechts Strecke, Schritt und Laufzeit.
+    /// Eine Bahn: links das Leuchtfeuer als Status, in der Mitte Projekt und Tätigkeit, rechts Strecke, Schritt und Laufzeit.
     private func lane(_ s: ClaudeSession) -> some View {
         let waiting = s.status == .waiting
         let second = waiting ? (s.message.isEmpty ? "Wartet auf deine Eingabe." : s.message)
             : s.status == .working ? s.detail : (s.summary.isEmpty ? "" : s.summary)
         return HStack(alignment: .center, spacing: 12) {
-            Mascot(size: 25, state: s.status == .working ? .sailing : waiting ? .waiting : .idle)
+            Mascot(size: 25, state: s.status == .working ? .working : waiting ? .waiting : .idle, plan: Mascot.plan(s))
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text(s.project).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
@@ -2497,7 +2160,7 @@ struct ClaudeTile: View {
             Spacer(minLength: 8)
             if s.status == .working {
                 if s.planTotal > 1 {
-                    Course(done: s.planDone, total: s.planTotal).frame(width: 78, height: 12)
+                    PlanTrack(done: s.planDone, total: s.planTotal).frame(width: 78)
                     Text("\(min(s.planDone + 1, s.planTotal))/\(s.planTotal)").font(Theme.font(TypeScale.small)).monospacedDigit()
                         .foregroundStyle(Theme.muted).frame(width: 30, alignment: .trailing)
                 }
@@ -2529,7 +2192,7 @@ struct ClaudeTile: View {
     }
 
     private var info: String {
-        // Den Zustand zeigen Boot und Satz – hier steht nur, wie viele Sessions es gibt.
+        // Den Zustand zeigen Leuchtfeuer und Satz – hier steht nur, wie viele Sessions es gibt.
         return model.sessions.count > 1 ? "\(model.sessions.count) Sessions" : ""
     }
 
@@ -2541,14 +2204,14 @@ struct ClaudeTile: View {
         }
     }
 
-    /// Große Szene: Boot links, rechts Projekt + Satz, darunter was gerade läuft.
+    /// Große Szene: Leuchtfeuer links, rechts Projekt + Satz, darunter was gerade läuft.
     private func scene(_ s: ClaudeSession) -> some View {
-        sceneRow(s, boat: true)
+        sceneRow(s, ring: true)
     }
 
-    private func sceneRow(_ s: ClaudeSession, boat: Bool) -> some View {
+    private func sceneRow(_ s: ClaudeSession, ring: Bool) -> some View {
         HStack(alignment: .center, spacing: 16) {
-            if boat { Mascot(size: 54, state: s.status == .working ? .sailing : s.status == .waiting ? .waiting : .idle) }
+            if ring { Mascot(size: 54, state: s.status == .working ? .working : s.status == .waiting ? .waiting : .idle, plan: Mascot.plan(s)) }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Dot(color: s.status == .done ? Theme.faint : Theme.accent, pulsing: s.status != .done).id("\(s.id)-\(s.status)")
@@ -2563,9 +2226,9 @@ struct ClaudeTile: View {
                         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.raised))
                 }
                 Text(meta(s)).font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.faint).lineLimit(1)
-                // Mit Plan fährt ein kleines Boot die Strecke ab: Jeder erledigte Schritt bringt es dem Hafen näher.
+                // Mit Plan ein Abschnitt je Schritt; der Ring links schließt sich im selben Takt.
                 if s.status == .working, s.planTotal > 1 {
-                    Voyage(done: s.planDone, total: s.planTotal).frame(width: 300)
+                    PlanTrack(done: s.planDone, total: s.planTotal, thickness: 4).frame(width: 300)
                 }
             }
             Spacer(minLength: 0)
@@ -2582,10 +2245,10 @@ struct ClaudeTile: View {
         return parts.joined(separator: " · ")
     }
 
-    /// Weitere Sessions: eine Zeile mit kleinem Boot.
+    /// Weitere Sessions: eine Zeile mit kleinem Leuchtfeuer.
     private func row(_ s: ClaudeSession) -> some View {
         HStack(spacing: 8) {
-            Mascot(size: 25, state: s.status == .working ? .sailing : s.status == .waiting ? .waiting : .idle)
+            Mascot(size: 25, state: s.status == .working ? .working : s.status == .waiting ? .waiting : .idle, plan: Mascot.plan(s))
             Text(s.project).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text).lineLimit(1)
             Text(s.status == .working && !s.detail.isEmpty ? s.detail : sentence(s))
                 .font(Theme.font(TypeScale.small)).foregroundStyle(s.status == .waiting ? Theme.accent : Theme.muted).lineLimit(1)
@@ -2605,117 +2268,6 @@ struct ClaudeTile: View {
             }
         }
         .contentShape(Rectangle())
-    }
-}
-
-/// Die Strecke in klein, für die Bahnen: gestrichelte Wasserlinie, eine Boje je Schritt, ein heller Punkt für die Position.
-struct Course: View {
-    var done: Int
-    var total: Int
-
-    var body: some View {
-        Canvas { g, size in
-            let u: CGFloat = 2, y = (size.height - u).rounded()
-            let w = size.width - u
-            func dot(_ x: CGFloat, _ yy: CGFloat, _ c: Color, _ s: CGFloat = 2) {
-                g.fill(Path(CGRect(x: (x / u).rounded() * u, y: yy, width: s, height: s)), with: .color(c))
-            }
-            var x: CGFloat = 0
-            while x <= w { dot(x, y, Color.white.opacity(0.20)); x += 2 * u }
-            let n = max(total, 1)
-            if total <= 12 {
-                for step in 0...n {
-                    let bx = w * CGFloat(step) / CGFloat(n)
-                    let reached = step <= done
-                    dot(bx, y - u, reached ? Theme.accent : Color.white.opacity(0.38))
-                    dot(bx, y - 2 * u, reached ? Theme.accent : Color.white.opacity(0.38))
-                }
-            }
-            // Zurückgelegtes Stück und Position: mitten im laufenden Schritt.
-            let p = min(1, (CGFloat(min(done, total)) + (done >= total ? 0 : 0.5)) / CGFloat(n))
-            var fx: CGFloat = 0
-            while fx <= w * p { dot(fx, y, Theme.accent.opacity(0.85)); fx += u }
-            dot(w * p - u, y - 3 * u, Theme.text, 4); dot(w * p - u, y - u, Theme.text, 4)
-        }
-        .accessibilityLabel("Schritt \(min(done + 1, max(total, 1))) von \(total)")
-    }
-}
-
-/// Die Strecke eines Plans: Wasserlinie mit einer Boje je Schritt, rechts der Hafen. Das Boot steht dort,
-/// wo Claude gerade ist – mit jedem erledigten Schritt segelt es ein Stück weiter.
-struct Voyage: View {
-    var done: Int
-    var total: Int
-
-    private static let harbor = [
-        "..F....",
-        "..FF...",
-        "..M....",
-        "..M..B.",
-        "PPPPPPP",
-        "P.P.P.P",
-    ]
-
-    var body: some View {
-        GeometryReader { geo in
-            let u: CGFloat = 2, boat: CGFloat = 24
-            let hu: CGFloat = 2
-            let harborW = CGFloat(Self.harbor[0].count) * hu
-            let track = max(1, geo.size.width - boat - harborW - 6)
-            // Mitten im laufenden Schritt; nach dem letzten liegt das Boot am Hafen.
-            let progress = min(1, (CGFloat(min(done, total)) + (done >= total ? 0 : 0.5)) / CGFloat(max(total, 1)))
-            ZStack(alignment: .topLeading) {
-                TimelineView(.periodic(from: .now, by: 0.28)) { ctx in
-                    let frame = Probe.frame ?? (Theme.calm ? 0 : Int(ctx.date.timeIntervalSinceReferenceDate / 0.28))
-                    Canvas { g, size in
-                        let water = size.height - 3 * u
-                        func dot(_ x: CGFloat, _ y: CGFloat, _ c: Color) {
-                            g.fill(Path(CGRect(x: (x / u).rounded() * u, y: (y / u).rounded() * u, width: u, height: u)), with: .color(c))
-                        }
-                        // Wasserlinie: wandernde Punkte
-                        var x: CGFloat = 0
-                        var i = 0
-                        while x < size.width - harborW - 2 {
-                            if (i + frame) % 3 != 0 { dot(x, water, Color.white.opacity(0.22)) }
-                            x += u; i += 1
-                        }
-                        // Bojen: eine je Schritt, erledigte in Eisblau
-                        if total <= 14 {
-                            for step in 1..<total {
-                                let bx = boat / 2 + track * CGFloat(step) / CGFloat(total)
-                                let reached = step <= done
-                                dot(bx, water - u, reached ? Theme.accent : Color.white.opacity(0.4))
-                                dot(bx, water - 2 * u, reached ? Theme.accent : Color.white.opacity(0.4))
-                            }
-                        }
-                        // Hafen: Steg mit Mast und Fähnchen
-                        let hx = size.width - harborW, hy = water + u - CGFloat(Self.harbor.count - 1) * hu
-                        func block(_ x: CGFloat, _ y: CGFloat, _ c: Color) {
-                            g.fill(Path(CGRect(x: x, y: y, width: hu, height: hu)), with: .color(c))
-                        }
-                        for (r, row) in Self.harbor.enumerated() {
-                            for (c, ch) in row.enumerated() {
-                                let px = hx + CGFloat(c) * hu, py = hy + CGFloat(r) * hu
-                                switch ch {
-                                case "F": block(px, py, Theme.accent)
-                                case "M": block(px, py, Color.white.opacity(0.8))
-                                case "B": block(px, py, Color.white.opacity(0.6))
-                                case "P": block(px, py, Color.white.opacity(0.45))
-                                default: break
-                                }
-                            }
-                        }
-                    }
-                }
-                Mascot(size: boat, state: .sailing)
-                    .offset(x: track * progress, y: geo.size.height - boat - 1)
-                    // Gleitet ruhig zur nächsten Boje (ease-in-out 0,35 s, ohne Überschwingen); mit „Bewegung reduzieren“ springt es.
-                    .animation(Motion.size(Motion.ease), value: done)
-            }
-        }
-        .frame(height: 28)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Schritt \(min(done + 1, total)) von \(total)")
     }
 }
 

@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import ServiceManagement
 
-/// Das Einstellungsfenster: alles, was vorher in Untermenüs des Segelboot-Menüs verteilt war.
+/// Das Einstellungsfenster: alles, was vorher in Untermenüs des Menüleisten-Menüs verteilt war.
 /// Bewusst ein gewöhnliches Mac-Fenster mit Reitern – Einstellungen sollen vertraut aussehen, nicht wie die Insel.
 final class SettingsWindow {
     private var window: NSWindow?
@@ -180,8 +180,8 @@ private struct GeneralPane: View {
                 Text("Nach dem Umstellen läuft die Anzeige 20 Sekunden zur Ansicht an der Pille.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Das Boot") {
-                LabeledContent("Segelt, fährt die Strecke, Leuchtturm, Seegang, Gewitter, Anlegen") {
+            Section("Das Leuchtfeuer") {
+                LabeledContent("Arbeitet, Plan, braucht dich, Limit-Warnung, fertig") {
                     Button("Zustände vorführen") { model.runTour() }
                 }
             }

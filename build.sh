@@ -11,7 +11,7 @@ mkdir -p "$WORK"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp .build/release/Lotse "$APP/Contents/MacOS/Lotse"
-# App-Symbol (neu erzeugen: python3 scripts/make-icon.py)
+# App-Symbol (neu erzeugen: scripts/make-icon.sh nach dem Bauen)
 mkdir -p "$APP/Contents/Resources"
 [ -f Resources/Lotse.icns ] && cp Resources/Lotse.icns "$APP/Contents/Resources/Lotse.icns"
 [ -f Resources/Termin.wav ] && cp Resources/Termin.wav "$APP/Contents/Resources/Termin.wav"
