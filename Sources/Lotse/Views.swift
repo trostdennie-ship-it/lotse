@@ -2298,6 +2298,13 @@ enum UsageTone {
     static let redText = Color(red: 1.0, green: 0.54, blue: 0.50)
     /// Farbe für Zahl und Rest-Angabe (nur wenn knapp, sonst bleibt die Schrift neutral).
     static func textColor(_ percent: Double) -> Color { percent >= redFrom ? redText : color(percent) }
+    /// Rote Schrift am Dock bei hellem Aussehen: Auf hellem Glas trägt nur ein tiefes Rot.
+    static let deepRed = Color(red: 180 / 255, green: 0, blue: 20 / 255)
+    /// Dasselbe am Dock: Dort liegt die Schrift auf Glas statt auf der dunklen Karte, `redText` wirkt darauf blass und rosa.
+    /// Dunkel deshalb das Rot des Rings, hell das tiefe Rot. Gelb bleibt gleich.
+    static func dockTextColor(_ percent: Double, _ scheme: ColorScheme) -> Color {
+        percent >= redFrom ? (scheme == .dark ? red : deepRed) : color(percent)
+    }
     /// Knapp: dann färben sich auch Zahl und Rest-Angabe.
     static func tight(_ percent: Double) -> Bool { percent >= yellowFrom }
 }
