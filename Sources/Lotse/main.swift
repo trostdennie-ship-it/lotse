@@ -577,10 +577,10 @@ enum Demo {
             }
             return
         }
-        // Leuchtfeuer: `ring-sheet` = alle Zustände nebeneinander, `app-icon` = das App-Symbol in 1024 Pixeln (scripts/make-icon.sh).
-        if base == "ring-sheet" || base == "app-icon" {
-            let r = ImageRenderer(content: (base == "app-icon" ? AnyView(LotseSymbol.AppIconArt()) : AnyView(LotseSymbol.Sheet())).environment(\.colorScheme, .dark))
-            r.scale = base == "app-icon" ? 1 : 2
+        // Leuchtfeuer: alle Zustände nebeneinander
+        if base == "ring-sheet" {
+            let r = ImageRenderer(content: LotseSymbol.Sheet().environment(\.colorScheme, .dark))
+            r.scale = 2
             if let img = r.nsImage, let tiff = img.tiffRepresentation,
                let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
                 try? png.write(to: URL(fileURLWithPath: path))

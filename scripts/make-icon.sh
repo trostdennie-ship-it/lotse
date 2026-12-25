@@ -1,13 +1,13 @@
 #!/bin/sh
-# Schreibt Resources/Lotse-Symbol.png und Lotse.icns aus der Zeichnung in Mascot.swift. Vorher bauen: swift build -c release
+# Schreibt Resources/Lotse.icns aus Lotse-Symbol.png (mit Glaslinse) und Lotse-Symbol-klein.png (bis 64 Pixel: nur der Ring, sonst wird es Matsch).
 set -e
 cd "$(dirname "$0")/.."
-.build/release/Lotse --snapshot "$PWD/Resources/Lotse-Symbol.png" app-icon
 SET="$(mktemp -d)/Lotse.iconset"
 mkdir -p "$SET"
+bild() { if [ "$1" -le 64 ]; then SRC=Resources/Lotse-Symbol-klein.png; else SRC=Resources/Lotse-Symbol.png; fi; sips -z "$1" "$1" "$SRC" --out "$SET/$2.png" >/dev/null; }
 for s in 16 32 128 256 512; do
-    sips -z $s $s Resources/Lotse-Symbol.png --out "$SET/icon_${s}x${s}.png" >/dev/null
-    sips -z $((s * 2)) $((s * 2)) Resources/Lotse-Symbol.png --out "$SET/icon_${s}x${s}@2x.png" >/dev/null
+    bild $s "icon_${s}x${s}"
+    bild $((s * 2)) "icon_${s}x${s}@2x"
 done
 iconutil -c icns "$SET" -o Resources/Lotse.icns
 echo "Geschrieben: Resources/Lotse.icns"

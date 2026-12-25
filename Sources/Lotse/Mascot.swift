@@ -78,7 +78,7 @@ struct Mascot: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isImage)
-            .accessibilityLabel(label)
+            .accessibilityLabel(label + (sea == 0 ? "" : sea == 1 ? ", über 80 Prozent des 5-Stunden-Limits verbraucht" : ", über 95 Prozent des 5-Stunden-Limits verbraucht"))
             .accessibilityHidden(!spoken)
     }
 
@@ -212,8 +212,6 @@ struct LightRing: View, Animatable {
     var flash: Double = 0
     /// Stärke des Schlussmoments (klingt aus, wenn ihn ein neuer Zustand abbricht).
     var strength: Double = 1
-    /// Der auslaufende Lichtkreis des Schlussmoments; aus im App-Symbol, dort stünde er als zweiter Ring.
-    var wave = true
     /// Schimmer auf dem Plan-Ring; 0 im Standbild.
     var glint: Double = 1
     var work: Double = 0
@@ -260,9 +258,9 @@ struct LightRing: View, Animatable {
         let tone = RGB.accent.mix(.gold, gold)
         let power = (0.55 + 0.25 * work + 0.75 * wait + bump(flash, 0, 0.3, 1) * 0.9 * strength) * lit
 
-        let rd = mix(small ? 0.66 : 0.36, small ? 0.40 : 0.25, wait) * u        // Radius des Lichts
+        let rd = mix(small ? 0.66 : 0.44, small ? 0.40 : 0.30, wait) * u        // Radius des Lichts
         let ringed = max(work, d1) * (1 - wait)
-        let thick = max((small ? 0.24 : 0.13) * rd, 0.8)
+        let thick = max((small ? 0.24 : 0.17) * rd, 0.8)
         let inner = mix(mix(rd * Self.restInner, rd * 0.92, wait), rd - thick, ringed)
         let away = mix(mix(Self.restOffset, 0, max(work, d1)), 2.3, wait) * rd
         let hole = CGPoint(x: c.x + 0.74 * away, y: c.y - 0.67 * away)
@@ -273,11 +271,11 @@ struct LightRing: View, Animatable {
         // Lichthof: hört am Rand der Zeichenfläche auf, damit er nie abgeschnitten wirkt.
         let halo = (0.34 * (1 - work * 0.4) + 0.5 * wait) * lit
         if halo > 0.01 {
-            let falloff = small ? 5.0 : 7.0
+            let falloff = small ? 5.0 : 7.0, glow = tone.mix(warn, storm)   // sonst säumt das Blau des Lichthofs die Korona
             var stops: [Gradient.Stop] = [.init(color: tone.color(0), location: rd * 0.5 / u), .init(color: tone.color(halo * 0.55), location: rd / u)]
             for i in 1...6 {
                 let x = rd / u + (1 - rd / u) * Double(i) / 6
-                stops.append(.init(color: tone.color(halo * exp(-(x - rd / u) * falloff) * (1 - smooth(0.75, 1, x))), location: x))
+                stops.append(.init(color: glow.color(halo * exp(-(x - rd / u) * falloff) * (1 - smooth(0.75, 1, x))), location: x))
             }
             base.fill(circle(c, u), with: .radialGradient(Gradient(stops: stops), center: c, startRadius: 0, endRadius: u))
         }
@@ -324,7 +322,7 @@ struct LightRing: View, Animatable {
                 base.fill(Path(ellipseIn: box), with: .radialGradient(Gradient(colors: [RGB.cream.color(f), RGB.cream.color(0)]), center: p, startRadius: 0, endRadius: l))
             }
         }
-        let k = smooth(0.12, 0.95, flash), ripple = wave ? bump(flash, 0.12, 0.3, 0.95) * 0.35 * (1 - k) * strength : 0
+        let k = smooth(0.12, 0.95, flash), ripple = bump(flash, 0.12, 0.3, 0.95) * 0.35 * (1 - k) * strength
         if ripple > 0.01 { base.stroke(circle(c, mix(rd, u * 0.97, k)), with: .color(tone.color(ripple)), lineWidth: max(1, u * 0.05)) }
     }
 
@@ -373,28 +371,36 @@ struct LightRing: View, Animatable {
         }
     }
 
-    /// Korona ab 80 % des Limits (`\.sea` 1): ein flaches, ruhiges Band; ab 95 % (2) hohe Zungen.
-    /// Sie liegt mit einem dunklen Spalt außerhalb des Lichts, damit Ring, Punkt und Plan darunter lesbar bleiben.
+    /// Korona ab 80 % des Limits (`\.sea` 1): ein weiches, ruhiges Leuchten rundum; ab 95 % (2) Flammenzungen.
+    /// Mehrere Lagen, jede niedriger als die vorige: Am Ring ist das Leuchten am dichtesten, nach außen verliert es sich ohne Kante.
+    /// Nach innen ist es ausgestanzt, damit Ring, Punkt und Plan lesbar bleiben. In der Linse bleibt es innerhalb des Glases.
     private func corona(_ g: GraphicsContext, _ c: CGPoint, _ u: Double, _ rd: Double, _ tone: RGB, _ small: Bool, _ storm: Double) {
-        let r0 = rd + (small ? 0.06 : 0.05) * u, high = min(1, max(0, sea - 1))
-        let room = (small ? 0.26 : 0.30) * u
-        for layer in 0..<2 {
-            let s = Double(layer), k = 1 - s * 0.4
-            var p = Path()
-            for i in 0..<96 {
-                let a = Double(i) / 96 * 2 * .pi
-                let calm = 0.5 + 0.5 * sin(3 * a + time * 0.7 + s)
-                let wild = 0.5 + 0.28 * sin(7 * a + time * 1.5 + s) + 0.22 * sin(4 * a - time * 2.1 + s * 2)
-                let r = r0 + room * mix(0.34 + 0.10 * calm, 0.40 + 0.60 * wild, high) * k * storm
-                let q = CGPoint(x: c.x + cos(a) * r, y: c.y + sin(a) * r)
-                if i == 0 { p.move(to: q) } else { p.addLine(to: q) }
+        let high = min(1, max(0, sea - 1)), room = min(0.34, (small ? 0.93 : 0.73) - rd / u) * u, layers = 6
+        let heights: [Double] = (0..<72).map { i in
+            let a = Double(i) / 72 * 2 * .pi
+            let calm = 0.92 + 0.08 * sin(3 * a + time * 0.7)
+            // Ungleich hohe, ungleich breite Zungen: gleichmäßige läsen sich als Blume oder Zahnrad.
+            let lick = pow(0.5 + 0.5 * sin(8 * a + 1.2 * sin(2 * a - time * 0.8) + 0.7 * sin(3 * a + time * 1.3) + time * 0.9), 1.8)
+            let swell = 0.74 + 0.16 * sin(2 * a + time * 1.7) + 0.10 * sin(5 * a - time * 2.3)
+            return mix(calm, 0.30 + 0.70 * lick * swell, high)
+        }
+        g.drawLayer { l in
+            l.drawLayer { b in
+                b.addFilter(.blur(radius: u * mix(0.045, 0.055, high)))
+                for layer in 1...layers {
+                    let k = Double(layer) / Double(layers)
+                    var p = Path()
+                    for (i, h) in heights.enumerated() {
+                        let a = Double(i) / Double(heights.count) * 2 * .pi, q = rd + room * h * k * storm
+                        let at = CGPoint(x: c.x + cos(a) * q, y: c.y + sin(a) * q)
+                        if i == 0 { p.move(to: at) } else { p.addLine(to: at) }
+                    }
+                    p.closeSubpath()
+                    b.fill(p, with: .color(tone.color(mix(0.30, 0.36, high) * (1.25 - k) * storm)))
+                }
             }
-            p.closeSubpath()
-            // Das Loch macht der Verlauf: Ein Pfad mit ausgestanztem Kreis verlor beim Zeichnen stellenweise die Kantenglättung.
-            let end = r0 + room, edge = 0.35 / end
-            let fade = Gradient(stops: [.init(color: tone.color(0), location: r0 / end - edge), .init(color: tone.color(0.55 * storm), location: r0 / end + edge),
-                                        .init(color: tone.color(0.12 * storm), location: 1)])
-            g.fill(p, with: .radialGradient(fade, center: c, startRadius: 0, endRadius: end))
+            l.blendMode = .destinationOut
+            l.fill(circle(c, rd), with: .color(.black))
         }
     }
 }
@@ -462,41 +468,6 @@ enum LotseSymbol {
         img.isTemplate = true
         img.accessibilityDescription = "Lotse"
         return img
-    }
-
-    /// Das App-Symbol (1024 pt): der Ring mit Funke in der Glaslinse über dunklen Falten. `scripts/make-icon.sh` schreibt daraus `Lotse.icns`.
-    struct AppIconArt: View {
-        var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 185, style: .continuous)
-            ZStack {
-                Canvas { g, sz in
-                    g.fill(Path(CGRect(origin: .zero, size: sz)), with: .linearGradient(Gradient(colors: [Color(white: 0.09), Color(white: 0.03)]),
-                                                                                         startPoint: .zero, endPoint: CGPoint(x: 0, y: sz.height)))
-                    let w = Double(sz.width), h = Double(sz.height)
-                    for i in 0..<4 {
-                        let f = Double(i)
-                        var line = Path()
-                        for s in 0...100 {
-                            let x = Double(s) / 100, y = 0.16 + 0.23 * f + 0.12 * sin(x * (2.3 + 0.6 * f) + f * 2.1) - (x - 0.5) * (0.42 - 0.24 * f)
-                            let p = CGPoint(x: x * w, y: y * h)
-                            if s == 0 { line.move(to: p) } else { line.addLine(to: p) }
-                        }
-                        var area = line
-                        area.addLine(to: CGPoint(x: w, y: h * 1.4)); area.addLine(to: CGPoint(x: 0, y: h * 1.4)); area.closeSubpath()
-                        let top = Double(area.boundingRect.minY)
-                        g.fill(area, with: .linearGradient(Gradient(colors: [Color(red: 0.44, green: 0.38, blue: 0.32), Color(red: 0.13, green: 0.115, blue: 0.10), Color(white: 0.035)]),
-                                                           startPoint: CGPoint(x: w * 0.6, y: top), endPoint: CGPoint(x: w * 0.4, y: top + h * 0.62)))
-                        g.stroke(line, with: .color(Color(red: 0.95, green: 0.86, blue: 0.74).opacity(0.35)), lineWidth: 2)
-                    }
-                }
-                LightRing(size: 860, time: 0, flash: 0.27, wave: false)
-            }
-            .frame(width: 824, height: 824)
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 2))
-            .shadow(color: .black.opacity(0.4), radius: 12, y: 12)
-            .frame(width: 1024, height: 1024)
-        }
     }
 
     /// Kontaktbogen (Probebild `ring-sheet`): oben alle Zustände, darunter die vier Dauerzustände bei 80 % und 95 % des Limits,

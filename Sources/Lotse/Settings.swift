@@ -184,6 +184,8 @@ private struct GeneralPane: View {
                 LabeledContent("Arbeitet, Plan, braucht dich, Limit-Warnung, fertig") {
                     Button("Zustände vorführen") { model.runTour() }
                 }
+                Text("Gelber Schein: Vom 5-Stunden-Limit sind 80 % verbraucht. Rote Flammen: 95 %.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

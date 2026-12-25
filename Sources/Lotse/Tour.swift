@@ -46,7 +46,7 @@ extension IslandModel {
         step(5) { change { $0.planTotal = 0; $0.planDone = 0; $0.planStep = ""; $0.status = .waiting
                            $0.message = "3 von 6 · Claude braucht dich, das Leuchtfeuer kreist" } }
         // 4 · Limit ab 80 %: gelbe Korona
-        step(5) { limit(86); change { $0.status = .working; $0.message = ""; $0.detail = "4 von 6 · Limit bei 86 %, das Licht wird unruhig" } }
+        step(5) { limit(86); change { $0.status = .working; $0.message = ""; $0.detail = "4 von 6 · Limit bei 86 %, das Licht bekommt einen gelben Schein" } }
         // 5 · Limit ab 95 %: rote Korona
         step(6) { limit(97); change { $0.detail = "5 von 6 · Limit bei 97 %, es wird knapp" } }
         // 6 · Fertig: ein Funke am Ring
