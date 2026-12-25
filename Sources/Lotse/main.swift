@@ -283,10 +283,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             LayoutCheck.report(args.count > i + 1 ? args[i + 1].components(separatedBy: ",") : LayoutCheck.modes)
             exit(0)
         }
+        if args.contains("--dock-report") { DockCheck.report(); exit(0) }
         if args.contains("--dock-icon") { DockProbe.icon() }
         if let i = args.firstIndex(of: "--dock-probe") { DockProbe.run(args.count > i + 1 ? Int(args[i + 1]) ?? 5 : 5) }
         if args.contains("--selftest") {
-            let problems = IslandFlow.selfTest() + Risk.selfTest() + WindowSnap.selfTest() + ClaudeHooks.selfTest() + Leave.selfTest() + DockSpot.selfTest() + LipSpot.selfTest() + ResumePlan.selfTest() + UsageText.selfTest() + DockShelfLayout.selfTest() + DockEvent.selfTest() + SpotifyConnect.selfTest() + Sonos.selfTest() + RoomVolume.selfTest() + KnobTrack.selfTest() + LayoutCheck.selfTest()
+            let problems = IslandFlow.selfTest() + Risk.selfTest() + WindowSnap.selfTest() + ClaudeHooks.selfTest() + Leave.selfTest() + DockSpot.selfTest() + LipSpot.selfTest() + ResumePlan.selfTest() + UsageText.selfTest() + DockShelfLayout.selfTest() + DockEvent.selfTest() + SpotifyConnect.selfTest() + Sonos.selfTest() + RoomVolume.selfTest() + KnobTrack.selfTest() + LayoutCheck.selfTest() + DockCheck.selfTest()
             print(problems.isEmpty ? "Selbsttest: Insel-Abläufe, Risiko-Regeln, Einrast-Zonen, Claude-Hooks, Losgehen und Dock-Musik in Ordnung" : problems.joined(separator: "\n"))
             exit(problems.isEmpty ? 0 : 1)
         }
@@ -691,6 +692,15 @@ enum Demo {
             UsageLimit(label: "Woche", percent: usage.count > 1 ? usage[1] : 18, resets: now.addingTimeInterval(4.2 * 86400)),
             UsageLimit(label: "Woche (nur Fable)", percent: usage.count > 2 ? usage[2] : 14, resets: now.addingTimeInterval(4.2 * 86400)),
         ]
+        // LOTSE_USAGE_RESET_AT=3:00,11:00,11:00: alle drei Fenster werden morgen zu diesen Zeiten frei (die breitesten Zeilen).
+        if let at = ProcessInfo.processInfo.environment["LOTSE_USAGE_RESET_AT"] {
+            let morgen = Calendar.current.date(byAdding: .day, value: 1, to: now)!
+            for (i, t) in at.split(separator: ",").enumerated() where i < m.limits.count {
+                let hm = t.split(separator: ":").compactMap { Int($0) }
+                guard hm.count == 2 else { continue }
+                m.limits[i].resets = Calendar.current.date(bySettingHour: hm[0], minute: hm[1], second: 0, of: morgen)
+            }
+        }
         // LOTSE_USAGE_MISSING=5 Stunden: dieses Fenster fehlt (gerade abgelaufen).
         if let gone = ProcessInfo.processInfo.environment["LOTSE_USAGE_MISSING"] { m.limits.removeAll { $0.label == gone } }
         m.notices = [

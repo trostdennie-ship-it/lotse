@@ -11,8 +11,8 @@ struct DockSpot {
     static let width: CGFloat = 300
     /// Schmale Fassung, wenn neben dem Dock für die volle Breite kein Platz ist (eingebauter MacBook-Bildschirm).
     static let narrowWidth: CGFloat = 180
-    /// Die Nutzung zeigt drei Ringe (5 Stunden, Woche, Fable) mit je drei Zeilen – die brauchen mehr als 300 pt:
-    /// 3 × (Ring 36 + 8 + längste Zeile „frei Sa 11:00“ ≈ 64) + 2 × 12 + 2 × 16 Rand ≈ 380.
+    /// Die Nutzung zeigt drei Ringe (5 Stunden, Woche, Fable) mit je drei Zeilen, im breitesten Fall drei Mal „frei morgen 20:00“:
+    /// 3 × (Ring 36 + 8 + Zeile 84) + 2 × 12 Abstand + 2 × 16 Rand = 440.
     static let usageWidth: CGFloat = 440
     /// Ab dieser Breite zeigen die Widgets ihre volle Fassung.
     static func isNarrow(_ w: CGFloat) -> Bool { w < (width + narrowWidth) / 2 }
