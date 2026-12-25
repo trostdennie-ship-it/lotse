@@ -1520,7 +1520,9 @@ struct AskScene: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
-            if staged { StagedMascot(size: 60) { _ in .waiting } } else { Mascot(size: 60, state: .waiting) }
+            // Die Strahlen reichen bis an den Rand ihres Felds und haben keine Zeilenluft wie der Text daneben: um diese tiefer.
+            Group { if staged { StagedMascot(size: 60) { _ in .waiting } } else { Mascot(size: 60, state: .waiting) } }
+                .padding(.top, Raster.edge - Raster.textTop)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Dot(pulsing: true)
