@@ -106,8 +106,9 @@ struct UsageFit: Equatable {
     /// Schein über dem Ring: höchstens bis zum Rand der Pille, dort endet das Fenster.
     func air(height: CGFloat, narrow: Bool) -> CGFloat { max(0, (height - ring - (narrow && named ? Self.name : 0)) / 2) }
     /// Seitlicher Rand: breit wie über und unter dem Inhalt, höchstens 16 – mehr Platz lassen drei Mal „frei morgen 20:00“ nicht.
+    /// Mindestens 9, sonst kommt die letzte Zeile unten rechts der runden Ecke näher als 6 pt.
     func inset(height: CGFloat, narrow: Bool) -> CGFloat {
-        narrow ? 12 : min(16, DockSpot.inset(height: height, content: reset ? Self.threeLines : ring))
+        narrow ? 12 : max(9, min(16, DockSpot.inset(height: height, content: reset ? Self.threeLines : ring)))
     }
 }
 

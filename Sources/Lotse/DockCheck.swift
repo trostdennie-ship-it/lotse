@@ -53,6 +53,20 @@ import SwiftUI
         return Gaps(left: pt(x0) - pad, right: pad + width - pt(x1 + 1), top: pt(y0) - pad, bottom: pad + height - pt(y1 + 1))
     }
 
+    /// Kleinster Abstand des Inhalts zur Form der Pille samt runden Ecken: Um so viel lässt sie sich verkleinern, ohne ihn zu schneiden.
+    /// Das Rechteck allein sieht nicht, wenn eine Zeile unten in die Rundung läuft. −1 = steht über.
+    static func inside(_ p: LayoutCheck.Pixels, width: CGFloat, height: CGFloat, min level: Int) -> Double {
+        var pts: [CGPoint] = []
+        for y in 0..<p.h {      // je Zeile zählen nur die äußersten Punkte
+            guard let a = (0..<p.w).first(where: { ink(p, $0, y) >= level }), let b = (0..<p.w).last(where: { ink(p, $0, y) >= level }) else { continue }
+            pts += [a, b].map { CGPoint(x: (CGFloat($0) + 0.5) / scale - pad, y: (CGFloat(y) + 0.5) / scale - pad) }
+        }
+        let shape = RoundedRectangle(cornerRadius: DockSpot.radius(height: height), style: .continuous), box = CGRect(x: 0, y: 0, width: width, height: height)
+        func fits(_ d: Double) -> Bool { let c = shape.inset(by: d).path(in: box).cgPath; return pts.allSatisfy { c.contains($0) } }
+        guard fits(0) else { return -1 }
+        return stride(from: 0.25, through: Double(height) / 2 - 1, by: 0.25).prefix { fits($0) }.last ?? 0
+    }
+
     /// Zusammenhängende Stücke mit Inhalt; Lücken unter `gap` pt zählen als verbunden (Wortabstände).
     private static func runs(_ n: Int, gap: CGFloat, _ hit: (Int) -> Bool) -> [Range<Int>] {
         var out: [Range<Int>] = []
@@ -73,6 +87,7 @@ import SwiftUI
         var ring: Gaps, dot: Gaps, glow: Gaps
         var text: [Gaps]           // Zeilen von oben nach unten
         var center: Double         // Mitte des Inhalts gegen die Mitte der Pille, + = zu tief
+        var shape: Double, glowShape: Double   // Abstand zur gerundeten Form: Ringe und Schrift, Schein
         var between: Double        // kleinster Abstand zweier Spalten
     }
 
@@ -105,7 +120,8 @@ import SwiftUI
         for r in rows { if let g = gaps(still, width: w, height: h, min: 60, cols: t0.lowerBound..<t1.upperBound, rows: r) { text.append(g) } }
         guard let ring, let dot = join(dots), let glow = gaps(full, width: w, height: h, min: 5) else { return nil }
         let gapsBetween = zip(narrow ? cols : texts, narrow ? Array(cols.dropFirst()) : Array(rings.dropFirst())).map { Double($1.lowerBound - $0.upperBound) / Double(scale) }
-        return Result(solid: join([all, dot])!, ring: ring, dot: dot, glow: glow, text: text, center: (all.top - all.bottom) / 2, between: gapsBetween.min() ?? 0)
+        return Result(solid: join([all, dot])!, ring: ring, dot: dot, glow: glow, text: text, center: (all.top - all.bottom) / 2,
+                      shape: inside(still, width: w, height: h, min: 30), glowShape: inside(full, width: w, height: h, min: 5), between: gapsBetween.min() ?? 0)
     }
 
     private static func join(_ g: [Gaps]) -> Gaps? {
@@ -129,6 +145,8 @@ import SwiftUI
             let name = "Nutzung am Dock \(Int(h)) pt \(narrow ? "schmal" : "breit")"
             guard let r = measure(height: h, narrow: narrow, percent: [100, 100, 100]) else { out.append("\(name): nicht messbar"); continue }
             if r.solid.least < edge { out.append("\(name): Abstand links / rechts / oben / unten \(r.solid.text) pt, mindestens \(Int(edge))") }
+            if r.shape < edge { out.append("\(name): \(r.shape) pt bis zur runden Ecke, mindestens \(Int(edge))") }
+            if r.glowShape < 0 { out.append("\(name): Schein ragt über die runde Ecke") }
             if r.glow.least < 0 { out.append("\(name): Schein abgeschnitten, \(r.glow.text) pt") }
             if r.between < edge { out.append("\(name): Spalten nur \(r.between) pt auseinander") }
             // Mitte an Zeilen ohne Unterlänge („frei Mo 20:00“): von der Versalhöhe bis zur Grundlinie.
@@ -172,7 +190,7 @@ import SwiftUI
             guard let r = measure(height: h, narrow: narrow, percent: percent) else { print("\(label) \(Int(h)): nicht messbar"); continue }
             let c = measure(height: h, narrow: narrow, percent: percent, day: 3)?.center ?? .nan
             print("\(label) \(narrow ? "schmal" : "breit") \(Int(h))\talles \(r.solid.text)\tRing \(r.ring.text)\tPunkt \(r.dot.text)\tSchein \(r.glow.text)\t"
-                + r.text.enumerated().map { "Zeile\($0.offset + 1) \($0.element.text)" }.joined(separator: "\t") + "\tMitte \(c)\tSpalten \(r.between)")
+                + r.text.enumerated().map { "Zeile\($0.offset + 1) \($0.element.text)" }.joined(separator: "\t") + "\tForm \(r.shape) Schein \(r.glowShape)\tMitte \(c)\tSpalten \(r.between)")
         } } }
         for narrow in [false, true] { for h in heights {
             if let p = draw(DockUsageView(model: usage([], login: true), narrow: narrow), width: width(narrow), height: h),
