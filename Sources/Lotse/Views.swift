@@ -891,7 +891,7 @@ struct TopRow: View {
         HStack(spacing: 8) {
             if model.mode == .compact, !model.hasNotch, status.text.isEmpty, !Self.hasTrail(model) {
                 // Nichts zu melden: nur das Leuchtfeuer, mittig.
-                Mascot(size: 25, state: mood, plan: Mascot.plan(mood == .working ? workingForTrail : nil)).frame(maxWidth: .infinity)
+                Mascot(size: 25, state: mood, plan: Mascot.plan(mood == .working ? workingForTrail : nil), spoken: true).frame(maxWidth: .infinity)
             } else {
                 if model.hasNotch {
                     // Am Notch: zwei gleich breite Flügel, dazwischen die Aussparung. Was nicht in einen Flügel
@@ -934,7 +934,7 @@ struct TopRow: View {
             Cover(image: t.artwork, size: 16, radius: 4)
         } else if model.mode == .compact {
             // Das Leuchtfeuer ist die Statusanzeige der Ruhe-Pille: Punkt läuft um = Claude arbeitet, Strahlen = braucht dich.
-            Mascot(size: 25, state: mood, plan: Mascot.plan(mood == .working ? workingForTrail : nil))
+            Mascot(size: 25, state: mood, plan: Mascot.plan(mood == .working ? workingForTrail : nil), spoken: !claudeSaid)
         } else {
             Dot(color: s.color, pulsing: s.pulsing).id("\(s.pulsing)-\(model.mode == .peek)")
         }
@@ -954,6 +954,14 @@ struct TopRow: View {
         if !model.asks.isEmpty || model.sessions.contains(where: { $0.status == .waiting }) { return .waiting }
         if model.sessions.contains(where: { $0.status == .working }) { return .working }
         return .idle
+    }
+
+    /// VoiceOver erfährt Claudes Zustand schon aus dem Statustext oder rechts aus Schrittzahl und Laufzeit: Dann schweigt das Leuchtfeuer.
+    private var claudeSaid: Bool {
+        if status.text.hasPrefix("Claude") || status.text.contains("Sessions arbeiten") { return true }
+        if case .recording = model.recState { return false }
+        guard mood == .working, !model.discreet, model.unread == 0, !model.focusRunning, let s = workingForTrail else { return false }
+        return s.planTotal > 0 || s.startedAt != nil
     }
 
     private var tabs: some View {
@@ -2250,7 +2258,8 @@ struct ClaudeTile: View {
     /// Weitere Sessions: eine Zeile mit kleinem Leuchtfeuer.
     private func row(_ s: ClaudeSession) -> some View {
         HStack(spacing: 8) {
-            Mascot(size: 25, state: s.status == .working ? .working : s.status == .waiting ? .waiting : .idle, plan: Mascot.plan(s))
+            Mascot(size: 25, state: s.status == .working ? .working : s.status == .waiting ? .waiting : .idle, plan: Mascot.plan(s),
+                   spoken: s.status == .working && !s.detail.isEmpty)
             Text(s.project).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text).lineLimit(1)
             Text(s.status == .working && !s.detail.isEmpty ? s.detail : sentence(s))
                 .font(Theme.font(TypeScale.small)).foregroundStyle(s.status == .waiting ? Theme.accent : Theme.muted).lineLimit(1)

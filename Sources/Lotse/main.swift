@@ -111,6 +111,7 @@ final class IslandController {
         panel.contentView = host
         }
         model.releaseKeyboard = { [weak self] in self?.releaseKeyboard() }
+        RingSight.shared.watch(panel)
         reposition()
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main

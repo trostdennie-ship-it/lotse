@@ -17,7 +17,8 @@ enum Motion {
     /// Kleines, das an seinen neuen Platz gleitet (Griff des Lautstärkereglers). Mit „Bewegung reduzieren“ springt es.
     static var small: Animation? { reduced ? nil : .easeOut(duration: 0.2) }
 
-    /// Zustandswechsel des Leuchtfeuers (`Mascot`): dieselbe Form in Bewegung, jederzeit umkehrbar. Mit „Bewegung reduzieren“ springt es.
+    /// Zustandswechsel des Leuchtfeuers (`Mascot`): dieselbe Form in Bewegung, jederzeit umkehrbar. Mit „Bewegung reduzieren“ blendet
+    /// `Mascot` stattdessen in 0,2 s von Standbild zu Standbild (`fade`).
     static var morph: Animation? { reduced ? nil : .easeInOut(duration: 0.7) }
 
     /// Kleines, das an seinem Platz ein- oder ausblendet; bleibt auch mit „Bewegung reduzieren“.
