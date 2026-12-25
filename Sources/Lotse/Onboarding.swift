@@ -109,7 +109,7 @@ private struct OnboardingView: View {
             // Links: die Schritte mit ihrem Stand.
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
-                    Image(systemName: "sailboat.fill").foregroundStyle(Color.accentColor)
+                    Image(nsImage: LotseSymbol.menuBar()).foregroundStyle(Color.accentColor)
                     Text("Lotse").font(.system(size: 15, weight: .semibold))
                 }
                 .padding(.bottom, 14).padding(.leading, 8)
