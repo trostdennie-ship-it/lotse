@@ -569,7 +569,7 @@ enum Demo {
         if base == "dock-usage" || base == "dock-usage-login" {
             if base == "dock-usage-login" { m.limits = []; m.usageHint = "Nutzung: Claude Code im Terminal neu anmelden (claude, dann /login)." }
             let r = ImageRenderer(content: DockUsageView(model: m, narrow: narrow).frame(width: narrow ? DockSpot.narrowWidth : DockSpot.usageWidth, height: Demo.dockHeight).padding(24)
-                .background(dockBackdrop))
+                .background(dockBackdrop).environment(\.colorScheme, ProcessInfo.processInfo.environment["LOTSE_LIGHT"] == "1" ? .light : .dark))
             r.scale = dockScale
             if let img = r.nsImage, let tiff = img.tiffRepresentation,
                let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {

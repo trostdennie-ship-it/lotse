@@ -205,6 +205,15 @@ private func smooth(_ a: Double, _ b: Double, _ x: Double) -> Double {
 }
 private func bump(_ x: Double, _ a: Double, _ b: Double, _ c: Double) -> Double { smooth(a, b, x) * (1 - smooth(b, c, x)) }
 
+/// Der Lichtpunkt am Ende eines Bogens (Plan-Ring, Nutzungs-Ringe am Dock) und der Funke bei „fertig“:
+/// cremefarbener Kern, weicher Hof. `core` und `glow` sind Radien.
+func spark(_ g: GraphicsContext, _ p: CGPoint, core: Double, glow: Double, alpha: Double = 1) {
+    let s = Gradient(stops: [.init(color: RGB.cream.color(alpha), location: 0), .init(color: RGB.cream.color(alpha), location: core / glow * 0.7),
+                             .init(color: RGB.cream.color(alpha * 0.25), location: min(0.95, core / glow * 1.3)), .init(color: RGB.cream.color(0), location: 1)])
+    g.fill(Path(ellipseIn: CGRect(x: p.x - glow, y: p.y - glow, width: 2 * glow, height: 2 * glow)),
+           with: .radialGradient(s, center: p, startRadius: 0, endRadius: glow))
+}
+
 /// Alle Zustände als stufenlose Regler: SwiftUI führt sie beim Wechsel weich an ihr Ziel.
 struct LightRing: View, Animatable {
     var size: CGFloat
@@ -329,12 +338,6 @@ struct LightRing: View, Animatable {
         }
         let k = smooth(0.12, 0.95, flash), ripple = bump(flash, 0.12, 0.3, 0.95) * 0.35 * (1 - k) * strength
         if ripple > 0.01 { base.stroke(circle(c, mix(rd, u * 0.97, k)), with: .color(tone.color(ripple)), lineWidth: max(1, u * 0.05)) }
-    }
-
-    private func spark(_ g: GraphicsContext, _ p: CGPoint, core: Double, glow: Double, alpha: Double) {
-        let s = Gradient(stops: [.init(color: RGB.cream.color(alpha), location: 0), .init(color: RGB.cream.color(alpha), location: core / glow * 0.7),
-                                 .init(color: RGB.cream.color(alpha * 0.25), location: min(0.95, core / glow * 1.3)), .init(color: RGB.cream.color(0), location: 1)])
-        g.fill(circle(p, glow), with: .radialGradient(s, center: p, startRadius: 0, endRadius: glow))
     }
 
     /// Glaslinse mit doppelter Kante, oben links und unten rechts am hellsten.

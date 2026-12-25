@@ -109,19 +109,13 @@ struct DockUsageView: View {
 
     private func column(_ l: UsageLimit, narrow: Bool, pending: Bool = false) -> some View {
         let high = !pending && UsageTone.tight(l.percent)
-        let tint = UsageTone.color(l.percent)
+        let size: CGFloat = narrow ? 30 : 36
         let ring = ZStack {
-                // Ring innerhalb des Rahmens (inset 2): Die sichtbare Kante liegt genau auf dem Rahmen, nicht 2 pt davor.
-                Circle().inset(by: 2).stroke(DockInk.raised, lineWidth: 4)
-                if !pending {
-                    Circle().inset(by: 2).trim(from: 0, to: min(1, max(0.02, l.percent / 100)))
-                        .stroke(tint, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                }
+                UsageRing(size: size, percent: pending ? nil : l.percent)
                 Text(pending ? "–" : "\(Int(l.percent.rounded()))").font(Theme.font(TypeScale.small, .semibold)).monospacedDigit()
                     .foregroundStyle(high ? UsageTone.textColor(l.percent) : DockInk.primary)
             }
-        .frame(width: narrow ? 30 : 36, height: narrow ? 30 : 36)
+        .frame(width: size, height: size)
         return Group {
             if narrow {
                 // Schmal: drei Ringe nebeneinander, darunter nur der kurze Name.
@@ -153,6 +147,59 @@ struct DockUsageView: View {
             }
             .lineLimit(1)
             .fixedSize()     // nie abschneiden – die Breite des Widgets ist danach bemessen (`DockSpot.usageWidth`)
+    }
+}
+
+/// Ein Nutzungs-Ring in der Lichtsprache des Leuchtfeuers (`LightRing`): Am Ende des Bogens sitzt derselbe Lichtpunkt wie am
+/// Plan-Ring. Wird es knapp (ab 80 %), leuchtet der Ring ruhig nach außen, innen bleibt es frei für die Zahl. Nichts läuft dauernd.
+/// Punkt und Schein ragen über `size` hinaus, ohne Platz zu beanspruchen.
+private struct UsageRing: View {
+    var size: CGFloat
+    /// nil = kein Wert: nur die leere Bahn.
+    var percent: Double?
+
+    static let line: CGFloat = 4
+    /// So weit reicht der Schein über den Ring hinaus: bleibt in der Pille (Rand schmal 12, breit 16).
+    static let reach: CGFloat = 8
+    /// Radien des Lichtpunkts: Kern schmaler als der Strich, damit rundum Farbe stehen bleibt.
+    static let core = 1.7, glow = 4.8
+
+    var body: some View {
+        let share = min(1, max(0.02, (percent ?? 0) / 100))
+        let tint = UsageTone.color(percent ?? 0)
+        // Schein und Punkt liegen als Hintergrund und Overlay an, damit sie die Größe des Rings nicht verändern.
+        ZStack {
+            // Ring innerhalb des Rahmens: Die sichtbare Kante liegt genau auf dem Rahmen, nicht 2 pt davor.
+            Circle().inset(by: Self.line / 2).stroke(DockInk.raised, lineWidth: Self.line)
+            if percent != nil {
+                Circle().inset(by: Self.line / 2).trim(from: 0, to: share)
+                    .stroke(tint, style: StrokeStyle(lineWidth: Self.line, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+        }
+        .frame(width: size, height: size)
+        .background { halo(tint).opacity(UsageTone.tight(percent ?? 0) ? 1 : 0) }
+        .overlay {
+            // Gedreht statt versetzt: So wandert der Punkt mit dem Bogen auf der Bahn. Ist der Ring voll, gibt es kein Ende mehr.
+            Canvas { g, sz in spark(g, CGPoint(x: sz.width / 2, y: sz.height / 2), core: Self.core, glow: Self.glow) }
+                .frame(width: 2 * Self.glow, height: 2 * Self.glow)
+                .offset(y: Self.line / 2 - size / 2)
+                .rotationEffect(.degrees(360 * share))
+                .opacity(percent != nil && share < 1 ? 1 : 0)
+        }
+        .animation(Motion.content, value: percent)
+    }
+
+    /// Weicher Schein ab der Außenkante, läuft ohne Kante auf null aus; innen ausgespart.
+    private func halo(_ tint: Color) -> some View {
+        let r = size / 2, end = r + Self.reach, steps = 8
+        var stops: [Gradient.Stop] = [.init(color: tint.opacity(0), location: (r - 0.3) / end)]
+        for i in 0...steps {
+            let k = Double(i) / Double(steps)
+            stops.append(.init(color: tint.opacity(0.6 * (1 - k) * (1 - k)), location: (r + Self.reach * k) / end))
+        }
+        return Circle().fill(RadialGradient(gradient: Gradient(stops: stops), center: .center, startRadius: 0, endRadius: end))
+            .frame(width: 2 * end, height: 2 * end)
     }
 }
 
