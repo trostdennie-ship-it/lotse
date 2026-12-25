@@ -2,11 +2,11 @@ import SwiftUI
 import AppKit
 
 /// Lotses Leuchtfeuer: eine Lichtscheibe, davor eine dunkle Scheibe. Allein deren Lage erzählt, was Claude gerade tut:
-/// ruht = leicht versetzter Ring · arbeitet = Ring, ein heller Punkt läuft um · braucht dich = die Scheibe gibt das Licht
-/// frei, zwei Strahlen kreisen · fertig = ein Funke am Ring, genau einmal. Mit Plan schließt sich der Ring Schritt für Schritt,
+/// ruht = leicht versetzter Ring · arbeitet = Ring, ein heller Punkt läuft um · braucht dich = der Ring wird golden,
+/// Wellen laufen von ihm nach außen · fertig = ein Funke am Ring, genau einmal. Mit Plan schließt sich der Ring Schritt für Schritt,
 /// ein Schimmer läuft über das erledigte Stück. Jeder Wechsel ist dieselbe Form in Bewegung (`Motion.morph`), nie ein Bildtausch,
 /// und kehrt jederzeit vom aktuellen Stand um. Mit „Bewegung reduzieren“ blendet Standbild auf Standbild (`Motion.fade`).
-/// Bewusst keine Mondsichel: Die steht am Mac schon für „Nicht stören“.
+/// Der Ring bleibt immer ein Ring, auch mitten im Wechsel. Bewusst keine Mondsichel: Die steht am Mac schon für „Nicht stören“.
 struct Mascot: View {
     enum State: Equatable { case working, waiting, idle, done(since: Date) }
     struct Plan: Equatable {
@@ -212,7 +212,7 @@ struct LightRing: View, Animatable {
     var flash: Double = 0
     /// Stärke des Schlussmoments (klingt aus, wenn ihn ein neuer Zustand abbricht).
     var strength: Double = 1
-    /// Schimmer auf dem Plan-Ring; 0 im Standbild.
+    /// Schimmer auf dem Plan-Ring; 0 im Standbild, dann steht bei „braucht dich“ auch nur eine Welle.
     var glint: Double = 1
     var work: Double = 0
     var wait: Double = 0
@@ -237,6 +237,8 @@ struct LightRing: View, Animatable {
     /// Lage und Größe der dunklen Scheibe in Ruhe, in Anteilen des Rings (auch für die Menüleiste). Die schmalste Stelle bleibt bei 14 %,
     /// in der Menüleiste 1 pt: rundum ein Ring, keine Sichel.
     static let restOffset = 0.09, restInner = 0.77
+    /// Umlauf einer Welle bei „braucht dich“; die zweite folgt um die halbe Zeit versetzt.
+    static let wavePeriod = 2.1
 
     var body: some View {
         Canvas { ctx, sz in draw(ctx, sz) }
@@ -253,23 +255,26 @@ struct LightRing: View, Animatable {
         let c = CGPoint(x: sz.width / 2, y: sz.height / 2)
         let small = size < Self.lensFrom
         let d1 = smooth(0, 0.16, flash) * (1 - smooth(0.62, 1, flash)) * strength
-        let warn = RGB.yellow.mix(.red, sea - 1), storm = min(1, max(0, sea))
+        // „Braucht dich“ hat Vorrang: Die Korona tritt zurück, sonst verschwimmt sie mit den Wellen.
+        let warn = RGB.yellow.mix(.red, sea - 1), storm = min(1, max(0, sea)) * (1 - 0.7 * wait)
         let gold = max(wait, smooth(0, 0.1, flash) * (1 - smooth(0.8, 1, flash)) * strength)
         let tone = RGB.accent.mix(.gold, gold)
         let power = (0.55 + 0.25 * work + 0.75 * wait + bump(flash, 0, 0.3, 1) * 0.9 * strength) * lit
 
-        let rd = mix(small ? 0.66 : 0.44, small ? 0.40 : 0.30, wait) * u        // Radius des Lichts
-        let ringed = max(work, d1) * (1 - wait)
-        let thick = max((small ? 0.24 : 0.17) * rd, 0.8)
-        let inner = mix(mix(rd * Self.restInner, rd * 0.92, wait), rd - thick, ringed)
-        let away = mix(mix(Self.restOffset, 0, max(work, d1)), 2.3, wait) * rd
+        let rd = mix(small ? 0.66 : 0.44, small ? 0.50 : 0.42, wait) * u        // Radius des Lichts
+        let busy = max(work, d1) * (1 - wait)                                    // Punkt, Schweif und Plan
+        let ringed = min(1, max(work, d1) + wait)                                // rundum gleich dick
+        let thick = mix(max((small ? 0.24 : 0.17) * rd, 0.8), max((small ? 0.15 : 0.068) * u, 0.8), wait)
+        let inner = mix(rd * Self.restInner, rd - thick, ringed)
+        let away = mix(Self.restOffset, 0, ringed) * rd
         let hole = CGPoint(x: c.x + 0.74 * away, y: c.y - 0.67 * away)
         let turn = time * 2.3                                                    // Umlauf im Uhrzeigersinn, 2,7 s
 
         if !small { lens(base, c, u, tone, power) }
 
         // Lichthof: hört am Rand der Zeichenfläche auf, damit er nie abgeschnitten wirkt.
-        let halo = (0.34 * (1 - work * 0.4) + 0.5 * wait) * lit
+        let beat = 1 + 0.18 * cos(time / Self.wavePeriod * 4 * .pi) * glint      // im Takt der Wellen
+        let halo = mix(0.34 * (1 - work * 0.4), 0.46 * beat, wait) * lit
         if halo > 0.01 {
             let falloff = small ? 5.0 : 7.0, glow = tone.mix(warn, storm)   // sonst säumt das Blau des Lichthofs die Korona
             var stops: [Gradient.Stop] = [.init(color: tone.color(0), location: rd * 0.5 / u), .init(color: tone.color(halo * 0.55), location: rd / u)]
@@ -280,11 +285,11 @@ struct LightRing: View, Animatable {
             base.fill(circle(c, u), with: .radialGradient(Gradient(stops: stops), center: c, startRadius: 0, endRadius: u))
         }
         if storm > 0.01 { corona(base, c, u, rd, warn, small, storm) }
-        if wait > 0.01 { beams(base, c, u, rd, tone.mix(.cream, 0.45), small) }
+        if wait > 0.01 { waves(base, c, rd, to: (small ? 0.97 : 0.70) * u, thick, tone.mix(.cream, 0.25)) }
 
         // Das Licht selbst, die dunkle Scheibe stanzt es aus.
         let steps = 60
-        let core = RGB.cream.mix(tone, mix(0.42, 0.30, ringed) * (1 - wait * 0.6)).mix(warn, storm * 0.10)
+        let core = RGB.cream.mix(tone, mix(mix(0.42, 0.30, ringed), 0.55, wait)).mix(warn, storm * 0.10)
         let shade = RGB.grey.mix(core, lit)
         let stops: [Gradient.Stop] = (0...steps).map { i in
             let at = Double(i) / Double(steps)
@@ -294,7 +299,7 @@ struct LightRing: View, Animatable {
             let done = min(1, plan * 60) * (1 - smooth(plan, plan + 1 / Double(steps), at))
             let shine = pow(0.5 + 0.5 * cos(at * 2 * .pi - turn), 5) * glint
             let rest = 0.20 + mix(0.32, 0.12, smooth(0, 0.2, plan)) * shine
-            l = mix(l, mix(rest, 1 - 0.32 * glint + 0.32 * shine, done), planned * ringed)
+            l = mix(l, mix(rest, 1 - 0.32 * glint + 0.32 * shine, done), planned * busy)
             return .init(color: shade.color(at <= printing ? l : 0), location: at)
         }
         base.drawLayer { g in
@@ -345,29 +350,15 @@ struct LightRing: View, Animatable {
         g.stroke(circle(c, r - u * 0.075), with: rim(0.22), lineWidth: max(0.5, u * 0.025))
     }
 
-    /// Zwei Kegel kreisen, wie ein Leuchtfeuer von oben gesehen. Mehrere Lagen ergeben weiche Kanten.
-    private func beams(_ g: GraphicsContext, _ c: CGPoint, _ u: Double, _ rd: Double, _ tone: RGB, _ small: Bool) {
-        let a0 = time * 1.15
-        for layer in 0..<7 {
-            let k = 1 - Double(layer) * 0.135
-            // Läuft weich aus und ist am Rand der Zeichenfläche ganz weg, damit nirgends eine Schnittkante steht.
-            let from = min(0.9, rd * 1.2 / u), peak = small ? 0.24 : 0.19
-            var stops: [Gradient.Stop] = [.init(color: tone.color(0), location: rd * 0.8 / u)]
-            for i in 0...6 {
-                let x = Double(i) / 6
-                stops.append(.init(color: tone.color(peak * wait * pow(1 - x, 1.4)), location: from + (0.98 - from) * x))
-            }
-            let fade = Gradient(stops: stops)
-            for side in 0..<2 {
-                let a = a0 + Double(side) * .pi, x = cos(a), y = sin(a), near = 0.05 * u * k, far = 0.20 * u * k
-                var p = Path()
-                p.move(to: CGPoint(x: c.x - y * near, y: c.y + x * near))
-                p.addLine(to: CGPoint(x: c.x + x * u - y * far, y: c.y + y * u + x * far))
-                p.addLine(to: CGPoint(x: c.x + x * u + y * far, y: c.y + y * u - x * far))
-                p.addLine(to: CGPoint(x: c.x + y * near, y: c.y - x * near))
-                p.closeSubpath()
-                g.fill(p, with: .radialGradient(fade, center: c, startRadius: 0, endRadius: u))
-            }
+    /// „Braucht dich“: Zwei Wellen lösen sich vom Ring, werden nach außen langsamer, dünner und blasser. Im Standbild steht eine.
+    private func waves(_ g: GraphicsContext, _ c: CGPoint, _ rd: Double, to most: Double, _ thick: Double, _ tone: RGB) {
+        let t = time / Self.wavePeriod
+        for p in glint > 0 ? [t, t + 0.5].map({ $0 - $0.rounded(.down) }) : [0.4] {
+            let r = rd + (most - rd) * (1 - (1 - p) * (1 - p))
+            let alpha = 0.85 * pow(1 - p, 1.2) * smooth(0, 0.08, p) * wait * lit
+            let width = thick * (1 - 0.55 * p)
+            // Der Rand des Strichs, nicht seine Mitte, liegt auf dem Radius: So löst sich die Welle bündig vom Ring.
+            g.stroke(circle(c, r - width / 2), with: .color(tone.color(alpha)), lineWidth: width)
         }
     }
 

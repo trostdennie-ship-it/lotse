@@ -933,7 +933,7 @@ struct TopRow: View {
         if model.mode == .compact, let t = model.track, t.isPlaying, !s.pulsing {
             Cover(image: t.artwork, size: 16, radius: 4)
         } else if model.mode == .compact {
-            // Das Leuchtfeuer ist die Statusanzeige der Ruhe-Pille: Punkt läuft um = Claude arbeitet, Strahlen = braucht dich.
+            // Das Leuchtfeuer ist die Statusanzeige der Ruhe-Pille: Punkt läuft um = Claude arbeitet, goldene Wellen = braucht dich.
             Mascot(size: 25, state: mood, plan: Mascot.plan(mood == .working ? workingForTrail : nil), spoken: !claudeSaid)
         } else {
             Dot(color: s.color, pulsing: s.pulsing).id("\(s.pulsing)-\(model.mode == .peek)")
@@ -1238,7 +1238,7 @@ struct PeekView: View {
         HStack(alignment: .top, spacing: FinishedText.symbolGap) {
             Group {
                 if notice.kind == .claude {
-                    // „Claude braucht dich" / „hat eine Frage": das Leuchtfeuer mit kreisenden Strahlen.
+                    // „Claude braucht dich" / „hat eine Frage": das Leuchtfeuer mit goldenen Wellen.
                     StagedMascot(size: 42) { _ in notice.title.contains("braucht") ? .waiting : .idle }
                 } else {
                     // Die Kachel hat keine Zeilenluft wie der Text daneben: um diese tiefer, dann stehen beide auf `edge`.
@@ -1528,9 +1528,7 @@ struct AskScene: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
-            // Die Strahlen reichen bis an den Rand ihres Felds und haben keine Zeilenluft wie der Text daneben: um diese tiefer.
             Group { if staged { StagedMascot(size: 60) { _ in .waiting } } else { Mascot(size: 60, state: .waiting) } }
-                .padding(.top, Raster.edge - Raster.textTop)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Dot(pulsing: true)
