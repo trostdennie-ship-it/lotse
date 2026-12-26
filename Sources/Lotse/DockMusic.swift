@@ -310,6 +310,10 @@ enum DockInk {
     static let primary = Color.primary
     static let secondary = Color.secondary
     static let faint = Color.primary.opacity(0.45)
+    /// Nebentexte der Pillen am Dock. Ihr Glas ist so hell wie das Hintergrundbild, `secondary` und `faint` gehen dort unter
+    /// (gemessen 2,4 und 1,8 : 1). Rangfolge: Titel, „noch …“ (`second`), „frei …“ (`third`, dazu kleiner).
+    static let second = Color.primary.opacity(0.9)
+    static let third = Color.primary.opacity(0.8)
     static let raised = Color.primary.opacity(0.14)
 }
 

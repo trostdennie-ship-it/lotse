@@ -115,12 +115,12 @@ struct DockEventView: View {
                             let l = DockEvent.line(e, now: model.now)
                             // Schmal reicht bei Einträgen über Tage das Ende („bis 3. Jan.“).
                             Text(narrow ? DockEvent.narrowLine(e, l.text) : l.text).font(Theme.font(TypeScale.small)).monospacedDigit()
-                                .foregroundStyle(l.urgent ? Theme.accent : DockInk.secondary)
+                                .foregroundStyle(l.urgent ? Theme.accent : DockInk.second)
                         }
                         .lineLimit(1)
                     } else {
                         Text(model.calendarDenied ? "Kein Kalenderzugriff" : "Heute nichts mehr")
-                            .font(Theme.font(TypeScale.small)).foregroundStyle(DockInk.secondary)
+                            .font(Theme.font(TypeScale.small)).foregroundStyle(DockInk.second)
                     }
                 }
                 .opacity(hovered == "body" ? 1 : 0.92)
@@ -146,7 +146,7 @@ struct DockEventView: View {
     private var dayBlock: some View {
         VStack(spacing: -3) {
             Text(Self.weekday.string(from: model.now).uppercased().replacingOccurrences(of: ".", with: ""))
-                .font(Theme.font(TypeScale.caption, .medium)).foregroundStyle(DockInk.secondary)
+                .font(Theme.font(TypeScale.caption, .medium)).foregroundStyle(DockInk.second)
             Text("\(Calendar.current.component(.day, from: model.now))")
                 .font(Theme.font(TypeScale.display, .light)).monospacedDigit().foregroundStyle(DockInk.primary)
         }

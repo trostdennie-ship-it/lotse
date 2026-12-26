@@ -131,11 +131,11 @@ struct DockUsageView: View {
         return HStack(spacing: !login ? 0 : narrow ? 6 : 14) {
             if login {
                 Image(systemName: "gauge.with.dots.needle.33percent").font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(DockInk.secondary)
+                    .foregroundStyle(DockInk.second)
                 VStack(alignment: .leading, spacing: 4) {
                     if height >= UsageFit.loginHeight { Text("Claude-Nutzung").font(Theme.font(TypeScale.body, .medium)).foregroundStyle(DockInk.primary) }
                     Text("Claude Code neu anmelden")
-                        .font(Theme.font(TypeScale.small)).foregroundStyle(DockInk.secondary)
+                        .font(Theme.font(TypeScale.small)).foregroundStyle(DockInk.second)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)
@@ -189,14 +189,14 @@ struct DockUsageView: View {
                 Text(UsageText.short(l.label)).font(Theme.font(12, .medium)).foregroundStyle(DockInk.primary).fixedSize()
                 Group {
                     Text(pending ? "noch – %" : "noch \(UsageText.left(l.percent)) %").font(Theme.font(TypeScale.small)).monospacedDigit()
-                        .foregroundStyle(DockInk.secondary)
+                        .foregroundStyle(DockInk.second)
                     if !reset {
                         EmptyView()
                     } else if pending {
                         // So breit wie die spätere Zeile „frei 19:09“ / „frei Fr 21:33“: Die Ringe bleiben stehen.
-                        Text(l.label == "5 Stunden" ? "frei –:––" : "frei –– –:––").font(Theme.font(TypeScale.caption)).foregroundStyle(DockInk.faint)
+                        Text(l.label == "5 Stunden" ? "frei –:––" : "frei –– –:––").font(Theme.font(TypeScale.caption)).foregroundStyle(DockInk.third)
                     } else if let r = l.resets {
-                        Text(UsageText.reset(r, now: model.now)).font(Theme.font(TypeScale.caption)).foregroundStyle(DockInk.faint)
+                        Text(UsageText.reset(r, now: model.now)).font(Theme.font(TypeScale.caption)).foregroundStyle(DockInk.third)
                     }
                 }
             }
