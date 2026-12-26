@@ -1161,7 +1161,7 @@ final class MusicSource {
                 guard self.model.spotifyRemote != nil else { return }
                 self.model.spotifyRemote = nil
                 log("Spotify: spielt nicht mehr auf einem anderen Gerät")
-                if self.running { self.model.track?.isPlaying = false; self.refresh() } else { self.model.track = nil }
+                if self.running { self.model.track?.setPlaying(false); self.refresh() } else { self.model.track = nil }
             case .remote(let r): self.show(r)
             }
         }

@@ -458,6 +458,42 @@ enum LipSpot {
         check("Fortschritt über das Ende", t.progress(at: t0.addingTimeInterval(1000)) == 1)
         t.duration = nil
         check("Fortschritt ohne Länge", t.progress(at: t0) == nil)
+        out += clockTest()
+        return out
+    }
+
+    /// Lauf des Balkens, 60 Bilder je Sekunde gerechnet: nie rückwärts, kleine Abweichungen weich, Pause steht, Spulen springt.
+    private static func clockTest() -> [String] {
+        var out: [String] = []
+        func check(_ name: String, _ ok: Bool) { if !ok { out.append("Musik-Lippe: " + name) } }
+        let t0 = Date(timeIntervalSince1970: 0)
+        func at(_ s: Double) -> Date { t0.addingTimeInterval(s) }
+        for d in [0.8, -0.8, 1.5, -1.5] {
+            var t = Track(title: "A", artist: "", isPlaying: true, position: 60, duration: 240, positionAt: t0)
+            var c = LipClock(t, now: t0)
+            t.position = 62 + d; t.positionAt = at(2)
+            var last = 60.0, least = 9.0, most = 0.0
+            for i in 1...720 {
+                if i == 120 { c.update(t, now: at(2)) }
+                let s = c.seconds(at: at(Double(i) / 60)) ?? -1
+                least = min(least, s - last); most = max(most, s - last); last = s
+            }
+            check("Abweichung \(d) s zuckt (\(least * 60) … \(most * 60)-fach)", least * 60 > 0.74 && most * 60 < 1.26 && c.jumps == 0)
+            check("Abweichung \(d) s nicht ausgeglichen", abs(last - 72 - d) < 0.001)
+        }
+        var t = Track(title: "A", artist: "", isPlaying: true, position: 60, duration: 240, positionAt: t0)
+        var c = LipClock(t, now: t0)
+        t.setPlaying(false, now: at(5)); c.update(t, now: at(5))
+        check("Pause hält nicht", t.position == 65 && c.seconds(at: at(5)) == 65 && c.seconds(at: at(50)) == 65)
+        t.position = 65.3; t.positionAt = at(5.5); c.update(t, now: at(5.5))
+        check("Meldung in der Pause verschiebt", abs((c.seconds(at: at(9)) ?? 0) - 65) < 0.001)
+        t.setPlaying(true, now: at(50)); c.update(t, now: at(50))
+        check("Weiter springt", abs((c.seconds(at: at(50)) ?? 0) - 65) < 0.001 && c.jumps == 0)
+        t.position = 100; t.positionAt = at(60); c.update(t, now: at(60))
+        check("Spulen", c.seconds(at: at(60)) == 100 && c.jumps == 1)
+        t.title = "B"; t.position = 100; c.update(t, now: at(60))
+        check("neuer Titel", c.jumps == 2)
+        check("über das Ende", c.seconds(at: at(1000)) == 240)
         return out
     }
 }
@@ -465,9 +501,17 @@ enum LipSpot {
 extension Track {
     /// Anteil des Titels, der gespielt ist (0…1), oder nil, wenn die Länge fehlt (Sonos).
     func progress(at now: Date) -> Double? {
-        guard let d = duration, d > 0, let p = position else { return nil }
-        let cur = p + (isPlaying ? now.timeIntervalSince(positionAt) : 0)
-        return min(max(cur / d, 0), 1)
+        guard let d = duration, d > 0, let s = seconds(at: now) else { return nil }
+        return min(max(s / d, 0), 1)
+    }
+
+    /// Gemeldete Stelle, weitergerechnet bis `now` (Sekunden).
+    func seconds(at now: Date) -> Double? { position.map { $0 + (isPlaying ? now.timeIntervalSince(positionAt) : 0) } }
+
+    /// Pause oder Weiter, bevor die Quelle antwortet: Die Stelle bleibt, wo sie gerade ist.
+    mutating func setPlaying(_ on: Bool, now: Date = Date()) {
+        guard on != isPlaying else { return }
+        position = seconds(at: now); positionAt = now; isPlaying = on
     }
 }
 
@@ -711,9 +755,105 @@ struct MusicLipShape: View {
     }
 }
 
+/// Wo der Balken gerade steht. Rechnet aus Startstelle und verstrichener Zeit, nicht aus gerundeten Sekunden. Meldet die Quelle
+/// eine etwas andere Stelle (bis `soft`), läuft er so lange ein Viertel schneller oder langsamer, bis es passt – nie rückwärts.
+/// Größere Sprünge (gespult, neuer Titel) gelten sofort. In der Pause steht er genau dort, wo er war.
+struct LipClock: Equatable {
+    static let soft = 1.5, rate = 0.25
+
+    private(set) var song: String
+    private(set) var duration: Double?
+    private(set) var playing: Bool
+    /// Zählt die Sprünge: Dort blendet der Balken über, statt zu wandern.
+    private(set) var jumps = 0
+    private var base: Double?          // gemeldete Stelle zum Zeitpunkt `at`
+    private var at: Date
+    private var offset = 0.0           // so weit steht der Balken noch vor (+) oder hinter (−) der gemeldeten Stelle
+
+    init(_ t: Track, now: Date = Date()) {
+        song = t.title + "\n" + t.artist; duration = t.duration; playing = t.isPlaying
+        base = t.seconds(at: now); at = now
+    }
+
+    mutating func update(_ t: Track, now: Date = Date()) {
+        var next = LipClock(t, now: now)
+        next.jumps = jumps
+        if next.song == song, let old = seconds(at: now), let new = next.base, abs(old - new) <= Self.soft { next.offset = old - new }
+        else { next.jumps += 1 }
+        self = next
+    }
+
+    /// Angezeigte Stelle in Sekunden, nil ohne gemeldete Stelle (Sonos).
+    func seconds(at now: Date) -> Double? {
+        guard let base else { return nil }
+        let dt = playing ? max(0, now.timeIntervalSince(at)) : 0
+        let rest = max(0, abs(offset) - Self.rate * dt) * (offset < 0 ? -1 : 1)
+        return min(max(base + dt + rest, 0), duration ?? .infinity)
+    }
+
+    func progress(at now: Date) -> Double? {
+        guard let d = duration, d > 0, let s = seconds(at: now) else { return nil }
+        return s / d
+    }
+}
+
+/// Fortschritt und Zeiten der Musik-Lippe. Läuft nur, solange das Menü offen ist (sonst gibt es die Ansicht nicht) und Musik
+/// spielt; der Balken wandert dabei höchstens 2 pt je Sekunde, `fps` Bilder reichen für einen ruhigen Lauf.
+struct LipTimeline: View {
+    var track: Track
+    @State private var clock: LipClock
+    @State private var start = Date()
+    static let fps = 20.0
+
+    init(track: Track) { self.track = track; _clock = State(initialValue: LipClock(track)) }
+
+    private struct Key: Equatable { var title, artist: String; var playing: Bool; var position, duration: Double?; var at: Date }
+
+    var body: some View {
+        Group {
+            if Motion.reduced {     // ein ruhiger Schritt je Sekunde; `.animation` hielte so lange Abstände nicht ein
+                TimelineView(.periodic(from: start, by: 1)) { ctx in content(ctx.date) }
+            } else {
+                TimelineView(.animation(minimumInterval: 1 / Self.fps, paused: !clock.playing)) { ctx in content(ctx.date) }
+            }
+        }
+        .onChange(of: Key(title: track.title, artist: track.artist, playing: track.isPlaying, position: track.position,
+                          duration: track.duration, at: track.positionAt)) { _, _ in
+            var next = clock
+            next.update(track)
+            if next.jumps == clock.jumps { clock = next } else { withAnimation(Motion.fade) { clock = next } }
+        }
+    }
+
+    private func content(_ now: Date) -> some View {
+        VStack(spacing: LipSpot.barToTimes) {
+            LipProgress(progress: clock.progress(at: now), playing: clock.playing)
+                .id(clock.jumps).transition(.opacity)
+            LipTimes(played: clock.seconds(at: now).map { Int($0.rounded()) }, total: clock.duration.map { Int($0.rounded()) })
+                .transaction { $0.animation = nil }
+        }
+    }
+}
+
+/// Gespielt und übrig. Eigene Ansicht mit ganzen Sekunden: Sie zeichnet nur neu, wenn sich eine Zahl ändert, und beide
+/// Zeiten wechseln im selben Augenblick.
+private struct LipTimes: View {
+    var played: Int?, total: Int?
+    var body: some View {
+        HStack {
+            Text(MusicLipMenu.clock(total == nil ? nil : played.map(Double.init)))
+            Spacer(minLength: 0)
+            Text(MusicLipMenu.clock(played.flatMap { p in total.map { Double(max(0, $0 - p)) } }, minus: true))
+        }
+        .font(Theme.font(TypeScale.caption, .medium)).monospacedDigit().foregroundStyle(DockInk.secondary)
+        .frame(height: LipSpot.timesHeight)
+    }
+}
+
 /// Fortschritt des Titels in der Lichtsprache der Nutzungs-Ringe: Am Ende des gefüllten Teils sitzt derselbe Lichtpunkt (`spark`)
 /// in einem weichen Schein. Kein Griff: Der Kern ist schmaler als der Balken, ohne Rand und Schatten. Er wandert nur mit dem
 /// Fortschritt; in der Pause wird er blasser. Punkt und Schein ragen über den Balken hinaus, ohne Platz zu beanspruchen.
+/// Gezeichnet statt angeordnet: Rahmen und Versatz rundet SwiftUI auf ganze Pixel, das Ende würde dann in Rucken wandern.
 struct LipProgress: View {
     /// nil = Länge unbekannt (Sonos): blasse, leere Bahn ohne Licht.
     var progress: Double?
@@ -725,33 +865,35 @@ struct LipProgress: View {
 
     var body: some View {
         let h = LipSpot.barHeight
-        GeometryReader { g in
-            // Nie kürzer als hoch: Sonst wäre das Ende kein Halbkreis, und das Licht stünde neben dem Balken.
-            let end = max(h, g.size.width * (progress ?? 0))
-            Capsule().fill(DockInk.raised)
-                .overlay(alignment: .leading) {
-                    if progress != nil { Capsule().fill(Theme.accent).frame(width: end) }
-                }
-                .overlay(alignment: .topLeading) {
-                    if progress != nil {
-                        Canvas { c, sz in
-                            let m = CGPoint(x: sz.width / 2, y: sz.height / 2)
-                            let halo = Gradient(stops: [.init(color: Theme.accent.opacity(0.55), location: 0), .init(color: Theme.accent.opacity(0.28), location: 0.4),
-                                                        .init(color: Theme.accent.opacity(0.08), location: 0.72), .init(color: Theme.accent.opacity(0), location: 1)])
-                            c.fill(Path(ellipseIn: CGRect(origin: .zero, size: sz)), with: .radialGradient(halo, center: m, startRadius: 0, endRadius: Self.reach))
-                            spark(c, m, core: Self.core, glow: Self.glow)
-                        }
-                        .frame(width: 2 * Self.reach, height: 2 * Self.reach)
-                        .opacity(playing ? 1 : Self.paused)
-                        .animation(Motion.fade, value: playing)
-                        .offset(x: end - h / 2 - Self.reach, y: h / 2 - Self.reach)
-                        .allowsHitTesting(false)
+        // Nie kürzer als hoch: Sonst wäre das Ende kein Halbkreis, und das Licht stünde neben dem Balken.
+        func end(_ width: CGFloat) -> CGFloat { max(h, width * (progress ?? 0)) }
+        return Capsule().fill(DockInk.raised)
+            .overlay {
+                if progress != nil {
+                    Canvas { c, sz in
+                        c.fill(Capsule().path(in: CGRect(x: 0, y: 0, width: end(sz.width), height: h)), with: .color(Theme.accent))
                     }
                 }
-        }
-        .frame(height: h)
-        .opacity(progress == nil ? 0.4 : 1)
-        .accessibilityHidden(true)      // die Zeiten darunter sagen dasselbe
+            }
+            .overlay {
+                if progress != nil {
+                    Canvas { c, sz in
+                        let m = CGPoint(x: Self.reach + end(sz.width - 2 * Self.reach) - h / 2, y: sz.height / 2)
+                        let halo = Gradient(stops: [.init(color: Theme.accent.opacity(0.55), location: 0), .init(color: Theme.accent.opacity(0.28), location: 0.4),
+                                                    .init(color: Theme.accent.opacity(0.08), location: 0.72), .init(color: Theme.accent.opacity(0), location: 1)])
+                        c.fill(Path(ellipseIn: CGRect(x: m.x - Self.reach, y: m.y - Self.reach, width: 2 * Self.reach, height: 2 * Self.reach)),
+                               with: .radialGradient(halo, center: m, startRadius: 0, endRadius: Self.reach))
+                        spark(c, m, core: Self.core, glow: Self.glow)
+                    }
+                    .padding(.horizontal, -Self.reach).padding(.vertical, h / 2 - Self.reach)
+                    .opacity(playing ? 1 : Self.paused)
+                    .animation(Motion.fade, value: playing)
+                    .allowsHitTesting(false)
+                }
+            }
+            .frame(height: h)
+            .opacity(progress == nil ? 0.4 : 1)
+            .accessibilityHidden(true)      // die Zeiten darunter sagen dasselbe
     }
 }
 
@@ -792,19 +934,7 @@ struct MusicLipMenu: View {
             }
             .frame(height: LipSpot.coverSize)
             Spacer().frame(height: LipSpot.coverToBar)
-            TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                let p = t.progress(at: ctx.date)
-                VStack(spacing: LipSpot.barToTimes) {
-                    LipProgress(progress: p, playing: t.isPlaying)
-                    HStack {
-                        Text(Self.clock(p.flatMap { q in t.duration.map { q * $0 } }))
-                        Spacer(minLength: 0)
-                        Text(Self.clock(p.flatMap { q in t.duration.map { (1 - q) * $0 } }, minus: true))
-                    }
-                    .font(Theme.font(TypeScale.caption, .medium)).monospacedDigit().foregroundStyle(DockInk.secondary)
-                    .frame(height: LipSpot.timesHeight)
-                }
-            }
+            LipTimeline(track: t)
             .frame(height: LipSpot.barHeight + LipSpot.barToTimes + LipSpot.timesHeight)
             Spacer().frame(height: LipSpot.timesToKeys)
             HStack(spacing: LipSpot.keySpacing) {

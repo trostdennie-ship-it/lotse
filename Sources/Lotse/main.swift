@@ -285,6 +285,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if args.contains("--dock-report") { DockCheck.report(); exit(0) }
         if args.contains("--dock-icon") { DockProbe.icon() }
+        if let i = args.firstIndex(of: "--lip-run"), args.count > i + 1 {
+            let dir = URL(fileURLWithPath: args[i + 1])
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let r = LipRun(dir: dir); sources = [r]; r.run()
+            return
+        }
+        if let i = args.firstIndex(of: "--lip-load") {
+            let r = LipRun(dir: nil); sources = [r]; r.load(args.count > i + 1 ? Double(args[i + 1]) ?? 20 : 20)
+            return
+        }
         if let i = args.firstIndex(of: "--dock-probe") { DockProbe.run(args.count > i + 1 ? Int(args[i + 1]) ?? 5 : 5) }
         if args.contains("--selftest") {
             let problems = IslandFlow.selfTest() + Risk.selfTest() + WindowSnap.selfTest() + ClaudeHooks.selfTest() + Leave.selfTest() + DockSpot.selfTest() + LipSpot.selfTest() + ResumePlan.selfTest() + UsageText.selfTest() + DockShelfLayout.selfTest() + DockEvent.selfTest() + SpotifyConnect.selfTest() + Sonos.selfTest() + RoomVolume.selfTest() + KnobTrack.selfTest() + LayoutCheck.selfTest() + DockCheck.selfTest()

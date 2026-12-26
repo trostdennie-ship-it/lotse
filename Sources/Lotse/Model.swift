@@ -461,7 +461,7 @@ final class IslandModel: ObservableObject {
     func musicCommand(_ cmd: String) {
         if cmd == "playpause", let t = track {
             musicBefore = musicBefore ?? t.isPlaying
-            track?.isPlaying.toggle()
+            track?.setPlaying(!t.isPlaying)
         }
         musicAction?(cmd)
     }
@@ -470,7 +470,7 @@ final class IslandModel: ObservableObject {
     func settleMusic(_ playing: Bool?) {
         guard let before = musicBefore else { return }
         musicBefore = nil
-        track?.isPlaying = playing ?? before
+        track?.setPlaying(playing ?? before)
     }
     var answer: ((PermissionAsk, String) -> Void)?
     var openSession: ((ClaudeSession) -> Void)?
