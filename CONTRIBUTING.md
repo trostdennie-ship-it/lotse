@@ -22,6 +22,7 @@ Lies den Abschnitt „Weiterbauen“ in der [CLAUDE.md](CLAUDE.md). Die Fallstri
 - Texte in der Oberfläche sind deutsch und duzen.
 - Ins Protokoll kommen keine Termin-, Projekt-, Datei- oder Kontonamen.
 - Neue Verbindungen nach außen gehören in die Tabelle „Datenschutz“ der README.
+- Ändert sich die README, ändere beide Fassungen: `README.md` und `README.en.md`.
 - Bilder und Testdaten zeigen nie echte Termine, Namen oder Mitteilungen.
 
 ## Pull Requests

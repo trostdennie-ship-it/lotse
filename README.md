@@ -1,10 +1,10 @@
 <h1 align="center">Lotse</h1>
 
+<p align="center">Deutsch · <a href="README.en.md">English</a></p>
+
 <p align="center">Eine Insel am Notch deines Macs. Sie zeigt, woran Claude Code arbeitet, wann der nächste Termin ist, welche Musik läuft und was andere Apps melden.</p>
 
 <p align="center"><img src="docs/bilder/ueberblick.webp" width="840" alt="Die aufgeklappte Insel: Musik, Wetter und nächster Termin oben, darunter eine Claude-Session bei Schritt 3 von 5 mit Nutzungsständen, unten zwei Mitteilungen"></p>
-
-> **In English:** Lotse ("pilot", as in harbour pilot) is a notch companion for macOS 26 that shows live Claude Code sessions, lets you approve or deny permission requests, and brings your calendar, music and notifications into one place. You build it on your own Mac with one script. The interface is German only for now.
 
 Lotse sitzt oben in der Mitte des Bildschirms, am Notch des MacBooks oder als Pille auf einem externen Monitor. Ruht der Zeiger darauf, klappt die Insel auf.
 
