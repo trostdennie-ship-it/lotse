@@ -72,7 +72,7 @@ struct Mascot: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isImage)
-            .accessibilityLabel(label + (sea == 0 ? "" : sea == 1 ? ", über 80 Prozent des 5-Stunden-Limits verbraucht" : ", über 95 Prozent des 5-Stunden-Limits verbraucht"))
+            .accessibilityLabel(label + (sea == 0 ? "" : sea == 1 ? L(", über 80 Prozent des 5-Stunden-Limits verbraucht", ", more than 80 percent of the 5-hour limit used") : L(", über 95 Prozent des 5-Stunden-Limits verbraucht", ", more than 95 percent of the 5-hour limit used")))
             .accessibilityHidden(!spoken)
     }
 
@@ -123,10 +123,10 @@ struct Mascot: View {
     private var label: String {
         switch state {
         case .working:
-            guard let plan else { return "\(agent.name) arbeitet" }
-            return "\(agent.name) arbeitet, Schritt \(min(plan.done + 1, plan.total)) von \(plan.total)"
+            guard let plan else { return L("\(agent.name) arbeitet", "\(agent.name) is working") }
+            return L("\(agent.name) arbeitet, Schritt \(min(plan.done + 1, plan.total)) von \(plan.total)", "\(agent.name) is working, step \(min(plan.done + 1, plan.total)) of \(plan.total)")
         case .waiting: return agent.needsYou
-        case .idle: return "\(agent.name) ist bereit"
+        case .idle: return L("\(agent.name) ist bereit", "\(agent.name) is ready")
         case .done: return agent.finished
         }
     }
@@ -470,7 +470,7 @@ struct PlanTrack: View {
             .animation(Motion.content, value: done)
             .frame(height: thickness)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Schritt \(min(done + 1, max(total, 1))) von \(total)")
+            .accessibilityLabel(L("Schritt \(min(done + 1, max(total, 1))) von \(total)", "Step \(min(done + 1, max(total, 1))) of \(total)"))
     }
 }
 
@@ -527,7 +527,7 @@ enum LotseSymbol {
         private struct Cell { var name: String; var ring: (CGFloat) -> LightRing }
         private var cells: [Cell] {
             [Cell(name: "ruht") { LightRing(size: $0) },
-             Cell(name: "arbeitet") { LightRing(size: $0, time: 2, work: 1) },
+             Cell(name: L("arbeitet", "working")) { LightRing(size: $0, time: 2, work: 1) },
              Cell(name: "Plan 0/5") { LightRing(size: $0, time: 2, work: 1, planned: 1) },
              Cell(name: "Plan 2/5") { LightRing(size: $0, time: 0.6, work: 1, plan: 0.4, planned: 1) },
              Cell(name: "braucht dich") { LightRing(size: $0, time: 2.3, wait: 1) },

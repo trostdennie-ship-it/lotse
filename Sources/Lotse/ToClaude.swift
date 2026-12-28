@@ -8,14 +8,15 @@ import SwiftUI
 /// Ordner weiter, die Dateien stehen deshalb als Pfade im Auftrag.
 enum ToClaude {
     enum Preset: String, CaseIterable {
-        case summary = "Zusammenfassen", check = "Prüfen", compare = "Vergleichen"
+        case summary, check, compare
+        var title: String { self == .summary ? L("Zusammenfassen", "Summarise") : self == .check ? L("Prüfen", "Review") : L("Vergleichen", "Compare") }
         var symbol: String { self == .summary ? "text.alignleft" : self == .check ? "checklist" : "arrow.left.arrow.right" }
         func text(_ count: Int) -> String {
             switch self {
-            case .summary: return count == 1 ? "Fass mir das Wichtigste aus der Datei kurz zusammen." : "Fass mir das Wichtigste aus den Dateien kurz zusammen."
-            case .check: return count == 1 ? "Prüf die Datei auf Fehler, Unklarheiten und Risiken und sag mir, was ich ändern sollte."
-                : "Prüf die Dateien auf Fehler, Unklarheiten und Risiken und sag mir, was ich ändern sollte."
-            case .compare: return "Vergleich die Dateien und zeig mir die wichtigsten Unterschiede."
+            case .summary: return count == 1 ? L("Fass mir das Wichtigste aus der Datei kurz zusammen.", "Give me a short summary of what matters in this file.") : L("Fass mir das Wichtigste aus den Dateien kurz zusammen.", "Give me a short summary of what matters in these files.")
+            case .check: return count == 1 ? L("Prüf die Datei auf Fehler, Unklarheiten und Risiken und sag mir, was ich ändern sollte.", "Check the file for mistakes, unclear points and risks, and tell me what I should change.")
+                : L("Prüf die Dateien auf Fehler, Unklarheiten und Risiken und sag mir, was ich ändern sollte.", "Check the files for mistakes, unclear points and risks, and tell me what I should change.")
+            case .compare: return L("Vergleich die Dateien und zeig mir die wichtigsten Unterschiede.", "Compare the files and show me the most important differences.")
             }
         }
     }
@@ -39,7 +40,7 @@ enum ToClaude {
     static func prompt(_ task: String, files: [URL]) -> String {
         let t = task.trimmingCharacters(in: .whitespacesAndNewlines)
         let list = files.map { "- \($0.path)" }.joined(separator: "\n")
-        return (t.isEmpty ? "" : t + "\n\n") + (files.count == 1 ? "Datei:\n" : "Dateien:\n") + list
+        return (t.isEmpty ? "" : t + "\n\n") + (files.count == 1 ? L("Datei:\n", "File:\n") : L("Dateien:\n", "Files:\n")) + list
     }
 
     static func link(task: String, folder: String?, files: [URL]) -> URL? {
@@ -60,15 +61,15 @@ enum ToClaude {
         let opened = NSWorkspace.shared.open(url)
         withAnimation(Motion.size(IslandModel.spring)) { model.claudeFiles = []; model.mode = .compact }
         model.releaseKeyboard?()     // Auftrag ist raus: Tastatur zurück, sonst hält das Tastaturfenster die Insel
-        if opened { model.land("an Claude gesendet", folder.map { ($0 as NSString).lastPathComponent } ?? "neue Unterhaltung", at: .peek) }
+        if opened { model.land(L("an Claude gesendet", "sent to Claude"), folder.map { ($0 as NSString).lastPathComponent } ?? L("neue Unterhaltung", "new conversation"), at: .peek) }
     }
 
     /// Ein Dateiname mit Zeilenumbruch oder Steuerzeichen könnte als Befehl oder Auftrag gelesen werden.
     private static func refuse(_ model: IslandModel) {
         log("An Claude: nicht übergeben, Dateiname enthält Steuerzeichen")
         withAnimation(Motion.size(IslandModel.spring)) { model.mode = .compact }
-        model.post(Notice(kind: .info, appID: Apps.claude, appName: "Lotse", title: "Datei nicht übergeben",
-                          body: "Der Dateiname enthält unsichtbare Steuerzeichen. Benenn sie um und versuch es noch einmal.", brief: true,
+        model.post(Notice(kind: .info, appID: Apps.claude, appName: "Lotse", title: L("Datei nicht übergeben", "File not handed over"),
+                          body: L("Der Dateiname enthält unsichtbare Steuerzeichen. Benenn sie um und versuch es noch einmal.", "The file name contains invisible control characters. Rename the file and try again."), brief: true,
                           symbol: "exclamationmark.triangle"))
     }
 
@@ -102,8 +103,8 @@ enum ToClaude {
             guard ready, AXIsProcessTrusted() else {
                 let why = !ready ? (front ? "Unterhaltung nicht eindeutig" : "Session kam nicht nach vorn") : "Bedienungshilfen fehlen"
                 log("An Session: nicht eingefügt (\(why))")
-                model.post(Notice(kind: .info, appID: target, appName: s.project, title: "Pfad kopiert",
-                                  body: "Mit ⌘V in die Session einfügen", brief: true))
+                model.post(Notice(kind: .info, appID: target, appName: s.project, title: L("Pfad kopiert", "Path copied"),
+                                  body: L("Mit ⌘V in die Session einfügen", "Paste into the session with ⌘V"), brief: true))
                 return
             }
             let src = CGEventSource(stateID: .combinedSessionState)
@@ -112,7 +113,7 @@ enum ToClaude {
                 e?.flags = .maskCommand
                 e?.post(tap: .cghidEventTap)
             }
-            model.land("an Claude gesendet", s.project, at: .peek)
+            model.land(L("an Claude gesendet", "sent to Claude"), s.project, at: .peek)
             // Erst zurücklegen, wenn die App eingefügt hat – und nur, wenn niemand sonst kopiert hat.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
                 guard board.changeCount == ours else { return }
@@ -141,7 +142,7 @@ enum ToClaude {
     static func detail(_ url: URL) -> String {
         let ext = url.pathExtension.uppercased()
         if url.pathExtension.lowercased() == "pdf", let doc = CGPDFDocument(url as CFURL) {
-            return "PDF · \(doc.numberOfPages) \(doc.numberOfPages == 1 ? "Seite" : "Seiten")"
+            return L("PDF · \(doc.numberOfPages) \(doc.numberOfPages == 1 ? "Seite" : "Seiten")", "PDF · \(doc.numberOfPages) \(doc.numberOfPages == 1 ? "page" : "pages")")
         }
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 }
         let s = size.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) }
@@ -165,18 +166,18 @@ struct ToClaudeView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkle").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent)
-                    Text("An Claude geben").font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text)
+                    Text(L("An Claude geben", "Give to Claude")).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text)
                 }
                 ZStack(alignment: .topLeading) {
                     if task.isEmpty {
-                        Text("Was soll Claude damit machen?").font(Theme.font(TypeScale.body)).foregroundStyle(Theme.faint)
+                        Text(L("Was soll Claude damit machen?", "What should Claude do with it?")).font(Theme.font(TypeScale.body)).foregroundStyle(Theme.faint)
                             .padding(.horizontal, 12).padding(.vertical, 8).allowsHitTesting(false)
                     }
                     TextField("", text: $task, axis: .vertical).textFieldStyle(.plain)
                         .font(Theme.font(TypeScale.body)).foregroundStyle(Theme.text).lineLimit(3...4)
                         .focused($typing)
                         .padding(.horizontal, 12).padding(.vertical, 8)
-                        .accessibilityLabel("Auftrag an Claude")
+                        .accessibilityLabel(L("Auftrag an Claude", "Task for Claude"))
                 }
                 .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading)
                 .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.raised))
@@ -186,7 +187,7 @@ struct ToClaudeView: View {
                         Button { task = p.text(files.count) } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: p.symbol).font(.system(size: 10, weight: .semibold))
-                                Text(p.rawValue).font(Theme.font(TypeScale.small, .medium))
+                                Text(p.title).font(Theme.font(TypeScale.small, .medium))
                             }
                             .foregroundStyle(on ? Theme.onIce : Theme.soft)
                             .lineLimit(1).fixedSize()
@@ -199,12 +200,12 @@ struct ToClaudeView: View {
                 HStack(spacing: 8) {
                     folderMenu
                     Spacer(minLength: 6)
-                    Button("Abbrechen") { model.cancelForClaude() }
+                    Button(L("Abbrechen", "Cancel")) { model.cancelForClaude() }
                         .buttonStyle(CapsuleStyle(compact: true))
-                    Button("Starten") { ToClaude.start(model, task: task, folder: folder, files: files) }
+                    Button(L("Starten", "Start")) { ToClaude.start(model, task: task, folder: folder, files: files) }
                         .buttonStyle(CapsuleStyle(primary: true, compact: true))
                         .keyboardShortcut(.return, modifiers: .command)
-                        .help("Öffnet eine neue Session in der Claude-App (⌘↩)")
+                        .help(L("Öffnet eine neue Session in der Claude-App (⌘↩)", "Opens a new session in the Claude app (⌘↩)"))
                 }
             }
             .padding([.horizontal, .bottom], Raster.cardPad).padding(.top, Raster.cardTextTop)
@@ -236,14 +237,14 @@ struct ToClaudeView: View {
                             Button { withAnimation(Motion.content) { model.claudeFiles.removeAll { $0 == f } } } label: {
                                 Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Theme.muted)
                             }
-                            .buttonStyle(.plain).accessibilityLabel("\(f.lastPathComponent) weglassen")
+                            .buttonStyle(.plain).accessibilityLabel(L("\(f.lastPathComponent) weglassen", "Leave out \(f.lastPathComponent)"))
                         }
                     }
                     .contentShape(Rectangle())
                     .onHover { h in hovered = h ? f.path : (hovered == f.path ? nil : hovered) }
                 }
                 if files.count > 5 {
-                    Text("und \(files.count - 5) weitere").font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
+                    Text(L("und \(files.count - 5) weitere", "and \(files.count - 5) more")).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Spacer(minLength: 0)
@@ -272,13 +273,13 @@ struct ToClaudeView: View {
             }
         } label: {
             HStack(spacing: 4) {
-                Text("Ordner:").foregroundStyle(Theme.faint)
-                Text(folder.map { ($0 as NSString).lastPathComponent } ?? "wählen").foregroundStyle(Theme.soft)
+                Text(L("Ordner:", "Folder:")).foregroundStyle(Theme.faint)
+                Text(folder.map { ($0 as NSString).lastPathComponent } ?? L("wählen", "choose")).foregroundStyle(Theme.soft)
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Theme.faint)
             }
             .font(Theme.font(TypeScale.small))
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .help(folder.map { "Claude arbeitet in \(($0 as NSString).abbreviatingWithTildeInPath)" } ?? "Ordner für die Session")
+        .help(folder.map { L("Claude arbeitet in \(($0 as NSString).abbreviatingWithTildeInPath)", "Claude works in \(($0 as NSString).abbreviatingWithTildeInPath)") } ?? L("Ordner für die Session", "Folder for the session"))
     }
 }

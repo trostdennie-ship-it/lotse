@@ -1,0 +1,7 @@
+"NSCalendarsFullAccessUsageDescription" = "Lotse zeigt deinen nächsten Termin in der Insel.";
+"NSMicrophoneUsageDescription" = "Lotse nimmt beim Mitschnitt eines Calls auch deine Stimme auf.";
+"NSSpeechRecognitionUsageDescription" = "Lotse schreibt deine Mitschnitte auf diesem Mac mit.";
+"NSLocationUsageDescription" = "Lotse rechnet aus, wann du zu einem Termin losgehen musst.";
+"NSLocationWhenInUseUsageDescription" = "Lotse rechnet aus, wann du zu einem Termin losgehen musst.";
+"NSLocalNetworkUsageDescription" = "Lotse findet deine Sonos-Räume im WLAN, um Musik dorthin zu schicken.";
+"NSAppleEventsUsageDescription" = "Lotse zeigt und steuert die Musik in Spotify.";

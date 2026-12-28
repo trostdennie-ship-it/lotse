@@ -58,7 +58,7 @@ final class UsageSource {
             pause = 10 * 60
             log("Nutzung: " + l.map { "\($0.label) \(Int($0.percent)) %" }.joined(separator: ", "))
         case .needsLogin:
-            model.usageHint = "Nutzung: Claude Code im Terminal neu anmelden (claude, dann /login)."
+            model.usageHint = L("Nutzung: Claude Code im Terminal neu anmelden (claude, dann /login).", "Usage: sign in to Claude Code again in the terminal (claude, then /login).")
             pause = 30 * 60
             log("Nutzung: keine Werte – Anmeldung von Claude Code im Terminal fehlt oder ist abgelaufen")
         case .notApplicable:

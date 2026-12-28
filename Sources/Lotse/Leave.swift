@@ -9,7 +9,7 @@ import Combine
 enum TravelMode: String, CaseIterable {
     case driving, transit, walking
     var symbol: String { self == .driving ? "car.fill" : self == .transit ? "tram.fill" : "figure.walk" }
-    var title: String { self == .driving ? "Auto" : self == .transit ? "ÖPNV" : "zu Fuß" }
+    var title: String { self == .driving ? L("Auto", "Car") : self == .transit ? L("ÖPNV", "Transit") : L("zu Fuß", "Walking") }
     var mapsParam: String { rawValue }
 }
 
@@ -78,21 +78,22 @@ enum Leave {
         let secs = leaveAt.timeIntervalSince(now)
         if secs > 0 {
             let mins = Int((secs / 60).rounded(.up))
-            return "LOSGEHEN IN \(mins) MIN · TERMIN \(Fmt.time.string(from: start)) – \(Fmt.time.string(from: end))"
+            return L("LOSGEHEN IN \(mins) MIN · TERMIN \(Fmt.time.string(from: start)) – \(Fmt.time.string(from: end))", "LEAVE IN \(mins) MIN · EVENT \(Fmt.time.string(from: start)) – \(Fmt.time.string(from: end))")
         }
         let late = Int((-secs / 60).rounded(.down))
-        return late < 1 ? "JETZT LOSGEHEN" : "DU BIST \(late) MIN SPÄT DRAN"
+        return late < 1 ? L("JETZT LOSGEHEN", "LEAVE NOW") : L("DU BIST \(late) MIN SPÄT DRAN", "YOU’RE \(late) MIN LATE")
     }
 
     static func distance(_ meters: Double) -> String {
         if meters < 1000 { return "\(Int((meters / 10).rounded()) * 10) m" }
         let km = (meters / 100).rounded() / 10
-        return String(format: "%.1f km", km).replacingOccurrences(of: ".", with: ",")
+        let text = String(format: "%.1f km", km)
+        return L(text.replacingOccurrences(of: ".", with: ","), text)
     }
 
     static func duration(_ t: TimeInterval) -> String {
         let mins = Int((t / 60).rounded())
-        return mins < 60 ? "\(mins) Min" : mins % 60 == 0 ? "\(mins / 60) Std" : "\(mins / 60) Std \(mins % 60) Min"
+        return mins < 60 ? L("\(mins) Min", "\(mins) min") : mins % 60 == 0 ? L("\(mins / 60) Std", "\(mins / 60) hr") : L("\(mins / 60) Std \(mins % 60) Min", "\(mins / 60) hr \(mins % 60) min")
     }
 
     static func mapsURL(address: String, mode: TravelMode) -> URL? {
@@ -260,7 +261,7 @@ final class LeaveWatcher: NSObject, CLLocationManagerDelegate {
             if Leave.askDue(now: now, lastAsked: last, denied: false, onboarded: OnboardingWindow.done, hasCandidate: true) {
                 UserDefaults.standard.set(now, forKey: "leaveAskedAt")
                 log("Losgehen: frage nach dem Standort")
-                model.post(Notice(kind: .info, appName: "Losgehen", title: "Standort für „Losgehen“", body: "", card: "leave-ask", hold: 60))
+                model.post(Notice(kind: .info, appName: L("Losgehen", "Time to leave"), title: L("Standort für „Losgehen“", "Location for “Time to leave”"), body: "", card: "leave-ask", hold: 60))
             }
             return
         case .denied, .restricted:
@@ -377,7 +378,7 @@ final class LeaveWatcher: NSObject, CLLocationManagerDelegate {
     private func show(_ e: CalEvent, _ plan: LeavePlan, _ place: LeavePlace) {
         model.leave = LeaveCard(event: e, plan: plan, place: place)
         log("Losgehen: Karte für Termin in \(Int(e.start.timeIntervalSinceNow / 60)) Min")
-        model.post(Notice(kind: .info, appName: "Losgehen", title: e.title, body: "", card: "leave", hold: 120, event: e))
+        model.post(Notice(kind: .info, appName: L("Losgehen", "Time to leave"), title: e.title, body: "", card: "leave", hold: 120, event: e))
     }
 
     /// Weckt genau dann, wenn die nächste Karte fällig ist.
@@ -458,7 +459,7 @@ struct LeaveView: View {
                             }
                         }
                         .buttonStyle(CapsuleStyle(primary: m == card.plan.mode, compact: true))
-                        .help("Mit \(m.title) – als Verkehrsmittel wählen")
+                        .help(L("Mit \(m.title) – als Verkehrsmittel wählen", "\(m.title): use this to get there"))
                         .accessibilityLabel("\(m.title), \(Leave.duration(card.plan.times[m] ?? 0))")
                     }
                 }
@@ -467,9 +468,9 @@ struct LeaveView: View {
                     Text([card.place.short, Leave.distance(card.plan.meters)].filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
                     Spacer(minLength: 8)
-                    Button("Später") { model.leaveLater?() }.buttonStyle(CapsuleStyle(compact: true))
-                        .help(late ? "Karte schließen" : "Zur Losgehzeit noch einmal erinnern")
-                    Button("Route in Google Maps") {
+                    Button(L("Später", "Later")) { model.leaveLater?() }.buttonStyle(CapsuleStyle(compact: true))
+                        .help(late ? L("Karte schließen", "Close card") : L("Zur Losgehzeit noch einmal erinnern", "Remind me again when it’s time to leave"))
+                    Button(L("Route in Google Maps", "Route in Google Maps")) {
                         if let u = Leave.mapsURL(address: card.place.address, mode: card.plan.mode) { NSWorkspace.shared.open(u) }
                         model.dismissPeek()
                     }
@@ -488,15 +489,15 @@ struct LeaveAskView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Circle().fill(Theme.accent).frame(width: 6, height: 6)
-                Text("LOSGEHEN").font(Theme.font(TypeScale.caption, .semibold)).tracking(0.7).foregroundStyle(Theme.accent)
+                Text(L("LOSGEHEN", "TIME TO LEAVE")).font(Theme.font(TypeScale.caption, .semibold)).tracking(0.7).foregroundStyle(Theme.accent)
             }
-            Text("Für „Losgehen“ braucht Lotse deinen Standort").font(Theme.font(TypeScale.title, .semibold)).foregroundStyle(Theme.text)
+            Text(L("Für „Losgehen“ braucht Lotse deinen Standort", "“Time to leave” needs your location")).font(Theme.font(TypeScale.title, .semibold)).foregroundStyle(Theme.text)
             HStack(alignment: .bottom, spacing: 8) {
-                Text("Damit rechnet Lotse aus, wann du zu Terminen mit Adresse los musst. Der Standort geht nur an Apple Karten.")
+                Text(L("Damit rechnet Lotse aus, wann du zu Terminen mit Adresse los musst. Der Standort geht nur an Apple Karten.", "Lotse uses it to work out when to leave for events with an address. Your location only goes to Apple Maps."))
                     .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                Button("Nicht jetzt") { model.leaveNotNow?() }.buttonStyle(CapsuleStyle(compact: true))
-                Button("Erlauben") { model.leaveAllow?() }.buttonStyle(CapsuleStyle(primary: true, compact: true))
+                Button(L("Nicht jetzt", "Not now")) { model.leaveNotNow?() }.buttonStyle(CapsuleStyle(compact: true))
+                Button(L("Erlauben", "Allow")) { model.leaveAllow?() }.buttonStyle(CapsuleStyle(primary: true, compact: true))
             }
         }
         .padding(.horizontal, Raster.side).padding(.top, Raster.textTop).padding(.bottom, Raster.edge)
@@ -509,8 +510,8 @@ extension LeaveCard {
         let leave = now.addingTimeInterval(minutesToLeave * 60)
         let drive: TimeInterval = 25 * 60
         let start = leave.addingTimeInterval(drive)
-        let e = CalEvent(id: "leave-demo", title: "Kundentermin", start: start, end: start.addingTimeInterval(3600),
-                         color: .blue, place: "Musterstraße 1, 20357 Hamburg")
+        let e = CalEvent(id: "leave-demo", title: L("Kundentermin", "Client meeting"), start: start, end: start.addingTimeInterval(3600),
+                         color: .blue, place: L("Musterstraße 1, 20357 Hamburg", "1 Example Street, 20357 Hamburg"))
         let plan = LeavePlan(eventID: e.id, leaveAt: leave, times: [.driving: drive, .transit: 31 * 60, .walking: 88 * 60],
                              meters: 7400, mode: .driving)
         return LeaveCard(event: e, plan: plan,

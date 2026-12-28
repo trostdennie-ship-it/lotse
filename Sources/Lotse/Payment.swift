@@ -59,7 +59,7 @@ struct Payment: Identifiable, Equatable {
         return rest == 1
     }
 
-    /// „EUR1234.5“ → „1.234,50 €“, ohne Umweg über Kommazahlen.
+    /// „EUR1234.5“ → „1.234,50 €“ (englisch „€1,234.50“), ohne Umweg über Kommazahlen.
     static func euro(_ s: String) -> String? {
         guard s.range(of: #"^EUR[0-9]{1,9}(\.[0-9]{1,2})?$"#, options: .regularExpression) != nil else { return nil }
         let parts = s.dropFirst(3).split(separator: ".")
@@ -67,8 +67,9 @@ struct Payment: Identifiable, Equatable {
         let cents = (parts.count > 1 ? String(parts[1]) : "").padding(toLength: 2, withPad: "0", startingAt: 0)
         guard whole > 0 || cents != "00" else { return nil }
         var out = ""
-        for (i, c) in String(whole).reversed().enumerated() { if i > 0, i % 3 == 0 { out.append(".") }; out.append(c) }
-        return String(out.reversed()) + "," + cents + " €"
+        for (i, c) in String(whole).reversed().enumerated() { if i > 0, i % 3 == 0 { out.append(L(".", ",")) }; out.append(c) }
+        let digits = String(out.reversed())
+        return L("\(digits),\(cents) €", "€\(digits).\(cents)")
     }
 
     static let day: DateFormatter = {
@@ -78,7 +79,7 @@ struct Payment: Identifiable, Equatable {
     }()
     static let shortDay: DateFormatter = {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "de_DE"); f.dateFormat = "dd.MM.yyyy"
+        f.locale = Lang.locale; f.dateFormat = L("dd.MM.yyyy", "d MMM yyyy")
         return f
     }()
 
@@ -110,7 +111,7 @@ struct Payment: Identifiable, Equatable {
     static let sampleCode = "BCD\n002\n1\nSCT\n\nMuster GmbH\nDE89370400440532013000\nEUR1234.56\n\n\nRechnung 2027-17, Kundennummer 4711"
     static func demo(_ n: Int = 1) -> Payment {
         var p = parse(code: sampleCode, file: URL(fileURLWithPath: "/beispiel/\(n).json"))!
-        p.due = day.date(from: "2027-01-15"); p.sphere = "Privat"
+        p.due = day.date(from: "2027-01-15"); p.sphere = L("Privat", "Private")
         return p
     }
 
@@ -217,7 +218,7 @@ extension IslandModel {
     }
 
     static func payNotice() -> Notice {
-        Notice(kind: .info, appName: "Zahlung", title: "Zahlung", body: "", card: payCard, hold: payWait)
+        Notice(kind: .info, appName: L("Zahlung", "Payment"), title: L("Zahlung", "Payment"), body: "", card: payCard, hold: payWait)
     }
 }
 
@@ -322,10 +323,10 @@ struct PaymentView: View {
                     Text(p.purpose).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(3).padding(.top, 4)
                     Spacer(minLength: 8)
                     HStack(spacing: 8) {
-                        Button("Später") { model.payLater() }.buttonStyle(CapsuleStyle(compact: true))
-                            .help("Karte schließen, die Zahlung bleibt im Menü von Lotse")
-                        Button("Erledigt") { model.payDone(p) }.buttonStyle(CapsuleStyle(primary: true, compact: true))
-                            .help("Karte wegräumen. Gezahlt wird nur in deiner Banking-App.")
+                        Button(L("Später", "Later")) { model.payLater() }.buttonStyle(CapsuleStyle(compact: true))
+                            .help(L("Karte schließen, die Zahlung bleibt im Menü von Lotse", "Close the card, the payment stays in Lotse’s menu"))
+                        Button(L("Erledigt", "Done")) { model.payDone(p) }.buttonStyle(CapsuleStyle(primary: true, compact: true))
+                            .help(L("Karte wegräumen. Gezahlt wird nur in deiner Banking-App.", "Clear the card. You only ever pay in your banking app."))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -334,7 +335,7 @@ struct PaymentView: View {
             .frame(height: Self.side + Raster.edge - Raster.textTop)
             .padding(.horizontal, Raster.side).padding(.top, Raster.textTop).padding(.bottom, Raster.edge)
         } else {
-            FitLine("Zahlung ausgeblendet").font(Theme.font(TypeScale.body)).foregroundStyle(Theme.muted)
+            FitLine(L("Zahlung ausgeblendet", "Payment hidden")).font(Theme.font(TypeScale.body)).foregroundStyle(Theme.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, Raster.side).padding(.top, Raster.textTop).padding(.bottom, Raster.textBottom)
         }
@@ -342,7 +343,7 @@ struct PaymentView: View {
 
     /// „PRIVAT · BIS 15.01.2027 · NOCH 3“. Nicht „FÄLLIG“: Die Punkte auf dem Ä ragen 3 pt in den oberen Rand (`LayoutCheck.probeTest`).
     static func kicker(_ p: Payment, count: Int) -> String {
-        [p.sphere.isEmpty ? "Zahlung" : p.sphere, p.due.map { "bis " + Payment.shortDay.string(from: $0) }, count > 1 ? "noch \(count)" : nil]
+        [p.sphere.isEmpty ? L("Zahlung", "Payment") : p.sphere, p.due.map { L("bis ", "due ") + Payment.shortDay.string(from: $0) }, count > 1 ? L("noch \(count)", "\(count) left") : nil]
             .compactMap { $0 }.joined(separator: " · ").uppercased()
     }
 }
@@ -371,6 +372,6 @@ private struct PaymentCode: View {
                 }
             }
             .frame(width: PaymentView.side, height: PaymentView.side)
-            .accessibilityElement().accessibilityLabel("GiroCode zum Scannen mit der Banking-App")
+            .accessibilityElement().accessibilityLabel(L("GiroCode zum Scannen mit der Banking-App", "GiroCode to scan with your banking app"))
     }
 }

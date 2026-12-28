@@ -54,7 +54,7 @@ final class WeatherSource {
         guard !city.isEmpty else { return }
         if let place { load(place); return }
         var c = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")!
-        c.queryItems = [.init(name: "name", value: city), .init(name: "count", value: "1"), .init(name: "language", value: "de")]
+        c.queryItems = [.init(name: "name", value: city), .init(name: "count", value: "1"), .init(name: "language", value: L("de", "en"))]
         get(c.url!) { [weak self] j in
             guard let self, let r = (j["results"] as? [[String: Any]])?.first,
                   let lat = r["latitude"] as? Double, let lon = r["longitude"] as? Double else {

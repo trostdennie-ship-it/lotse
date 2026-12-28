@@ -49,7 +49,7 @@ final class ClipboardSource {
         var clip: Clip?
         if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
             let names = urls.map(\.lastPathComponent)
-            clip = Clip(text: names.count == 1 ? names[0] : "\(names.count) Dateien: " + names.joined(separator: ", "),
+            clip = Clip(text: names.count == 1 ? names[0] : L("\(names.count) Dateien: ", "\(names.count) files: ") + names.joined(separator: ", "),
                         date: Date(), app: app, kind: .files(urls))
         } else if var text = pb.string(forType: .string), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             if text.count > 20_000 { text = String(text.prefix(20_000)) }
@@ -57,7 +57,7 @@ final class ClipboardSource {
         } else if let image = NSImage(pasteboard: pb), let tiff = image.tiffRepresentation,
                   let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]),
                   png.count < 12_000_000 {
-            clip = Clip(text: "Bild \(rep.pixelsWide) × \(rep.pixelsHigh)", date: Date(), app: app, kind: .image(png))
+            clip = Clip(text: L("Bild \(rep.pixelsWide) × \(rep.pixelsHigh)", "Image \(rep.pixelsWide) × \(rep.pixelsHigh)"), date: Date(), app: app, kind: .image(png))
         }
         guard let clip else { return }
         // Schon im Verlauf? Dann wandert der Eintrag nur nach oben.

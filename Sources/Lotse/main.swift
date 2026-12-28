@@ -288,7 +288,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let args = CommandLine.arguments
         // Probe ohne Insel: `Lotse --transcribe <Tondatei> [Sprache]` schreibt den Text auf die Konsole.
         if let i = args.firstIndex(of: "--transcribe"), args.count > i + 1 {
-            let file = URL(fileURLWithPath: args[i + 1]), language = args.count > i + 2 ? args[i + 2] : "de-DE"
+            let file = URL(fileURLWithPath: args[i + 1]), language = args.count > i + 2 ? args[i + 2] : L("de-DE", "en-US")
             Task {
                 if #available(macOS 26.0, *) {
                     do { print(try await Transcriber.transcribe(file, language: language) { print("…", $0) }) }
@@ -332,7 +332,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             RingLayerView.compare(dir); WaveLayerView.compare(dir); exit(0)
         }
         if args.contains("--selftest") {
-            let problems = IslandFlow.selfTest() + Risk.selfTest() + WindowSnap.selfTest() + ClaudeHooks.selfTest() + Agent.selfTest() + Leave.selfTest() + DockSpot.selfTest() + LipSpot.selfTest() + LipContrast.selfTest() + ResumePlan.selfTest() + UsageText.selfTest() + DockShelfLayout.selfTest() + DockEvent.selfTest() + SpotifyConnect.selfTest() + Sonos.selfTest() + RoomVolume.selfTest() + KnobTrack.selfTest() + LayoutCheck.selfTest() + IslandStage.selfTest() + DockCheck.selfTest() + RingLayerView.selfTest() + HookScripts.selfTest() + LogFile.selfTest() + Guard.selfTest() + SetupGap.selfTest() + Payment.selfTest()
+            let problems = IslandFlow.selfTest() + Risk.selfTest() + WindowSnap.selfTest() + ClaudeHooks.selfTest() + Agent.selfTest() + Leave.selfTest() + DockSpot.selfTest() + LipSpot.selfTest() + LipContrast.selfTest() + ResumePlan.selfTest() + UsageText.selfTest() + DockShelfLayout.selfTest() + DockEvent.selfTest() + SpotifyConnect.selfTest() + Sonos.selfTest() + RoomVolume.selfTest() + KnobTrack.selfTest() + LayoutCheck.selfTest() + IslandStage.selfTest() + DockCheck.selfTest() + RingLayerView.selfTest() + HookScripts.selfTest() + LogFile.selfTest() + Guard.selfTest() + SetupGap.selfTest() + Payment.selfTest() + Lang.selfTest()
             print(problems.isEmpty ? "Selbsttest: Insel-Abläufe, Risiko-Regeln, Einrast-Zonen, Hooks aller Coding-KIs, Losgehen und Dock-Musik in Ordnung" : problems.joined(separator: "\n"))
             exit(problems.isEmpty ? 0 : 1)
         }
@@ -342,9 +342,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let off = Agent.allCases.filter { args.contains("--disconnect-\($0.rawValue)") }
         if !on.isEmpty || !off.isEmpty {
             var failed = false
-            func run(_ work: () throws -> Void) { do { try work() } catch { print("FEHLER: \(error.localizedDescription)"); failed = true } }
-            for a in on { run { try ClaudeHooks.install(a); print("\(a.title) verbunden: Hooks stehen in ~/\(a.settingsPath)") } }
-            for a in off { run { try ClaudeHooks.remove(a); print("Lotses Hooks sind aus ~/\(a.settingsPath) entfernt") } }
+            func run(_ work: () throws -> Void) { do { try work() } catch { print(L("FEHLER: \(error.localizedDescription)", "ERROR: \(error.localizedDescription)")); failed = true } }
+            for a in on { run { try ClaudeHooks.install(a); print(L("\(a.title) verbunden: Hooks stehen in ~/\(a.settingsPath)", "\(a.title) connected: hooks are in ~/\(a.settingsPath)")) } }
+            for a in off { run { try ClaudeHooks.remove(a); print(L("Lotses Hooks sind aus ~/\(a.settingsPath) entfernt", "Lotse’s hooks have been removed from ~/\(a.settingsPath)")) } }
             exit(failed ? 1 : 0)
         }
         // Film-Aufnahme: spielt eine Vorführung am Notch ab und schneidet dabei nur das eigene Insel-Fenster mit.
@@ -487,13 +487,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(payItem)
         // Das Menü bleibt kurz: Alles Einstellbare steht im Einstellungsfenster. Nur der Besprechungsmodus
         // ist hier direkt erreichbar, weil man ihn mitten im Call schnell braucht.
-        menu.addItem(withTitle: "Einstellungen …", action: #selector(openSettings), keyEquivalent: ",").target = self
-        let meet = NSMenuItem(title: "Besprechungsmodus", action: nil, keyEquivalent: "")
+        menu.addItem(withTitle: L("Einstellungen …", "Settings …"), action: #selector(openSettings), keyEquivalent: ",").target = self
+        let meet = NSMenuItem(title: L("Besprechungsmodus", "Meeting mode"), action: nil, keyEquivalent: "")
         meetMenu.delegate = self
         meet.submenu = meetMenu
         menu.addItem(meet)
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Lotse beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: L("Lotse beenden", "Quit Lotse"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         statusItem = item
     }
@@ -521,9 +521,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             i.image = NSWorkspace.shared.icon(forFile: path); i.image?.size = NSSize(width: 16, height: 16)
         }
         if !folders.isEmpty { menu.addItem(.separator()) }
-        menu.addItem(withTitle: "Ordner hinzufügen …", action: #selector(addFolder), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Ordner hinzufügen …", "Add folder …"), action: #selector(addFolder), keyEquivalent: "").target = self
         if !folders.isEmpty {
-            let remove = NSMenuItem(title: "Ordner entfernen", action: nil, keyEquivalent: "")
+            let remove = NSMenuItem(title: L("Ordner entfernen", "Remove folder"), action: nil, keyEquivalent: "")
             let sub = NSMenu()
             for path in folders {
                 let i = sub.addItem(withTitle: FileManager.default.displayName(atPath: path), action: #selector(removeFolder(_:)), keyEquivalent: "")
@@ -543,8 +543,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.activate(ignoringOtherApps: true)
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.allowsMultipleSelection = true
-        panel.prompt = "Hinzufügen"
-        panel.message = "Wähle Ordner für den Schnellzugriff in Lotse."
+        panel.prompt = L("Hinzufügen", "Add")
+        panel.message = L("Wähle Ordner für den Schnellzugriff in Lotse.", "Choose folders for quick access in Lotse.")
         makeRoom(for: panel)
         // Nicht blockierend öffnen: So läuft Lotse währenddessen normal weiter.
         panel.begin { [weak self] answer in
@@ -571,7 +571,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if menu === statusItem?.menu {
             // Ohne Ziel graut macOS den Eintrag aus: Im Call und beim Teilen bleibt der Code zu.
             payItem.isHidden = model.payments.isEmpty
-            payItem.title = model.payments.count == 1 ? "Zahlung zeigen" : "\(model.payments.count) Zahlungen zeigen"
+            payItem.title = model.payments.count == 1 ? L("Zahlung zeigen", "Show payment") : L("\(model.payments.count) Zahlungen zeigen", "Show \(model.payments.count) payments")
             payItem.target = model.discreet ? nil : self
             payItem.action = model.discreet ? nil : #selector(showPayments)
             return
@@ -579,8 +579,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if menu === meetMenu {
             // Jedes Mal neu aufbauen: Der Modus lässt sich auch im Einstellungsfenster umstellen.
             menu.removeAllItems()
-            for (mode, title) in [(IslandModel.Meeting.auto, "Automatisch (im Call ohne Inhalte, beim Teilen stumm)"),
-                                  (.on, "Jetzt einschalten (stumm, bis ich ihn ausschalte)"), (.off, "Aus")] {
+            for (mode, title) in [(IslandModel.Meeting.auto, L("Automatisch (im Call ohne Inhalte, beim Teilen stumm)", "Automatic (no contents during calls, silent while sharing)")),
+                                  (.on, L("Jetzt einschalten (stumm, bis ich ihn ausschalte)", "Turn on now (silent until I turn it off)")), (.off, L("Aus", "Off"))] {
                 let i = menu.addItem(withTitle: title, action: #selector(setMeeting(_:)), keyEquivalent: "")
                 i.target = self; i.representedObject = mode.rawValue; i.state = model.meetingSetting == mode ? .on : .off
             }
@@ -638,7 +638,7 @@ enum Demo {
             return
         }
         if base == "dock-usage" || base == "dock-usage-login" {
-            if base == "dock-usage-login" { m.limits = []; m.usageHint = "Nutzung: Claude Code im Terminal neu anmelden (claude, dann /login)." }
+            if base == "dock-usage-login" { m.limits = []; m.usageHint = L("Nutzung: Claude Code im Terminal neu anmelden (claude, dann /login).", "Usage: sign in to Claude Code again in the terminal (claude, then /login).") }
             let r = ImageRenderer(content: DockUsageView(model: m).frame(width: UsagePlan(m).width(height: Demo.dockHeight, room: narrow ? 0 : .infinity), height: Demo.dockHeight).padding(24)
                 .background(dockBackdrop).environment(\.colorScheme, dockScheme))
             r.scale = dockScale
@@ -732,7 +732,7 @@ enum Demo {
     @MainActor static func music(_ m: IslandModel) {
         m.track?.artwork = NSWorkspace.shared.icon(forFile: "/Applications/Spotify.app")
         m.track?.duration = 250; m.track?.position = 92; m.track?.positionAt = Date()
-        m.spotifyDevices = [SpotifyDevice(id: "probe", name: "Wohnzimmer + Küche", type: "Speaker", active: true)]
+        m.spotifyDevices = [SpotifyDevice(id: "probe", name: L("Wohnzimmer + Küche", "Living room + kitchen"), type: "Speaker", active: true)]
         m.room.target = { [weak m] in m?.spotifyDevices.first.map { .spotify($0) } ?? .lost }
         m.room.demo(.init(level: 0.35, muted: false))
     }
@@ -754,16 +754,16 @@ enum Demo {
                      color: .blue, joinURL: join ? URL(string: "https://zoom.us/j/1") : nil,
                      role: ["3", "p"].contains(id) ? .personal : .work)
         }
-        m.events = [ev("0", "Wochenstart Team", -190, 30), ev("p", "Angebot durchgehen", -95, 45),
-                    ev("1", "Jour fixe", 12, 60, join: true), ev("2", "Abstimmung Kampagnenplanung", 95, 30),
-                    ev("3", "Call Agentur", 150, 30), ev("4", "Review Entwurf", 200, 45)]
+        m.events = [ev("0", L("Wochenstart Team", "Team weekly kickoff"), -190, 30), ev("p", L("Angebot durchgehen", "Go through proposal"), -95, 45),
+                    ev("1", L("Jour fixe", "Weekly catch-up"), 12, 60, join: true), ev("2", L("Abstimmung Kampagnenplanung", "Campaign planning sync"), 95, 30),
+                    ev("3", L("Call Agentur", "Agency call"), 150, 30), ev("4", L("Review Entwurf", "Draft review"), 200, 45)]
         m.track = Track(title: "Weightless", artist: "Marconi Union", isPlaying: true)
         var a = ClaudeSession(id: "a", project: "Lotse", status: .working, message: "", updated: now.addingTimeInterval(-20))
-        a.detail = "Baut Lotse und installiert die neue Version"; a.model = "Fable 5.2"; a.planDone = 2; a.planTotal = 5
-        a.planStep = "Arbeitsplatz bauen"; a.contextPercent = 41; a.startedAt = now.addingTimeInterval(-247)
+        a.detail = L("Baut Lotse und installiert die neue Version", "Building Lotse and installing the new version"); a.model = "Fable 5.2"; a.planDone = 2; a.planTotal = 5
+        a.planStep = L("Arbeitsplatz bauen", "Build workspace"); a.contextPercent = 41; a.startedAt = now.addingTimeInterval(-247)
         var b = ClaudeSession(id: "b", project: "Video", status: .done, message: "", updated: now.addingTimeInterval(-600))
         b.model = "Opus 5.5"
-        b.summary = "Der Schnitt steht: Intro gekürzt, Untertitel eingebrannt, Export als 9:16 liegt im Ordner."
+        b.summary = L("Der Schnitt steht: Intro gekürzt, Untertitel eingebrannt, Export als 9:16 liegt im Ordner.", "The cut is done: intro shortened, subtitles burned in, 9:16 export is in the folder.")
         b.tookSeconds = 20; b.doneAt = now.addingTimeInterval(-30)
         m.sessions = [a, b]
         // LOTSE_USAGE="40,97" setzt die Werte für Probebilder der Farbstufen.
@@ -785,8 +785,8 @@ enum Demo {
         // LOTSE_USAGE_MISSING=5 Stunden: dieses Fenster fehlt (gerade abgelaufen).
         if let gone = ProcessInfo.processInfo.environment["LOTSE_USAGE_MISSING"] { m.limits.removeAll { $0.label == gone } }
         m.notices = [
-            Notice(kind: .system, appID: "com.tdesktop.Telegram", appName: "Telegram", title: "Anna", body: "Kannst du heute Abend noch Brot mitbringen?", date: now.addingTimeInterval(-120)),
-            Notice(kind: .system, appID: "com.apple.mail", appName: "Mail", title: "Angebot Q1", body: "Anbei die überarbeitete Fassung – bitte bis Mittwoch freigeben.", date: now.addingTimeInterval(-2400), card: "mail"),
+            Notice(kind: .system, appID: "com.tdesktop.Telegram", appName: "Telegram", title: "Anna", body: L("Kannst du heute Abend noch Brot mitbringen?", "Could you pick up some bread tonight?"), date: now.addingTimeInterval(-120)),
+            Notice(kind: .system, appID: "com.apple.mail", appName: "Mail", title: L("Angebot Q1", "Proposal Q1"), body: L("Anbei die überarbeitete Fassung – bitte bis Mittwoch freigeben.", "Here is the revised version. Please approve it by Wednesday."), date: now.addingTimeInterval(-2400), card: "mail"),
         ]
         m.weather = Weather(city: "Hamburg", temperature: 8, high: 10, low: 4, symbol: "cloud.sun.fill")
         m.today = ClaudeDay(tokens: 4_260_000, sessions: 6, tools: 812, top: "Lotse")
@@ -796,14 +796,14 @@ enum Demo {
                         rain: [10, 20, 70, 85, 40, 15, 5, 0][i])
         }
         if mode == "forecast" { m.showForecast = true }
-        m.note = "Plakat-Idee: eine große Zahl, viel Luft, Grau auf Grau."
+        m.note = L("Plakat-Idee: eine große Zahl, viel Luft, Grau auf Grau.", "Poster idea: one big number, lots of space, grey on grey.")
         m.clips = [Clip(text: "https://meet.google.com/abc-defg-hij", date: now.addingTimeInterval(-40), app: "Google Chrome"),
-                   Clip(text: "Hallo Anna,\nanbei die überarbeitete Fassung des Angebots.", date: now.addingTimeInterval(-300), app: "Mail"),
+                   Clip(text: L("Hallo Anna,\nanbei die überarbeitete Fassung des Angebots.", "Hi Anna,\nhere is the revised version of the proposal."), date: now.addingTimeInterval(-300), app: "Mail"),
                    Clip(text: "Angebot Q1.pdf", date: now.addingTimeInterval(-900), app: "Finder",
                         kind: .files([URL(fileURLWithPath: "/tmp/Angebot Q1.pdf")])),
                    Clip(text: "swift build -c release", date: now.addingTimeInterval(-2400), app: "Terminal"),
-                   Clip(text: "Freitags-Clip – 16:9 und 9:16", date: now.addingTimeInterval(-5400), app: "Slack")]
-        m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude · Lotse", title: "Claude ist fertig", body: "Die Aufgabe in „Lotse“ ist abgeschlossen.")
+                   Clip(text: L("Freitags-Clip – 16:9 und 9:16", "Friday clip, 16:9 and 9:16"), date: now.addingTimeInterval(-5400), app: "Slack")]
+        m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude · Lotse", title: L("Claude ist fertig", "Claude is done"), body: L("Die Aufgabe in „Lotse“ ist abgeschlossen.", "The task in “Lotse” is finished."))
 
         // LOTSE_EMPTY=events,usage,cover: Daten fehlen noch (Zustand vor dem Nachladen) – zum Nachmessen von Layout-Sprüngen.
         // LOTSE_COVER=1: Cover ist geladen.
@@ -813,9 +813,9 @@ enum Demo {
         if empty.contains("cover") { m.track?.artwork = nil }
         // LOTSE_LANDED=peek|shelf|lip: „gelandet“ zeigen (Kurz-Hinweis, Ablage am Dock, Musik-Menü).
         switch ProcessInfo.processInfo.environment["LOTSE_LANDED"] {
-        case "peek": m.peekNotice = Notice(kind: .info, appID: nil, appName: "Lotse", title: "an Claude gesendet", body: "Lotse", card: Landed.card)
-        case "shelf": m.landed = Landed(title: "Datei abgelegt", target: "in der Ablage", place: .shelf)
-        case "lip": m.landed = Landed(title: "Wiedergabe gewechselt", target: "Wohnzimmer", place: .lip)
+        case "peek": m.peekNotice = Notice(kind: .info, appID: nil, appName: "Lotse", title: L("an Claude gesendet", "sent to Claude"), body: "Lotse", card: Landed.card)
+        case "shelf": m.landed = Landed(title: L("Datei abgelegt", "File parked"), target: L("in der Ablage", "on the shelf"), place: .shelf)
+        case "lip": m.landed = Landed(title: L("Wiedergabe gewechselt", "Playback switched"), target: "Wohnzimmer", place: .lip)
         default: break
         }
         if ProcessInfo.processInfo.environment["LOTSE_COVER"] == "1" { m.track?.artwork = NSWorkspace.shared.icon(forFile: "/System/Applications/Music.app") }
@@ -824,10 +824,10 @@ enum Demo {
         if mode.hasSuffix("multi") {
             // Drei Sessions arbeiten zugleich, eine wartet, eine ist fertig.
             var c = ClaudeSession(id: "c", project: "Video", status: .working, message: "", updated: now.addingTimeInterval(-8))
-            c.detail = "Rendert die Untertitel neu"; c.model = "Opus 5.5"; c.planDone = 3; c.planTotal = 4; c.startedAt = now.addingTimeInterval(-912)
+            c.detail = L("Rendert die Untertitel neu", "Rendering the subtitles again"); c.model = "Opus 5.5"; c.planDone = 3; c.planTotal = 4; c.startedAt = now.addingTimeInterval(-912)
             var d = ClaudeSession(id: "d", project: "Website", status: .working, message: "", updated: now.addingTimeInterval(-3))
-            d.detail = "Prüft die Startseite im Browser"; d.model = "Sonnet 5.5"; d.startedAt = now.addingTimeInterval(-64)
-            var e = ClaudeSession(id: "e", project: "Auswertung", status: .waiting, message: "", updated: now.addingTimeInterval(-95))
+            d.detail = L("Prüft die Startseite im Browser", "Checking the home page in the browser"); d.model = "Sonnet 5.5"; d.startedAt = now.addingTimeInterval(-64)
+            var e = ClaudeSession(id: "e", project: L("Auswertung", "Report"), status: .waiting, message: "", updated: now.addingTimeInterval(-95))
             e.model = "Fable 5.2"
             m.sessions = [m.sessions[0], c, d, e, m.sessions[1]]
             m.unread = 0
@@ -859,11 +859,11 @@ enum Demo {
                                 color: Theme.accent, joinURL: nil, allDay: allDay, role: role)
             }
             let hourNow = now.timeIntervalSince(day0) / 3600
-            m.week = [w(0, max(0, hourNow - 3), "Wochenstart Team"), w(0, max(0, hourNow - 0.4), "Angebot durchgehen"), w(0, min(23, hourNow + 2), "Jour fixe"),
-                      w(1, 10, "Zahnarzt", role: .personal), w(1, 13, "Mittagessen Kundin"), w(1, 16, "Abstimmung Kampagnenplanung"),
-                      w(2, 0, "Feiertag", allDay: true, role: .none), w(2, 11, "Review Entwurf"),
-                      w(3, 9.5, "Teamrunde"), w(3, 15, "Call Agentur"),
-                      w(4, 12, "Wochenabschluss"), w(4, 19, "Sport", role: .personal), w(6, 18, "Familie", role: .personal)]
+            m.week = [w(0, max(0, hourNow - 3), L("Wochenstart Team", "Team weekly kickoff")), w(0, max(0, hourNow - 0.4), L("Angebot durchgehen", "Go through proposal")), w(0, min(23, hourNow + 2), L("Jour fixe", "Weekly catch-up")),
+                      w(1, 10, L("Zahnarzt", "Dentist"), role: .personal), w(1, 13, L("Mittagessen Kundin", "Client lunch")), w(1, 16, L("Abstimmung Kampagnenplanung", "Campaign planning sync")),
+                      w(2, 0, L("Feiertag", "Holiday"), allDay: true, role: .none), w(2, 11, L("Review Entwurf", "Draft review")),
+                      w(3, 9.5, L("Teamrunde", "Team round")), w(3, 15, L("Call Agentur", "Agency call")),
+                      w(4, 12, L("Wochenabschluss", "Weekly wrap-up")), w(4, 19, "Sport", role: .personal), w(6, 18, L("Familie", "Family"), role: .personal)]
         case "storm":
             m.mode = .expanded; tall = true
             m.sessions[0].planTotal = 0
@@ -873,20 +873,20 @@ enum Demo {
         case "compact-calm": m.sessions = []; m.track?.isPlaying = false; m.events = []
         case "peek": m.mode = .peek
         case "away":
-            m.notices += [Notice(kind: .system, appID: "com.apple.mail", appName: "Mail", title: "Stadtwerke", body: "Ihre Abschlagsrechnung", date: now.addingTimeInterval(-3000)),
+            m.notices += [Notice(kind: .system, appID: "com.apple.mail", appName: "Mail", title: L("Stadtwerke", "City Utilities"), body: L("Ihre Abschlagsrechnung", "Your instalment invoice"), date: now.addingTimeInterval(-3000)),
                           Notice(kind: .system, appID: "com.apple.mail", appName: "Mail", title: "Newsletter", body: "", date: now.addingTimeInterval(-6000))]
             m.sessions[1].doneAt = now.addingTimeInterval(-1200)
             var w = ClaudeSession(id: "w", project: "Website", status: .waiting, message: "", updated: now.addingTimeInterval(-900)); w.model = "Opus 5.5"
             m.sessions.append(w)
             m.away = AwaySummary.collect(m, since: now.addingTimeInterval(-8.5 * 3600))
-            m.peekNotice = Notice(kind: .info, appName: "Willkommen zurück", title: "Willkommen zurück", body: "", card: "away", hold: 45)
+            m.peekNotice = Notice(kind: .info, appName: L("Willkommen zurück", "Welcome back"), title: L("Willkommen zurück", "Welcome back"), body: "", card: "away", hold: 45)
             m.mode = .peek; tall = true
         case "leave", "leave-late":
             m.leave = LeaveCard.demo(now: now, minutesToLeave: mode == "leave" ? 5 : -7)
-            m.peekNotice = Notice(kind: .info, appName: "Losgehen", title: "Kundentermin", body: "", card: "leave", hold: 120, event: m.leave?.event)
+            m.peekNotice = Notice(kind: .info, appName: L("Losgehen", "Time to leave"), title: L("Kundentermin", "Client meeting"), body: "", card: "leave", hold: 120, event: m.leave?.event)
             m.mode = .peek; tall = true
         case "leave-ask":
-            m.peekNotice = Notice(kind: .info, appName: "Losgehen", title: "Standort für „Losgehen“", body: "", card: "leave-ask", hold: 60)
+            m.peekNotice = Notice(kind: .info, appName: L("Losgehen", "Time to leave"), title: L("Standort für „Losgehen“", "Location for “Time to leave”"), body: "", card: "leave-ask", hold: 60)
             m.mode = .peek; tall = true
         case "pay", "pay-many":
             m.payments = mode == "pay" ? [.demo()] : [.demo(1), .demo(2), .demo(3)]
@@ -908,45 +908,45 @@ enum Demo {
         case "peek-system": m.peekNotice = m.notices[0]; m.mode = .peek
         case "peek-cal", "peek-cal-long":
             let long = mode == "peek-cal-long"
-            let e = CalEvent(id: "p", title: long ? "Abstimmung Kampagnenplanung Q1 mit Agentur und Einkauf" : "Jour fixe Vertrieb",
+            let e = CalEvent(id: "p", title: long ? L("Abstimmung Kampagnenplanung Q1 mit Agentur und Einkauf", "Q1 campaign planning sync with agency and purchasing") : L("Jour fixe Vertrieb", "Weekly sales catch-up"),
                              start: now.addingTimeInterval(60), end: now.addingTimeInterval(3660), color: Color(red: 0.36, green: 0.62, blue: 0.95),
-                             joinURL: long ? nil : URL(string: "https://meet.google.com/abc"), role: .work, place: long ? "Raum Elbe, 3. OG" : "", calendar: "Arbeit")
+                             joinURL: long ? nil : URL(string: "https://meet.google.com/abc"), role: .work, place: long ? L("Raum Elbe, 3. OG", "Elbe room, 3rd floor") : "", calendar: L("Arbeit", "Work"))
             m.now = now
-            m.peekNotice = Notice(kind: .calendar, appID: "com.apple.iCal", appName: "Kalender · Arbeit", title: e.title,
-                                  body: "Beginnt in 1 Min" + (long ? "" : " · klicken zum Beitreten"), url: e.joinURL, sound: true, event: e)
+            m.peekNotice = Notice(kind: .calendar, appID: "com.apple.iCal", appName: L("Kalender · Arbeit", "Calendar · Work"), title: e.title,
+                                  body: L("Beginnt in 1 Min", "Starts in 1 min") + (long ? "" : L(" · klicken zum Beitreten", " · click to join")), url: e.joinURL, sound: true, event: e)
             m.mode = .peek
         case "ask", "home-ask", "ask-risk", "question":
             m.sessions[0].status = .waiting
             var ask = PermissionAsk(id: "x", sessionID: "a", project: "Lotse", tool: "Bash", detail: "npm test")
-            ask.summary = "Führt die Tests des Projekts aus"
+            ask.summary = L("Führt die Tests des Projekts aus", "Runs the project’s tests")
             if mode == "question" {
                 ask.tool = "AskUserQuestion"
                 ask.questions = [
-                    .init(header: "Bedienung", text: "Wie ordnest du Fenster mit Magnet heute an – was soll Lotse davon können?",
-                          options: ["Tastenkürzel", "An den Rand ziehen", "Knöpfe in der Insel"], multi: true),
-                    .init(header: "Kürzel", text: "⌃⌥I und ⌃⌥J sind in Lotse schon belegt. Wie lösen wir das?",
-                          options: ["Magnets Kürzel gewinnen", "Lotses Kürzel bleiben", "Ich nutze eigene Kürzel"], multi: false)]
+                    .init(header: L("Bedienung", "Behaviour"), text: L("Wie ordnest du Fenster mit Magnet heute an – was soll Lotse davon können?", "How do you arrange windows with Magnet today, and which of that should Lotse do?"),
+                          options: [L("Tastenkürzel", "Keyboard shortcuts"), L("An den Rand ziehen", "Drag to the edge"), L("Knöpfe in der Insel", "Buttons in the island")], multi: true),
+                    .init(header: "Kürzel", text: L("⌃⌥I und ⌃⌥J sind in Lotse schon belegt. Wie lösen wir das?", "⌃⌥I and ⌃⌥J are already taken in Lotse. How do we solve that?"),
+                          options: [L("Magnets Kürzel gewinnen", "Magnet’s shortcuts win"), L("Lotses Kürzel bleiben", "Lotse’s shortcuts stay"), L("Ich nutze eigene Kürzel", "I use my own shortcuts")], multi: false)]
             }
             if mode == "ask-risk" {
                 ask.detail = "rm -rf ~/Claude/Projects/Lotse/build && sudo cp -R /tmp/lotse-build/Lotse.app /Applications/"
-                ask.summary = "Räumt den Build-Ordner auf und installiert die App"
+                ask.summary = L("Räumt den Build-Ordner auf und installiert die App", "Cleans up the build folder and installs the app")
                 ask.risk = Risk.bash(ask.detail)
             }
             m.asks = [ask]
-            m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude · Lotse", title: "Claude wartet auf dein OK", body: "npm test", sessionID: "a")
+            m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude · Lotse", title: L("Claude wartet auf dein OK", "Claude needs your OK"), body: "npm test", sessionID: "a")
             if mode != "home-ask" { m.mode = .peek } else { m.mode = .expanded; tall = true }
         case "question-one", "question-one-long", "question-released", "question-later", "home-question":     // eine Frage, in der Insel zu beantworten
             m.sessions[0].status = .waiting
             var ask = PermissionAsk(id: "x", sessionID: "a", project: "Lotse", tool: "AskUserQuestion", detail: "")
             ask.early = true; ask.live = mode != "question-released"; ask.later = mode == "question-later"
             ask.questions = [mode == "question-one-long"
-                ? .init(header: "Fassung", text: "Die Übersicht passt auf kleinen Bildschirmen nicht mehr in eine Spalte. Wie soll sie sich dort verhalten?",
-                        options: ["Zwei Reiter, zuletzt benutzter zuerst", "Alles untereinander, scrollbar", "Nur das Wichtigste zeigen", "Schrift und Abstände verkleinern"],
+                ? .init(header: L("Fassung", "Version"), text: L("Die Übersicht passt auf kleinen Bildschirmen nicht mehr in eine Spalte. Wie soll sie sich dort verhalten?", "On small screens the overview no longer fits into one column. How should it behave there?"),
+                        options: [L("Zwei Reiter, zuletzt benutzter zuerst", "Two tabs, last used first"), L("Alles untereinander, scrollbar", "Everything stacked, scrollable"), L("Nur das Wichtigste zeigen", "Show only what matters most"), L("Schrift und Abstände verkleinern", "Smaller type and spacing")],
                         multi: false)
-                : .init(header: "Farbe", text: "Welche Farbe soll der Ring bekommen?", options: ["Aqua", "Limette", "Bernstein"], multi: false)]
+                : .init(header: L("Farbe", "Colour"), text: L("Welche Farbe soll der Ring bekommen?", "What colour should the ring be?"), options: ["Aqua", L("Limette", "Lime"), L("Bernstein", "Amber")], multi: false)]
             OptionStyle.probe = ProcessInfo.processInfo.environment["LOTSE_OPTION"]
             m.asks = [ask]
-            m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude · Lotse", title: "Claude hat eine Frage", body: "", sessionID: "a")
+            m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude · Lotse", title: L("Claude hat eine Frage", "Claude has a question"), body: "", sessionID: "a")
             m.mode = mode == "question-later" ? .compact : mode == "home-question" ? .expanded : .peek
             tall = mode == "home-question"
         case "e2e-ask", "e2e-need", "e2e-done":     // dieselben Testinhalte wie „hook ask/notification/stop“ im Testtreiber, für den Vergleich mit scripts/live.sh
@@ -958,38 +958,38 @@ enum Demo {
                 ask.summary = "Testbefehl"; m.asks = [ask]
             }
             m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude · lotse-e2e",
-                                  title: mode == "e2e-ask" ? "Claude wartet auf dein OK" : mode == "e2e-need" ? "Claude braucht dich" : "Claude ist fertig",
+                                  title: mode == "e2e-ask" ? L("Claude wartet auf dein OK", "Claude needs your OK") : mode == "e2e-need" ? L("Claude braucht dich", "Claude needs you") : L("Claude ist fertig", "Claude is done"),
                                   body: mode == "e2e-need" ? "Testmeldung" : "", sessionID: "t")
             m.mode = .peek
         case "done":
             m.sessions = [m.sessions[1]]
-            m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude", title: "Claude ist fertig", body: m.sessions[0].summary, sessionID: "b")
+            m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude", title: L("Claude ist fertig", "Claude is done"), body: m.sessions[0].summary, sessionID: "b")
             m.mode = .peek
         case "done-plain":     // fertig ohne Ergebnissatz
             m.sessions = [m.sessions[1]]; m.sessions[0].summary = ""
-            m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude", title: "Claude ist fertig", body: "„\(m.sessions[0].project)“ ist abgeschlossen.", sessionID: "b")
+            m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude", title: L("Claude ist fertig", "Claude is done"), body: L("„\(m.sessions[0].project)“ ist abgeschlossen.", "“\(m.sessions[0].project)” is finished."), sessionID: "b")
             m.mode = .peek
         case "done-app":       // Fertig-Mitteilung der Claude-App
-            m.peekNotice = Notice(kind: .system, appID: Apps.claude, appName: "Claude", title: "Claude", body: "Claude hat die Antwort abgeschlossen")
+            m.peekNotice = Notice(kind: .system, appID: Apps.claude, appName: "Claude", title: "Claude", body: L("Claude hat die Antwort abgeschlossen", "Claude has finished its reply"))
             m.mode = .peek
         case "home-done": m.sessions = [m.sessions[1]]; m.mode = .expanded; tall = true
         case "home-idle": m.sessions = [m.sessions[1]]; m.sessions[0].summary = ""; m.mode = .expanded; tall = true
         case "home-wait", "need":     // Claude wartet auf eine Eingabe, ohne Freigabe zum Beantworten
-            m.sessions = [m.sessions[0]]; m.sessions[0].status = .waiting; m.sessions[0].message = "Wartet auf deine Eingabe."
-            m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude · Lotse", title: "Claude braucht dich", body: "Wartet auf deine Eingabe.", sessionID: "a")
+            m.sessions = [m.sessions[0]]; m.sessions[0].status = .waiting; m.sessions[0].message = L("Wartet auf deine Eingabe.", "Waiting for your input.")
+            m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude · Lotse", title: L("Claude braucht dich", "Claude needs you"), body: L("Wartet auf deine Eingabe.", "Waiting for your input."), sessionID: "a")
             m.mode = mode == "need" ? .peek : .expanded; tall = mode != "need"
         case "home-long", "ask-long":     // längste Texte
             m.sessions = [m.sessions[0]]
-            m.sessions[0].project = "Kampagnenplanung Frühjahr und Sommer 2027"
-            m.sessions[0].planStep = "Rechnungen aus dem Archiv einlesen, prüfen und nach Kunden getrennt in die neue Übersicht übertragen"
-            m.sessions[0].detail = "Sucht in allen Unterordnern nach doppelten Einträgen, vergleicht Beträge und schreibt das Ergebnis in die gemeinsame Tabelle der Abteilung"
+            m.sessions[0].project = L("Kampagnenplanung Frühjahr und Sommer 2027", "Campaign planning spring and summer 2027")
+            m.sessions[0].planStep = L("Rechnungen aus dem Archiv einlesen, prüfen und nach Kunden getrennt in die neue Übersicht übertragen", "Read in invoices from the archive, check them and move them into the new overview by client")
+            m.sessions[0].detail = L("Sucht in allen Unterordnern nach doppelten Einträgen, vergleicht Beträge und schreibt das Ergebnis in die gemeinsame Tabelle der Abteilung", "Searching all subfolders for duplicate entries, comparing amounts and writing the result to the department’s shared table")
             if mode == "ask-long" {
                 m.sessions[0].status = .waiting
                 var ask = PermissionAsk(id: "x", sessionID: "a", project: m.sessions[0].project, tool: "mcp__tabellenverwaltung__zeilen_einfuegen_und_formatieren",
                                         detail: "swift build -c release && .build/release/Lotse --selftest && .build/release/Lotse --snapshot preview/ask.png ask --notch --palette aqua && open preview/ask.png && git status --short")
-                ask.summary = "Baut Lotse neu, prüft alle Abläufe und Abstände im Selbsttest, zeichnet danach ein Probebild der Rückfrage und zeigt zum Schluss, welche Dateien sich geändert haben"
+                ask.summary = L("Baut Lotse neu, prüft alle Abläufe und Abstände im Selbsttest, zeichnet danach ein Probebild der Rückfrage und zeigt zum Schluss, welche Dateien sich geändert haben", "Rebuilds Lotse, checks every flow and spacing in the self-test, then draws a sample image of the request and finally shows which files have changed")
                 m.asks = [ask]
-                m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude · Lotse", title: "Claude wartet auf dein OK", body: "", sessionID: "a")
+                m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude · Lotse", title: L("Claude wartet auf dein OK", "Claude needs your OK"), body: "", sessionID: "a")
                 m.mode = .peek
             } else { m.mode = .expanded; tall = true }
         case "home-work": m.sessions = [m.sessions[0]]; m.mode = .expanded; tall = true
@@ -997,28 +997,28 @@ enum Demo {
             m.mode = .expanded; tall = true
             if let d = ProcessInfo.processInfo.environment["LOTSE_DONE"].flatMap({ Int($0) }) { m.sessions[0].planDone = d }
         case "brief":
-            m.peekNotice = Notice(kind: .info, appID: nil, appName: "", title: "Lädt", body: "82 %", brief: true, symbol: "bolt.fill")
+            m.peekNotice = Notice(kind: .info, appID: nil, appName: "", title: L("Lädt", "Charging"), body: "82 %", brief: true, symbol: "bolt.fill")
             m.mode = .peek
         case "mail":
-            m.peekNotice = Notice(kind: .system, appID: "com.apple.mail", appName: "Mail", title: "Anna Berger", body: "Angebot Q1 – überarbeitete Fassung", card: "mail")
+            m.peekNotice = Notice(kind: .system, appID: "com.apple.mail", appName: "Mail", title: "Anna Berger", body: L("Angebot Q1 – überarbeitete Fassung", "Proposal Q1, revised version"), card: "mail")
             m.mode = .peek
         case "card":
-            m.peekNotice = Notice(kind: .info, appID: nil, appName: "", title: "AirPods Pro", body: "Verbunden", card: "headphones")
+            m.peekNotice = Notice(kind: .info, appID: nil, appName: "", title: "AirPods Pro", body: L("Verbunden", "Connected"), card: "headphones")
             m.mode = .peek
         case "drop": m.mode = .drop
         case "drop-session", "drop-session-three":
             for i in m.sessions.indices { m.sessions[i].host = "local_x" }
             if mode == "drop-session-three" { m.sessions[1].status = .waiting }     // sonst fertig: so stehen drei Zeilen da
-            var e = ClaudeSession(id: "e", project: "Angebot", status: .waiting, message: "", updated: now.addingTimeInterval(-95))
+            var e = ClaudeSession(id: "e", project: L("Angebot", "Proposal"), status: .waiting, message: "", updated: now.addingTimeInterval(-95))
             e.host = "local_y"
             m.sessions.insert(e, at: 1)
             m.dropTarget = "a"
             m.mode = .drop
         case "work": m.mode = .expanded; m.tab = .work; tall = true
         case "mix":
-            m.volume = 0.57; m.volumeAdjustable = true; m.outputName = "Externe Kopfhörer"
-            m.outputs = [AudioOut(id: 1, name: "Externe Kopfhörer", symbol: "headphones", current: true),
-                         AudioOut(id: 2, name: "MacBook Pro-Lautsprecher", symbol: "laptopcomputer", current: false),
+            m.volume = 0.57; m.volumeAdjustable = true; m.outputName = L("Externe Kopfhörer", "External headphones")
+            m.outputs = [AudioOut(id: 1, name: L("Externe Kopfhörer", "External headphones"), symbol: "headphones", current: true),
+                         AudioOut(id: 2, name: L("MacBook Pro-Lautsprecher", "MacBook Pro Speakers"), symbol: "laptopcomputer", current: false),
                          AudioOut(id: 3, name: "LG HDR WQHD", symbol: "display", current: false)]
             m.mixApps = [MixApp(id: "com.spotify.client", name: "Spotify", url: Apps.url("com.spotify.client"), scriptable: true, level: 0.8),
                          MixApp(id: "com.google.chrome", name: "Google Chrome", url: Apps.url("com.google.Chrome"), scriptable: false),

@@ -291,7 +291,7 @@ extension IslandModel {
         case .sonos(let r): return r.name
         case .spotify(let d): return d.name
         case .mac: return outputName.isEmpty ? "Mac" : outputName
-        case .lost: return "Raum nicht erreichbar"
+        case .lost: return L("Raum nicht erreichbar", "Room not reachable")
         }
     }
 }
@@ -372,16 +372,16 @@ struct RoomVolumeRow: View {
         .onAppear { known = level != nil }
         .onChange(of: level == nil) { _, none in known = !none }
         .onChange(of: room.held) { _, on in if !on { grab = nil; follows = false } }
-        .help(level == nil ? "Hier lässt sich die Lautstärke gerade nicht regeln" : "")
+        .help(level == nil ? L("Hier lässt sich die Lautstärke gerade nicht regeln", "The volume can’t be changed here right now") : "")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Lautstärke \(model.volumeName)")
+        .accessibilityLabel(L("Lautstärke \(model.volumeName)", "Volume \(model.volumeName)"))
         .accessibilityValue(value(level))
         .accessibilityAdjustableAction { room.step($0 == .increment ? 0.05 : -0.05) }
     }
 
     private func value(_ level: Double?) -> String {
-        guard let level else { return "– %" }
-        return room.muted ? "stumm" : "\(Int((level * 100).rounded())) %"
+        guard let level else { return L("– %", "–%") }
+        return room.muted ? L("stumm", "muted") : L("\(Int((level * 100).rounded())) %", "\(Int((level * 100).rounded()))%")
     }
 
     private func drag(_ d: DragGesture.Value, width w: CGFloat) {

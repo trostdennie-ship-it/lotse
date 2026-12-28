@@ -39,64 +39,64 @@ enum SetupGap: String, CaseIterable, Identifiable {
     /// Karte: was gerade nicht geht, darunter warum.
     var what: String {
         switch self {
-        case .accessibility: return "Anzeigen am Dock"
-        case .calendar, .calendarDenied, .calendarEmpty: return "Termine"
-        case .notices: return "Mitteilungen anderer Apps"
-        case .hooks: return "Claude in der Insel"
+        case .accessibility: return L("Anzeigen am Dock", "Displays next to the Dock")
+        case .calendar, .calendarDenied, .calendarEmpty: return L("Termine", "Events")
+        case .notices: return L("Mitteilungen anderer Apps", "Notifications from other apps")
+        case .hooks: return L("Claude in der Insel", "Claude in the island")
         }
     }
     var why: String {
         switch self {
-        case .accessibility: return "Die Freigabe „Bedienungshilfen“ fehlt"
-        case .calendar: return "Dein Kalender ist noch nicht verbunden"
-        case .calendarDenied: return "Der Kalenderzugriff ist gesperrt"
-        case .calendarEmpty: return "Auf diesem Mac ist kein Kalenderkonto da"
-        case .notices: return "Der Festplattenvollzugriff fehlt"
-        case .hooks: return "Claude Code ist nicht ganz verbunden"
+        case .accessibility: return L("Die Freigabe „Bedienungshilfen“ fehlt", "The Accessibility permission is missing")
+        case .calendar: return L("Dein Kalender ist noch nicht verbunden", "Your calendar is not connected yet")
+        case .calendarDenied: return L("Der Kalenderzugriff ist gesperrt", "Calendar access is blocked")
+        case .calendarEmpty: return L("Auf diesem Mac ist kein Kalenderkonto da", "There is no calendar account on this Mac")
+        case .notices: return L("Der Festplattenvollzugriff fehlt", "Full Disk Access is missing")
+        case .hooks: return L("Claude Code ist nicht ganz verbunden", "Claude Code is not fully connected")
         }
     }
     /// Datums-Kachel: eine Zeile, die in die schmale Kachel passt.
     var short: String {
         switch self {
-        case .calendarDenied: return "Zugriff gesperrt"
-        case .calendarEmpty: return "Kein Konto gefunden"
-        default: return "Noch nicht verbunden"
+        case .calendarDenied: return L("Zugriff gesperrt", "Access blocked")
+        case .calendarEmpty: return L("Kein Konto gefunden", "No account found")
+        default: return L("Noch nicht verbunden", "Not connected yet")
         }
     }
     /// Sprechblase: Überschrift und was zu tun ist.
     var title: String {
         switch self {
-        case .accessibility: return "Bedienungshilfen fehlen"
-        case .calendar: return "Kalender verbinden"
-        case .calendarDenied: return "Kalender ist gesperrt"
-        case .calendarEmpty: return "Kein Kalender gefunden"
-        case .notices: return "Festplattenvollzugriff fehlt"
-        case .hooks: return "Claude verbinden"
+        case .accessibility: return L("Bedienungshilfen fehlen", "Accessibility is missing")
+        case .calendar: return L("Kalender verbinden", "Connect calendar")
+        case .calendarDenied: return L("Kalender ist gesperrt", "Calendar is blocked")
+        case .calendarEmpty: return L("Kein Kalender gefunden", "No calendar found")
+        case .notices: return L("Festplattenvollzugriff fehlt", "Full Disk Access is missing")
+        case .hooks: return L("Claude verbinden", "Connect Claude")
         }
     }
     func todo(relearn: Bool) -> String {
-        if relearn, isGrant { return "Nach dem Update nötig: Schalter bei Lotse aus und wieder an." }
+        if relearn, isGrant { return L("Nach dem Update nötig: Schalter bei Lotse aus und wieder an.", "Needed after the update: turn Lotse’s switch off and on.") }
         switch self {
-        case .accessibility: return "Ohne sie erscheint nichts am Dock, und Fenster rasten nicht ein."
-        case .calendar: return "macOS fragt gleich nach: „Vollzugriff“ wählen."
-        case .calendarDenied: return "In den Systemeinstellungen bei Lotse „Vollzugriff“ wählen."
-        case .calendarEmpty: return "Konto hinzufügen und dort „Kalender“ einschalten."
-        case .notices: return "Bei Lotse einschalten. macOS startet Lotse danach neu."
-        case .hooks: return "Danach zeigt die Insel neue Claude-Sessions."
+        case .accessibility: return L("Ohne sie erscheint nichts am Dock, und Fenster rasten nicht ein.", "Without it, nothing shows at the Dock and windows don’t snap.")
+        case .calendar: return L("macOS fragt gleich nach: „Vollzugriff“ wählen.", "macOS will ask in a moment: choose “Full Access”.")
+        case .calendarDenied: return L("In den Systemeinstellungen bei Lotse „Vollzugriff“ wählen.", "Choose “Full Access” for Lotse in System Settings.")
+        case .calendarEmpty: return L("Konto hinzufügen und dort „Kalender“ einschalten.", "Add an account and turn on “Calendars” there.")
+        case .notices: return L("Bei Lotse einschalten. macOS startet Lotse danach neu.", "Turn it on for Lotse. macOS then restarts Lotse.")
+        case .hooks: return L("Danach zeigt die Insel neue Claude-Sessions.", "The island then shows new Claude sessions.")
         }
     }
     var button: String {
         switch self {
-        case .calendar, .hooks: return "Verbinden"
-        case .calendarEmpty: return "Hinzufügen"
-        default: return "Freigeben"
+        case .calendar, .hooks: return L("Verbinden", "Connect")
+        case .calendarEmpty: return L("Hinzufügen", "Add")
+        default: return L("Freigeben", "Grant")
         }
     }
     var solved: String {
         switch self {
-        case .calendar, .calendarDenied, .calendarEmpty: return "Kalender verbunden"
-        case .hooks: return "Claude verbunden"
-        default: return "Freigabe erteilt"
+        case .calendar, .calendarDenied, .calendarEmpty: return L("Kalender verbunden", "Calendar connected")
+        case .hooks: return L("Claude verbunden", "Claude connected")
+        default: return L("Freigabe erteilt", "Permission granted")
         }
     }
     var symbol: String {
@@ -177,7 +177,7 @@ extension IslandModel {
     }
 
     static func setupNotice() -> Notice {
-        Notice(kind: .info, appName: "Lotse", title: "Lotse ist aktualisiert", body: "", card: setupCard, hold: 60)
+        Notice(kind: .info, appName: "Lotse", title: L("Lotse ist aktualisiert", "Lotse has been updated"), body: "", card: setupCard, hold: 60)
     }
 }
 
@@ -283,9 +283,9 @@ struct SetupCardView: View {
 
     private var heading: String {
         let n = model.cardGaps.filter { !model.gapsDone.contains($0) }.count
-        if n == 0 { return "Alles eingerichtet" }
-        let word = ["", "Ein", "Zwei", "Drei", "Vier"]
-        return n == 1 ? "Ein Punkt fehlt noch" : "\(n < word.count ? word[n] : "\(n)") Punkte fehlen noch"
+        if n == 0 { return L("Alles eingerichtet", "Everything is set up") }
+        let word = ["", L("Ein", "One"), L("Zwei", "Two"), L("Drei", "Three"), L("Vier", "Four")]
+        return n == 1 ? L("Ein Punkt fehlt noch", "One item is still missing") : L("\(n < word.count ? word[n] : "\(n)") Punkte fehlen noch", "\(n < word.count ? word[n] : "\(n)") items are still missing")
     }
 
     var body: some View {
@@ -308,10 +308,10 @@ struct SetupCardView: View {
                     }
                 }
                 HStack(spacing: 8) {
-                    FitLine(more > 0 ? "\(more) weiterer Punkt in den Einstellungen" : "Jederzeit in den Einstellungen")
+                    FitLine(more > 0 ? L("\(more) weiterer Punkt in den Einstellungen", "\(more) more in the settings") : L("Jederzeit in den Einstellungen", "Any time in the settings"))
                         .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted)
                     Spacer(minLength: 8)
-                    Button("Später") { model.dismissPeek() }.buttonStyle(CapsuleStyle(compact: true, fill: true)).frame(width: Self.buttonWidth)
+                    Button(L("Später", "Later")) { model.dismissPeek() }.buttonStyle(CapsuleStyle(compact: true, fill: true)).frame(width: Self.buttonWidth)
                 }
                 .padding(.top, 4)
             }
@@ -463,8 +463,8 @@ struct SetupHint: View {
             }
             Spacer(minLength: 8)
             Group {
-                Button("Nicht mehr zeigen") { model.hintNever(gap) }
-                Button("Später") { model.hintLater(gap) }
+                Button(L("Nicht mehr zeigen", "Don’t show again")) { model.hintNever(gap) }
+                Button(L("Später", "Later")) { model.hintLater(gap) }
             }
             .buttonStyle(CapsuleStyle(compact: true)).fixedSize().disabled(done).modifier(Leaves(done: done))
             SetupAction(model: model, gap: gap, width: Self.buttonWidth)

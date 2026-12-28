@@ -15,7 +15,7 @@ final class SettingsWindow {
         if window == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 540),
                              styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-            w.title = "Lotse – Einstellungen"
+            w.title = L("Lotse – Einstellungen", "Lotse – Settings")
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: SettingsView(model: model, snap: snap))
             w.center()
@@ -35,8 +35,8 @@ struct SettingsView: View {
 
     @State var tab = 0
     private static let tabs: [(String, String)] = [
-        ("Allgemein", "gearshape"), ("Mitteilungen", "bell"), ("Kalender", "calendar"),
-        ("Schnellzugriff und Ablage", "folder"), ("Fenster", "macwindow"), ("Hilfe", "questionmark.circle"),
+        (L("Allgemein", "General"), "gearshape"), (L("Mitteilungen", "Notifications"), "bell"), (L("Kalender", "Calendar"), "calendar"),
+        (L("Schnellzugriff und Ablage", "Quick access and shelf"), "folder"), (L("Fenster", "Windows"), "macwindow"), (L("Hilfe", "Help"), "questionmark.circle"),
     ]
 
     var body: some View {
@@ -81,6 +81,9 @@ struct SettingsView: View {
 private struct GeneralPane: View {
     @ObservedObject var model: IslandModel
     @State private var login = SMAppService.mainApp.status == .enabled
+    @State private var language = Lang.saved
+    /// Umgeschaltet wird erst mit dem Neustart; solange steht der Knopf dafür daneben.
+    private let savedAtStart = Lang.savedAtStart
 
     private func part(_ title: String, _ key: String) -> some View {
         Toggle(title, isOn: Binding(get: { model.shows(key) },
@@ -94,7 +97,7 @@ private struct GeneralPane: View {
         Form {
             // Dieselbe Liste wie Karte und Sprechblase; hier auch, was dort auf „Nicht mehr zeigen“ steht.
             if !model.gaps.isEmpty {
-                Section("Das fehlt noch") {
+                Section(L("Das fehlt noch", "Still missing")) {
                     ForEach(model.gaps) { g in
                         LabeledContent {
                             Button(g.button) { model.fixGap?(g) }
@@ -106,83 +109,100 @@ private struct GeneralPane: View {
                 }
             }
             Section {
-                Toggle("Lotse beim Anmelden starten", isOn: $login)
+                // Beide Sprachen im Namen: Wer sich vertan hat, muss den Weg zurück lesen können.
+                LabeledContent("Sprache / Language") {
+                    HStack {
+                        if language != savedAtStart {
+                            Button(L("Lotse neu starten", "Restart Lotse")) { Relaunch.now() }
+                        }
+                        Picker("", selection: $language) {
+                            Text(L("Wie das System", "Same as system")).tag("")
+                            Text("Deutsch").tag("de")
+                            Text("English").tag("en")
+                        }
+                        .labelsHidden().fixedSize()
+                        .onChange(of: language) { _, v in
+                            if v.isEmpty { UserDefaults.standard.removeObject(forKey: Lang.key) } else { UserDefaults.standard.set(v, forKey: Lang.key) }
+                        }
+                    }
+                }
+                Toggle(L("Lotse beim Anmelden starten", "Start Lotse at login"), isOn: $login)
                     .onChange(of: login) { _, on in
                         do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } }
                         catch { log("Login-Item: \(error)") }
                         login = SMAppService.mainApp.status == .enabled
                     }
             }
-            Section("Bedienung") {
-                LabeledContent("Aufklappen nach") {
+            Section(L("Bedienung", "Behaviour")) {
+                LabeledContent(L("Aufklappen nach", "Expand after")) {
                     HStack {
                         Slider(value: $model.hoverDelay, in: 0.05...1.0, step: 0.05).frame(width: 180)
                         Text(String(format: "%.2f s", model.hoverDelay)).monospacedDigit().frame(width: 52, alignment: .trailing)
                     }
                 }
-                Text("So lange muss der Zeiger auf der Pille ruhen, bevor die Insel aufklappt.")
+                Text(L("So lange muss der Zeiger auf der Pille ruhen, bevor die Insel aufklappt.", "How long the pointer has to rest on the pill before the island expands."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Was die Insel zeigt") {
-                part("Reiter „Fokus, Zwischenablage, Termine“", "tab.work")
-                part("Reiter „Lautstärke“", "tab.mix")
-                part("Reiter „Ablage“", "tab.stow")
-                part("Überblick: Musik", "home.music")
-                part("Überblick: Wetter", "home.weather")
-                part("Überblick: Datum und nächster Termin", "home.date")
-                part("Überblick: Mitteilungen", "home.notices")
+            Section(L("Was die Insel zeigt", "What the island shows")) {
+                part(L("Reiter „Fokus, Zwischenablage, Termine“", "“Focus, clipboard, events” tab"), "tab.work")
+                part(L("Reiter „Lautstärke“", "“Volume” tab"), "tab.mix")
+                part(L("Reiter „Ablage“", "“Shelf” tab"), "tab.stow")
+                part(L("Überblick: Musik", "Overview: music"), "home.music")
+                part(L("Überblick: Wetter", "Overview: weather"), "home.weather")
+                part(L("Überblick: Datum und nächster Termin", "Overview: date and next event"), "home.date")
+                part(L("Überblick: Mitteilungen", "Overview: notifications"), "home.notices")
             }
-            Section("Mitschnitt") {
-                Toggle("Nach dem Mitschnitt automatisch mitschreiben", isOn: $model.autoTranscribe)
-                Picker("Sprache des Calls", selection: $model.transcriptLanguage) {
-                    Text("Deutsch").tag("de-DE")
-                    Text("Englisch").tag("en-US")
+            Section(L("Mitschnitt", "Recording")) {
+                Toggle(L("Nach dem Mitschnitt automatisch mitschreiben", "Transcribe automatically after recording"), isOn: $model.autoTranscribe)
+                Picker(L("Sprache des Calls", "Language of the call"), selection: $model.transcriptLanguage) {
+                    Text(L("Deutsch", "German")).tag(L("de-DE", "en-US"))
+                    Text(L("Englisch", "English")).tag("en-US")
                 }
-                Text("Mitgeschrieben wird auf diesem Mac; der Ton verlässt ihn nicht. Beim ersten Mal lädt macOS einmalig das Sprachmodell von Apple.")
+                Text(L("Mitgeschrieben wird auf diesem Mac; der Ton verlässt ihn nicht. Beim ersten Mal lädt macOS einmalig das Sprachmodell von Apple.", "Transcription runs on this Mac and the audio never leaves it. The first time, macOS downloads Apple’s speech model once."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Dock") {
                 if !dockReadable, model.dockUsageOn || model.dockEventOn || model.dockShelfOn {
-                    LabeledContent("Neben dem Dock erscheint nichts: Dafür fehlt die Freigabe „Bedienungshilfen“.") {
-                        Button("Freigabe öffnen") {
+                    LabeledContent(L("Neben dem Dock erscheint nichts: Dafür fehlt die Freigabe „Bedienungshilfen“.", "Nothing appears next to the Dock because the Accessibility permission is missing.")) {
+                        Button(L("Freigabe öffnen", "Open permission")) {
                             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
                         }
                     }
                 }
-                Toggle("Claude-Nutzung neben dem Dock", isOn: $model.dockUsageOn)
-                Text("Zeigt rechts neben dem Dock, wie viel vom 5-Stunden- und vom Wochenlimit verbraucht ist und wann es wieder frei wird.")
+                Toggle(L("Claude-Nutzung neben dem Dock", "Claude usage next to the Dock"), isOn: $model.dockUsageOn)
+                Text(L("Zeigt rechts neben dem Dock, wie viel vom 5-Stunden- und vom Wochenlimit verbraucht ist und wann es wieder frei wird.", "Shows to the right of the Dock how much of the 5-hour and weekly limits is used and when they reset."))
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Musik-Lippe am rechten Bildschirmrand", isOn: $model.dockMusicOn)
-                Text("In der Mitte des rechten Bildschirmrands sitzt eine schmale Lippe mit ▶ – blau, wenn Musik läuft. Fahr mit der Maus darauf, dann kommt die Musik heraus. Oben bleibt nur das Cover.")
+                Toggle(L("Musik-Lippe am rechten Bildschirmrand", "Music lip at the right edge of the screen"), isOn: $model.dockMusicOn)
+                Text(L("In der Mitte des rechten Bildschirmrands sitzt eine schmale Lippe mit ▶ – blau, wenn Musik läuft. Fahr mit der Maus darauf, dann kommt die Musik heraus. Oben bleibt nur das Cover.", "A slim lip with ▶ sits in the middle of the right screen edge, blue while music is playing. Move the pointer onto it and the music controls slide out. Only the cover stays at the top."))
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Nächster Termin neben dem Dock", isOn: $model.dockEventOn)
-                Text("Zeigt den nächsten Termin links neben dem Dock, mit Knopf zum Beitreten oder Losgehen. Oben in der Insel steht er dann nicht noch einmal.")
+                Toggle(L("Nächster Termin neben dem Dock", "Next event next to the Dock"), isOn: $model.dockEventOn)
+                Text(L("Zeigt den nächsten Termin links neben dem Dock, mit Knopf zum Beitreten oder Losgehen. Oben in der Insel steht er dann nicht noch einmal.", "Shows the next event to the left of the Dock, with a button to join or leave. It is then not repeated in the island at the top."))
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Ablage neben dem Dock", isOn: $model.dockShelfOn)
-                Text("Zeigt geparkte Dateien links neben dem Dock, außen neben dem Termin. Erscheint nur, wenn etwas in der Ablage liegt oder du eine Datei ziehst.")
+                Toggle(L("Ablage neben dem Dock", "Shelf next to the Dock"), isOn: $model.dockShelfOn)
+                Text(L("Zeigt geparkte Dateien links neben dem Dock, außen neben dem Termin. Erscheint nur, wenn etwas in der Ablage liegt oder du eine Datei ziehst.", "Shows parked files to the left of the Dock, beyond the event. Only appears when something is on the shelf or you are dragging a file."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             SpotifySection(model: model)
-            Section("Losgehen") {
-                Toggle("Rechtzeitig zum Aufbruch erinnern", isOn: $model.leaveOn)
+            Section(L("Losgehen", "Time to leave")) {
+                Toggle(L("Rechtzeitig zum Aufbruch erinnern", "Remind me when it’s time to leave"), isOn: $model.leaveOn)
                 Text(model.locationDenied
-                     ? "Standort ist für Lotse ausgeschaltet – in Systemeinstellungen → Datenschutz & Sicherheit → Ortungsdienste einschalten."
-                     : "Bei Terminen mit Adresse rechnet Lotse mit Apple Karten die Fahrzeit aus und meldet sich fünf Minuten vor dem Losgehen. Die Route öffnet Google Maps.")
+                     ? L("Standort ist für Lotse ausgeschaltet – in Systemeinstellungen → Datenschutz & Sicherheit → Ortungsdienste einschalten.", "Location is off for Lotse. Turn it on in System Settings → Privacy & Security → Location Services.")
+                     : L("Bei Terminen mit Adresse rechnet Lotse mit Apple Karten die Fahrzeit aus und meldet sich fünf Minuten vor dem Losgehen. Die Route öffnet Google Maps.", "For events with an address, Lotse works out the travel time with Apple Maps and tells you five minutes before you need to leave. The route opens in Google Maps."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Zwischenablage") {
-                Toggle("Verlauf der Zwischenablage führen", isOn: $model.clipboardOn)
-                Text("Lotse merkt sich die letzten 40 kopierten Texte, Bilder und Dateien – nur im Arbeitsspeicher, nach dem Beenden sind sie weg. Als vertraulich markierte Inhalte aus Passwort-Managern werden übersprungen.")
+            Section(L("Zwischenablage", "Clipboard")) {
+                Toggle(L("Verlauf der Zwischenablage führen", "Keep a clipboard history"), isOn: $model.clipboardOn)
+                Text(L("Lotse merkt sich die letzten 40 kopierten Texte, Bilder und Dateien – nur im Arbeitsspeicher, nach dem Beenden sind sie weg. Als vertraulich markierte Inhalte aus Passwort-Managern werden übersprungen.", "Lotse remembers the last 40 texts, images and files you copied, in memory only, and forgets them when it quits. Content that password managers mark as confidential is skipped."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Aussehen") {
-                Picker("Farben", selection: $model.palette) {
+            Section(L("Aussehen", "Appearance")) {
+                Picker(L("Farben", "Colours"), selection: $model.palette) {
                     ForEach(Palette.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                Picker("Fläche der Insel", selection: $model.glass) {
+                Picker(L("Fläche der Insel", "Island surface"), selection: $model.glass) {
                     ForEach([GlassStyle.liquid, .frosted, .solid], id: \.self) { Text($0.title).tag($0) }
                 }
-                Picker("Anzeige, wenn Claude arbeitet", selection: Binding(get: { model.wave }, set: { style in
+                Picker(L("Anzeige, wenn Claude arbeitet", "Display while Claude is working"), selection: Binding(get: { model.wave }, set: { style in
                     model.wave = style
                     // 20 Sekunden zur Ansicht laufen lassen, auch wenn Claude gerade nicht arbeitet.
                     model.wavePreviewUntil = Date().addingTimeInterval(20)
@@ -190,14 +210,14 @@ private struct GeneralPane: View {
                 })) {
                     ForEach(WaveStyle.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                Text("Nach dem Umstellen läuft die Anzeige 20 Sekunden zur Ansicht an der Pille.")
+                Text(L("Nach dem Umstellen läuft die Anzeige 20 Sekunden zur Ansicht an der Pille.", "After a change, the display runs on the pill for 20 seconds as a preview."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Das Leuchtfeuer") {
-                LabeledContent("Arbeitet, Plan, braucht dich, Limit-Warnung, fertig") {
-                    Button("Zustände vorführen") { model.runTour() }
+            Section(L("Das Leuchtfeuer", "The beacon")) {
+                LabeledContent(L("Arbeitet, Plan, braucht dich, Limit-Warnung, fertig", "Working, plan, needs you, limit warning, done")) {
+                    Button(L("Zustände vorführen", "Show the states")) { model.runTour() }
                 }
-                Text("Gelber Schein: Vom 5-Stunden-Limit sind 80 % verbraucht. Rote Flammen: 95 %.")
+                Text(L("Gelber Schein: Vom 5-Stunden-Limit sind 80 % verbraucht. Rote Flammen: 95 %.", "Yellow glow: 80% of the 5-hour limit is used. Red flames: 95%."))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -223,22 +243,22 @@ private struct NoticesPane: View {
 
     var body: some View {
         Form {
-            Section("Besprechungsmodus") {
-                Picker("Modus", selection: $model.meetingSetting) {
-                    Text("Automatisch").tag(IslandModel.Meeting.auto)
-                    Text("Jetzt einschalten").tag(IslandModel.Meeting.on)
-                    Text("Aus").tag(IslandModel.Meeting.off)
+            Section(L("Besprechungsmodus", "Meeting mode")) {
+                Picker(L("Modus", "Mode"), selection: $model.meetingSetting) {
+                    Text(L("Automatisch", "Automatic")).tag(IslandModel.Meeting.auto)
+                    Text(L("Jetzt einschalten", "Turn on now")).tag(IslandModel.Meeting.on)
+                    Text(L("Aus", "Off")).tag(IslandModel.Meeting.off)
                 }
                 .pickerStyle(.segmented)
-                Text("Automatisch: Im Call zeigt Lotse Hinweise ohne Inhalt, beim Teilen des Bildschirms klappt nichts auf.")
+                Text(L("Automatisch: Im Call zeigt Lotse Hinweise ohne Inhalt, beim Teilen des Bildschirms klappt nichts auf.", "Automatic: during a call, Lotse shows notifications without their content; while you share your screen, nothing expands."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Diese Apps dürfen die Insel aufklappen") {
+            Section(L("Diese Apps dürfen die Insel aufklappen", "These apps may expand the island")) {
                 ForEach(apps, id: \.id) { app in
                     Toggle(app.name, isOn: Binding(get: { model.filter.popsUp(app: app.id) },
                                                    set: { on in if on != model.filter.popsUp(app: app.id) { model.filter.toggle(app: app.id) } }))
                 }
-                Text("Ohne Haken erscheinen Mitteilungen der App nur leise in der Liste.")
+                Text(L("Ohne Haken erscheinen Mitteilungen der App nur leise in der Liste.", "Without a tick, the app’s notifications only appear quietly in the list."))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -260,28 +280,28 @@ private struct CalendarPane: View {
 
     var body: some View {
         Form {
-            Section("Wetter") {
+            Section(L("Wetter", "Weather")) {
                 HStack {
-                    TextField("Ort", text: $city, prompt: Text("z. B. Hamburg"))
+                    TextField(L("Ort", "Place"), text: $city, prompt: Text(L("z. B. Hamburg", "e.g. London")))
                         .onSubmit { model.setWeatherCity?(city) }
-                    Button("Sichern") { model.setWeatherCity?(city) }.disabled(city == model.weatherCity)
+                    Button(L("Sichern", "Save")) { model.setWeatherCity?(city) }.disabled(city == model.weatherCity)
                 }
-                Text("Der Ortsname wird an den Wetterdienst Open-Meteo geschickt. Leer lassen, um das Wetter abzuschalten.")
+                Text(L("Der Ortsname wird an den Wetterdienst Open-Meteo geschickt. Leer lassen, um das Wetter abzuschalten.", "The place name is sent to the weather service Open-Meteo. Leave it empty to turn weather off."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Erinnerungen") {
-                Toggle("Ton, wenn ein Termin beginnt", isOn: Binding(
+            Section(L("Erinnerungen", "Reminders")) {
+                Toggle(L("Ton, wenn ein Termin beginnt", "Sound when an event starts"), isOn: Binding(
                     get: { UserDefaults.standard.object(forKey: "calendarSound") as? Bool ?? true },
                     set: { UserDefaults.standard.set($0, forKey: "calendarSound") }))
-                Button("Ton anhören") { IslandModel.playMeetingSound() }
-                Text("Lotse erinnert fünf Minuten vorher ohne Ton (bleibt zwölf Sekunden stehen) und zum Beginn mit Ton – diese Erinnerung bleibt eine Minute stehen, bis du sie wegklickst oder beitrittst. Im Call bleibt der Ton aus.")
+                Button(L("Ton anhören", "Play sound")) { IslandModel.playMeetingSound() }
+                Text(L("Lotse erinnert fünf Minuten vorher ohne Ton (bleibt zwölf Sekunden stehen) und zum Beginn mit Ton – diese Erinnerung bleibt eine Minute stehen, bis du sie wegklickst oder beitrittst. Im Call bleibt der Ton aus.", "Lotse reminds you five minutes before without sound (for twelve seconds) and at the start with sound. That reminder stays for one minute, or until you dismiss it or join. During a call the sound stays off."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             if model.calendars.isEmpty {
-                Section("Kalender") { Text("Keine Kalender gefunden.").foregroundStyle(.secondary) }
+                Section(L("Kalender", "Calendar")) { Text(L("Keine Kalender gefunden.", "No calendars found.")).foregroundStyle(.secondary) }
             } else {
                 Section {
-                    Text("Lege je Kalender fest, ob er zur Arbeit gehört oder privat ist. Termine tragen dann eine Aktentasche oder ein Haus, die Wochenansicht lässt sich danach filtern, und im Besprechungsmodus zeigt Lotse private Termine ohne Titel.")
+                    Text(L("Lege je Kalender fest, ob er zur Arbeit gehört oder privat ist. Termine tragen dann eine Aktentasche oder ein Haus, die Wochenansicht lässt sich danach filtern, und im Besprechungsmodus zeigt Lotse private Termine ohne Titel.", "Mark each calendar as work or private. Events then carry a briefcase or a house, the week view can be filtered by it, and in meeting mode Lotse shows private events without a title."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -315,17 +335,17 @@ private struct WindowsPane: View {
 
     var body: some View {
         Form {
-            Section("Fenster anordnen") {
-                Toggle("Fenster beim Ziehen an den Bildschirmrand einrasten", isOn: $snapping)
+            Section(L("Fenster anordnen", "Arrange windows")) {
+                Toggle(L("Fenster beim Ziehen an den Bildschirmrand einrasten", "Snap windows when dragged to the screen edge"), isOn: $snapping)
                     .onChange(of: snapping) { _, on in if on != snap.enabled { snap.enabled = on }; trusted = snap.trusted }
                 if snapping, !trusted {
-                    LabeledContent("Dafür fehlt die Freigabe „Bedienungshilfen“.") {
-                        Button("Freigabe öffnen") {
+                    LabeledContent(L("Dafür fehlt die Freigabe „Bedienungshilfen“.", "This needs the Accessibility permission.")) {
+                        Button(L("Freigabe öffnen", "Open permission")) {
                             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
                         }
                     }
                 }
-                Text("Links und rechts: Hälfte · oben: ganzer Bildschirm · Ecken: Viertel · unten: Drittel, je nach Stelle.")
+                Text(L("Links und rechts: Hälfte · oben: ganzer Bildschirm · Ecken: Viertel · unten: Drittel, je nach Stelle.", "Left and right: half · top: full screen · corners: quarter · bottom: thirds, depending on the spot."))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -344,8 +364,8 @@ private struct QuickPane: View {
 
     var body: some View {
         Form {
-            Section("Schnellzugriff auf Ordner") {
-                if folders.isEmpty { Text("Noch kein Ordner festgelegt.").foregroundStyle(.secondary) }
+            Section(L("Schnellzugriff auf Ordner", "Quick access to folders")) {
+                if folders.isEmpty { Text(L("Noch kein Ordner festgelegt.", "No folder chosen yet.")).foregroundStyle(.secondary) }
                 ForEach(folders, id: \.self) { path in
                     HStack {
                         Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable().frame(width: 18, height: 18)
@@ -355,22 +375,22 @@ private struct QuickPane: View {
                                 .lineLimit(1).truncationMode(.middle)
                         }
                         Spacer()
-                        Button("Entfernen") { save(folders.filter { $0 != path }) }
+                        Button(L("Entfernen", "Remove")) { save(folders.filter { $0 != path }) }
                     }
                 }
-                Button("Ordner hinzufügen …") { add() }
-                Text("Die Ordner öffnest du über das Ordner-Symbol oben rechts in der Insel.")
+                Button(L("Ordner hinzufügen …", "Add folder …")) { add() }
+                Text(L("Die Ordner öffnest du über das Ordner-Symbol oben rechts in der Insel.", "Open the folders with the folder icon at the top right of the island."))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Ablage") {
-                Picker("Dateien verschwinden aus der Ablage", selection: $model.shelfMinutes) {
-                    Text("nach 10 Minuten").tag(10)
-                    Text("nach 30 Minuten").tag(30)
-                    Text("nach 1 Stunde").tag(60)
-                    Text("nach 4 Stunden").tag(240)
-                    Text("nie").tag(0)
+            Section(L("Ablage", "Shelf")) {
+                Picker(L("Dateien verschwinden aus der Ablage", "Files leave the shelf"), selection: $model.shelfMinutes) {
+                    Text(L("nach 10 Minuten", "after 10 minutes")).tag(10)
+                    Text(L("nach 30 Minuten", "after 30 minutes")).tag(30)
+                    Text(L("nach 1 Stunde", "after 1 hour")).tag(60)
+                    Text(L("nach 4 Stunden", "after 4 hours")).tag(240)
+                    Text(L("nie", "never")).tag(0)
                 }
-                Text("Die Ablage merkt sich nur, wo eine Datei liegt. Es wird nichts kopiert, und beim Verschwinden wird nichts gelöscht.")
+                Text(L("Die Ablage merkt sich nur, wo eine Datei liegt. Es wird nichts kopiert, und beim Verschwinden wird nichts gelöscht.", "The shelf only remembers where a file is. Nothing is copied, and nothing is deleted when a file leaves the shelf."))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -386,8 +406,8 @@ private struct QuickPane: View {
     private func add() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.allowsMultipleSelection = true
-        panel.prompt = "Hinzufügen"
-        panel.message = "Wähle Ordner für den Schnellzugriff in Lotse."
+        panel.prompt = L("Hinzufügen", "Add")
+        panel.message = L("Wähle Ordner für den Schnellzugriff in Lotse.", "Choose folders for quick access in Lotse.")
         panel.begin { answer in
             guard answer == .OK else { return }
             var list = folders
@@ -403,29 +423,29 @@ private struct HelpPane: View {
     @ObservedObject var model: IslandModel
 
     private static let keys: [(String, String)] = [
-        ("⌃⌥I", "Insel öffnen und offen halten"), ("Esc", "Insel wieder schließen"),
-        ("⌃⌥J", "Zur Claude-Session springen, die dich braucht"),
-        ("⌃⌥Y", "Sichtbare Claude-Freigabe erlauben (nicht bei riskanten Befehlen)"),
-        ("⌃⌥N", "Sichtbare Claude-Freigabe ablehnen"),
+        ("⌃⌥I", L("Insel öffnen und offen halten", "Open the island and keep it open")), ("Esc", L("Insel wieder schließen", "Close the island again")),
+        ("⌃⌥J", L("Zur Claude-Session springen, die dich braucht", "Jump to the Claude session that needs you")),
+        ("⌃⌥Y", L("Sichtbare Claude-Freigabe erlauben (nicht bei riskanten Befehlen)", "Allow the visible Claude request (not for risky commands)")),
+        ("⌃⌥N", L("Sichtbare Claude-Freigabe ablehnen", "Deny the visible Claude request")),
     ]
     private static let tricks: [(String, String)] = [
-        ("Dateien parken", "Dateien auf die Insel ziehen. Im Reiter „Ablage“ liegen sie bereit und lassen sich in jede App herausziehen."),
-        ("Bilder umwandeln", "In der Ablage auf „Bilder umwandeln“ klicken – die Kopie landet neben dem Original."),
-        ("Fenster in Drittel", "Ein Fenster an den unteren Bildschirmrand ziehen: links, Mitte oder rechts."),
-        ("Früher Kopiertes wieder einfügen", "Im Reiter mit der Uhr steht der Verlauf der Zwischenablage – anklicken, dann wie gewohnt einfügen."),
-        ("Ton umschalten", "Im Reiter „Lautstärke“ unten ein Ausgabegerät anklicken."),
-        ("Kalender und Wetter", "Ein Klick auf die Kachel öffnet die jeweilige App."),
-        ("Hinweis später lesen", "„Später“ schließt die Karte, der Hinweis bleibt in der Liste."),
+        (L("Dateien parken", "Park files"), L("Dateien auf die Insel ziehen. Im Reiter „Ablage“ liegen sie bereit und lassen sich in jede App herausziehen.", "Drag files onto the island. They wait in the “Shelf” tab, and you can drag them into any app.")),
+        (L("Bilder umwandeln", "Convert images"), L("In der Ablage auf „Bilder umwandeln“ klicken – die Kopie landet neben dem Original.", "Click “Convert images” on the shelf. The copy lands next to the original.")),
+        (L("Fenster in Drittel", "Windows in thirds"), L("Ein Fenster an den unteren Bildschirmrand ziehen: links, Mitte oder rechts.", "Drag a window to the bottom edge of the screen: left, middle or right.")),
+        (L("Früher Kopiertes wieder einfügen", "Paste something you copied earlier"), L("Im Reiter mit der Uhr steht der Verlauf der Zwischenablage – anklicken, dann wie gewohnt einfügen.", "The tab with the clock holds the clipboard history. Click an entry, then paste as usual.")),
+        (L("Ton umschalten", "Switch audio output"), L("Im Reiter „Lautstärke“ unten ein Ausgabegerät anklicken.", "Click an output device at the bottom of the “Volume” tab.")),
+        (L("Kalender und Wetter", "Calendar and weather"), L("Ein Klick auf die Kachel öffnet die jeweilige App.", "Clicking the tile opens the app.")),
+        (L("Hinweis später lesen", "Read a notice later"), L("„Später“ schließt die Karte, der Hinweis bleibt in der Liste.", "“Later” closes the card, the notice stays in the list.")),
     ]
 
     var body: some View {
         Form {
-            Section("Tastenkürzel") {
+            Section(L("Tastenkürzel", "Keyboard shortcuts")) {
                 ForEach(Self.keys, id: \.0) { key, what in
                     LabeledContent(what) { Text(key).font(.system(.body, design: .monospaced)) }
                 }
             }
-            Section("Was man leicht übersieht") {
+            Section(L("Was man leicht übersieht", "Easy to miss")) {
                 ForEach(Self.tricks, id: \.0) { title, what in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title)
@@ -434,10 +454,10 @@ private struct HelpPane: View {
                 }
             }
             Section {
-                Button("Einrichtung erneut öffnen") { model.openSetup?() }
-                Button("Einen Test-Hinweis zeigen") {
-                    model.post(Notice(kind: .claude, appID: Apps.claude, appName: "Lotse", title: "So sieht ein Hinweis aus",
-                                      body: "Fahr mit der Maus über die Insel, um alles zu sehen."))
+                Button(L("Einrichtung erneut öffnen", "Open setup again")) { model.openSetup?() }
+                Button(L("Einen Test-Hinweis zeigen", "Show a test notice")) {
+                    model.post(Notice(kind: .claude, appID: Apps.claude, appName: "Lotse", title: L("So sieht ein Hinweis aus", "This is what a notice looks like"),
+                                      body: L("Fahr mit der Maus über die Insel, um alles zu sehen.", "Move the pointer over the island to see everything.")))
                 }
             }
         }
@@ -451,23 +471,23 @@ private struct SpotifySection: View {
     @State private var id = SpotifyConnect.shared.clientID
 
     var body: some View {
-        Section("Musik in andere Räume") {
+        Section(L("Musik in andere Räume", "Music in other rooms")) {
             if model.spotifyConnected {
                 HStack {
-                    Label("Mit Spotify verbunden", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Label(L("Mit Spotify verbunden", "Connected to Spotify"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     Spacer()
-                    Button("Abmelden") { SpotifyConnect.shared.signOut() }
+                    Button(L("Abmelden", "Sign out")) { SpotifyConnect.shared.signOut() }
                 }
-                Text("Über den Lautsprecher-Knopf im Musik-Widget am Dock schickst du die Musik in einen Sonos-Raum oder auf ein anderes Gerät.")
+                Text(L("Über den Lautsprecher-Knopf im Musik-Widget am Dock schickst du die Musik in einen Sonos-Raum oder auf ein anderes Gerät.", "Use the speaker button in the music lip to send the music to a Sonos room or another device."))
                     .font(.caption).foregroundStyle(.secondary)
             } else {
-                TextField("Client-ID", text: $id).textFieldStyle(.roundedBorder)
+                TextField(L("Client-ID", "Client ID"), text: $id).textFieldStyle(.roundedBorder)
                     .onChange(of: id) { _, v in SpotifyConnect.shared.clientID = v }
                 HStack {
-                    Button("Mit Spotify anmelden") { SpotifyConnect.shared.signIn() }.disabled(id.trimmingCharacters(in: .whitespaces).isEmpty)
-                    Button("Spotify-Entwicklerseite öffnen") { NSWorkspace.shared.open(URL(string: "https://developer.spotify.com/dashboard")!) }
+                    Button(L("Mit Spotify anmelden", "Sign in to Spotify")) { SpotifyConnect.shared.signIn() }.disabled(id.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button(L("Spotify-Entwicklerseite öffnen", "Open Spotify developer page")) { NSWorkspace.shared.open(URL(string: "https://developer.spotify.com/dashboard")!) }
                 }
-                Text("Einmalig: Auf der Entwicklerseite eine App anlegen, bei „Redirect URI“ \(SpotifyConnect.redirect) eintragen und „Web API“ anhaken. Die Client-ID hier einfügen und anmelden. Braucht Spotify Premium.")
+                Text(L("Einmalig: Auf der Entwicklerseite eine App anlegen, bei „Redirect URI“ \(SpotifyConnect.redirect) eintragen und „Web API“ anhaken. Die Client-ID hier einfügen und anmelden. Braucht Spotify Premium.", "Once only: create an app on the developer page, enter \(SpotifyConnect.redirect) as “Redirect URI” and tick “Web API”. Paste the client ID here and sign in. Requires Spotify Premium."))
                     .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             }
         }
@@ -479,8 +499,8 @@ extension Demo {
     /// damit AppKit-Bedienelemente mitgezeichnet werden.
     @MainActor static func snapshotSettings(to path: String, tab: Int) {
         let m = IslandModel(persist: false)
-        m.calendars = [CalendarChoice(id: "1", title: "Arbeit", account: "Google", enabled: true),
-                       CalendarChoice(id: "2", title: "Privat", account: "Google", enabled: true)]
+        m.calendars = [CalendarChoice(id: "1", title: L("Arbeit", "Work"), account: "Google", enabled: true),
+                       CalendarChoice(id: "2", title: L("Privat", "Private"), account: "Google", enabled: true)]
         let host = NSHostingView(rootView: SettingsView(model: m, snap: WindowSnap(), tab: tab))
         host.frame = NSRect(x: 0, y: 0, width: 760, height: 540)
         let w = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)

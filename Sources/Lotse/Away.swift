@@ -85,7 +85,7 @@ final class AwayWatcher {
         guard !summary.isEmpty else { log("Weg-Bilanz: nichts passiert"); return }
         log("Weg-Bilanz: \(summary.groups.reduce(0) { $0 + $1.notices.count }) Mitteilungen, \(summary.done.count) fertig, \(summary.waiting.count) wartet")
         model.away = summary
-        model.post(Notice(kind: .info, appName: "Willkommen zurück", title: "Willkommen zurück", body: "", card: "away", hold: 45))
+        model.post(Notice(kind: .info, appName: L("Willkommen zurück", "Welcome back"), title: L("Willkommen zurück", "Welcome back"), body: "", card: "away", hold: 45))
     }
 
     /// „Später": Die Bilanz kommt nach 20 Minuten noch einmal, solange sie nicht als gesehen markiert ist.
@@ -95,7 +95,7 @@ final class AwayWatcher {
             guard let self else { return }
             let w = DispatchWorkItem { [weak self] in
                 guard let self, self.model.away != nil else { return }
-                self.model.post(Notice(kind: .info, appName: "Willkommen zurück", title: "Willkommen zurück", body: "", card: "away", hold: 45))
+                self.model.post(Notice(kind: .info, appName: L("Willkommen zurück", "Welcome back"), title: L("Willkommen zurück", "Welcome back"), body: "", card: "away", hold: 45))
             }
             self.again?.cancel(); self.again = w
             DispatchQueue.main.asyncAfter(deadline: .now() + 20 * 60, execute: w)
@@ -113,7 +113,7 @@ struct AwayView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(Self.kicker(summary.since, now: model.now)).font(Theme.font(TypeScale.caption, .semibold)).tracking(0.7)
                 .monospacedDigit().foregroundStyle(Theme.accent)
-            Text("Das ist passiert").font(Theme.font(TypeScale.display, .semibold)).foregroundStyle(Theme.text)
+            Text(L("Das ist passiert", "Here’s what happened")).font(Theme.font(TypeScale.display, .semibold)).foregroundStyle(Theme.text)
             VStack(spacing: 0) {
                 let rows = Array(rowsList.enumerated())
                 ForEach(rows, id: \.offset) { i, r in
@@ -125,8 +125,8 @@ struct AwayView: View {
             .modifier(GlassPiece(shape: RoundedRectangle(cornerRadius: Raster.cardRadius, style: .continuous)))
             HStack(spacing: 8) {
                 Spacer()
-                Button("Später") { model.awayLater?(); model.dismissPeek() }.buttonStyle(CapsuleStyle(compact: true))
-                Button("Alles gesehen") {
+                Button(L("Später", "Later")) { model.awayLater?(); model.dismissPeek() }.buttonStyle(CapsuleStyle(compact: true))
+                Button(L("Alles gesehen", "Mark all seen")) {
                     let ids = Set(summary.groups.flatMap { $0.notices.map(\.id) })
                     withAnimation(Motion.content) { model.notices.removeAll { ids.contains($0.id) } }
                     model.away = nil
@@ -145,13 +145,13 @@ struct AwayView: View {
             let n = g.notices.count
             let isMail = g.notices.first?.card == "mail" || ["com.apple.mail", "com.microsoft.outlook"].contains(g.appID?.lowercased() ?? "")
             let isCal = ["com.apple.ical", "com.apple.reminders"].contains(g.appID?.lowercased() ?? "")
-            let title = isMail ? (n == 1 ? "1 neue Mail" : "\(n) neue Mails")
-                : isCal ? (n == 1 ? "1 Erinnerung" : "\(n) Erinnerungen")
-                : (n == 1 ? "1 Nachricht" : "\(n) Nachrichten")
+            let title = isMail ? (n == 1 ? L("1 neue Mail", "1 new email") : L("\(n) neue Mails", "\(n) new emails"))
+                : isCal ? (n == 1 ? L("1 Erinnerung", "1 reminder") : L("\(n) Erinnerungen", "\(n) reminders"))
+                : (n == 1 ? L("1 Nachricht", "1 message") : L("\(n) Nachrichten", "\(n) messages"))
             let names = Self.unique(g.notices.map(\.title))
             let detail = hide ? g.name : names.count == 1 && !isMail
                 ? "\(names[0]): \(g.notices.first?.body ?? "")"
-                : names.prefix(2).joined(separator: " · ") + (names.count > 2 ? " · \(names.count - 2) weitere" : "")
+                : names.prefix(2).joined(separator: " · ") + (names.count > 2 ? L(" · \(names.count - 2) weitere", " · \(names.count - 2) more") : "")
             let sample = g.notices.first
             out.append(AnyView(row(icon: AnyView(AppIcon(id: g.appID, size: 26)), title: isMail ? title : "\(title) · \(g.name)", detail: detail,
                                    meta: Fmt.time.string(from: g.last)) {
@@ -160,20 +160,20 @@ struct AwayView: View {
         }
         if !summary.done.isEmpty || !summary.waiting.isEmpty {
             var parts: [String] = []
-            if !summary.done.isEmpty { parts.append(summary.done.map(\.project).prefix(2).joined(separator: ", ") + (summary.done.count == 1 ? " ist fertig" : " sind fertig")) }
-            if !summary.waiting.isEmpty { parts.append(summary.waiting.map(\.project).prefix(2).joined(separator: ", ") + " wartet auf dich") }
+            if !summary.done.isEmpty { parts.append(summary.done.map(\.project).prefix(2).joined(separator: ", ") + (summary.done.count == 1 ? L(" ist fertig", " is done") : L(" sind fertig", " are done"))) }
+            if !summary.waiting.isEmpty { parts.append(summary.waiting.map(\.project).prefix(2).joined(separator: ", ") + L(" wartet auf dich", " waiting for you")) }
             let target = summary.waiting.first ?? summary.done.first
             out.append(AnyView(row(icon: AnyView(Mascot(size: 26, state: summary.waiting.isEmpty ? .idle : .waiting)),
-                                   title: Agent.allCases.filter((summary.done + summary.waiting).map(\.agent).contains).map(\.name).joined(separator: " · "), detail: hide ? "\(summary.done.count + summary.waiting.count) Sessions" : parts.joined(separator: " · "),
-                                   meta: summary.waiting.isEmpty ? "" : "\(summary.waiting.count) wartet", accent: !summary.waiting.isEmpty) {
+                                   title: Agent.allCases.filter((summary.done + summary.waiting).map(\.agent).contains).map(\.name).joined(separator: " · "), detail: hide ? L("\(summary.done.count + summary.waiting.count) Sessions", "\(summary.done.count + summary.waiting.count) sessions") : parts.joined(separator: " · "),
+                                   meta: summary.waiting.isEmpty ? "" : L("\(summary.waiting.count) wartet", "\(summary.waiting.count) waiting"), accent: !summary.waiting.isEmpty) {
                 if let s = target { model.openSession?(s) }
             }))
         }
         if let e = summary.first {
             out.append(AnyView(row(icon: AnyView(Image(systemName: "calendar").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent)
                                     .frame(width: 26, height: 26).background(Circle().fill(Theme.raised))),
-                                   title: "Nächster Termin \(Fmt.time.string(from: e.start))",
-                                   detail: (hide ? "Termin" : e.label(discreet: false)) + " · " + Fmt.until(e.start, now: model.now), meta: "") {}))
+                                   title: L("Nächster Termin \(Fmt.time.string(from: e.start))", "Next event \(Fmt.time.string(from: e.start))"),
+                                   detail: (hide ? L("Termin", "Event") : e.label(discreet: false)) + " · " + Fmt.until(e.start, now: model.now), meta: "") {}))
         }
         return out
     }
@@ -202,11 +202,11 @@ struct AwayView: View {
 
     static func kicker(_ since: Date, now: Date) -> String {
         let cal = Calendar.current
-        let day = cal.isDate(since, inSameDayAs: now) ? "" : cal.isDateInYesterday(since) ? "GESTERN " : {
-            let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "EE "; return f.string(from: since).uppercased().replacingOccurrences(of: ".", with: "")
+        let day = cal.isDate(since, inSameDayAs: now) ? "" : cal.isDateInYesterday(since) ? L("GESTERN ", "YESTERDAY ") : {
+            let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = "EE "; return f.string(from: since).uppercased().replacingOccurrences(of: ".", with: "")
         }()
         let mins = max(0, Int(now.timeIntervalSince(since) / 60))
-        let span = mins >= 60 ? "\(mins / 60) STD \(mins % 60) MIN" : "\(mins) MIN"
-        return "WEG SEIT \(day)\(Fmt.time.string(from: since)) · \(span)"
+        let span = mins >= 60 ? L("\(mins / 60) STD \(mins % 60) MIN", "\(mins / 60) HR \(mins % 60) MIN") : "\(mins) MIN"
+        return L("WEG SEIT \(day)\(Fmt.time.string(from: since)) · \(span)", "AWAY SINCE \(day)\(Fmt.time.string(from: since)) · \(span)")
     }
 }

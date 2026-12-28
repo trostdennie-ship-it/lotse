@@ -591,7 +591,7 @@ extension IslandModel {
         }
     }
 
-    static let spotifyLocked = "Lotse darf Spotify nicht steuern. Hier klicken und Spotify einschalten."
+    static let spotifyLocked = L("Lotse darf Spotify nicht steuern. Hier klicken und Spotify einschalten.", "Lotse isn’t allowed to control Spotify. Click here and turn on Spotify.")
     /// Schickt Spotify „play“ und prüft, ob es spielt. Frisch gestartet ist Spotify oft noch nicht bereit – dann nochmal.
     /// Fehlt die Freigabe unter Automation, sagt das Menü es, statt still nichts zu tun.
     private func spotifyPlay(tries: Int) {
@@ -704,7 +704,7 @@ fileprivate struct LipGlyph: View {
             .foregroundStyle(playing ? Theme.accent : DockInk.faint)
             .shadow(color: playing ? Theme.accent.opacity(0.6) : .clear, radius: 1.5)
             .frame(width: LipSpot.depth, height: LipSpot.length)
-            .accessibilityLabel(playing ? "Musik läuft" : "Musik")
+            .accessibilityLabel(playing ? L("Musik läuft", "Music playing") : L("Musik", "Music"))
     }
 }
 
@@ -1124,7 +1124,7 @@ struct MusicLipMenu: View {
                     HStack(spacing: 8) {
                         Cover(image: t.artwork, size: LipSpot.coverSize, radius: LipSpot.itemRadius)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(model.discreet ? (t.isPlaying ? "Musik läuft" : "Pausiert") : t.title)
+                            Text(model.discreet ? (t.isPlaying ? L("Musik läuft", "Music playing") : L("Pausiert", "Paused")) : t.title)
                                 .font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(LipInk.title)
                             if !model.discreet { Text(t.artist).font(Theme.font(TypeScale.small)).foregroundStyle(LipInk.second) }
                         }
@@ -1133,7 +1133,7 @@ struct MusicLipMenu: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.press).help("Spotify öffnen")
+                .buttonStyle(.press).help(L("Spotify öffnen", "Open Spotify"))
                 rooms.padding(.trailing, -LipSpot.roomsOptical)
             }
             .frame(height: LipSpot.coverSize)
@@ -1142,9 +1142,9 @@ struct MusicLipMenu: View {
             .frame(height: LipSpot.barHeight + LipSpot.barToTimes + LipSpot.timesHeight)
             Spacer().frame(height: LipSpot.timesToKeys)
             HStack(spacing: LipSpot.keySpacing) {
-                key("backward.fill", "Zurück", 13) { model.musicCommand("previous track") }
-                key(t.isPlaying ? "pause.fill" : "play.fill", t.isPlaying ? "Pause" : "Abspielen", 18) { model.musicCommand("playpause") }
-                key("forward.fill", "Weiter", 13) { model.musicCommand("next track") }
+                key("backward.fill", L("Zurück", "Previous"), 13) { model.musicCommand("previous track") }
+                key(t.isPlaying ? "pause.fill" : "play.fill", t.isPlaying ? "Pause" : L("Abspielen", "Play"), 18) { model.musicCommand("playpause") }
+                key("forward.fill", L("Weiter", "Next"), 13) { model.musicCommand("next track") }
             }
             .frame(maxWidth: .infinity).frame(height: LipSpot.keySize)
             Spacer().frame(height: LipSpot.keysToRoom)
@@ -1164,13 +1164,13 @@ struct MusicLipMenu: View {
             HStack(spacing: 8) {
                 Cover(image: nil, size: LipSpot.coverSize, radius: LipSpot.itemRadius).opacity(0.5)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Nichts läuft").font(Theme.font(TypeScale.body, .medium)).foregroundStyle(LipInk.title)
-                    Text("Spotify ist gerade still").font(Theme.font(TypeScale.small)).foregroundStyle(LipInk.second)
+                    Text(L("Nichts läuft", "Nothing playing")).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(LipInk.title)
+                    Text(L("Spotify ist gerade still", "Spotify is quiet right now")).font(Theme.font(TypeScale.small)).foregroundStyle(LipInk.second)
                     if let h = model.musicHint {
                         let line = Text(h).font(Theme.font(TypeScale.caption)).foregroundStyle(LipInk.accent(or: LipInk.title)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         if h == IslandModel.spotifyLocked {
                             Button { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!) } label: { line }
-                                .buttonStyle(.press).help("Systemeinstellungen → Automation öffnen")
+                                .buttonStyle(.press).help(L("Systemeinstellungen → Automation öffnen", "Open System Settings → Automation"))
                         } else { line }
                     }
                 }
@@ -1181,7 +1181,7 @@ struct MusicLipMenu: View {
                 HStack(spacing: 8) {
                     // Sofort quittieren: Nach dem Klick steht schon „Spielt gleich …“, bis Spotify spielt oder aufgibt.
                     Image(systemName: model.musicStarting ? "pause.fill" : "play.fill").font(.system(size: 11, weight: .bold))
-                    Text(model.musicStarting ? "Spielt gleich …" : "Spotify fortsetzen").font(Theme.font(TypeScale.body, .medium))
+                    Text(model.musicStarting ? L("Spielt gleich …", "Starting …") : L("Spotify fortsetzen", "Resume Spotify")).font(Theme.font(TypeScale.body, .medium))
                 }
                 .foregroundStyle(hovered == "resume" ? Theme.onIce : LipInk.button)
                 .frame(maxWidth: .infinity).frame(height: 32)
@@ -1202,7 +1202,7 @@ struct MusicLipMenu: View {
         let devices = model.spotifyDevices
         return Menu {
             if !model.spotifyConnected {
-                Button("Mit Spotify verbinden …") { model.openSettings?() }
+                Button(L("Mit Spotify verbinden …", "Connect to Spotify …")) { model.openSettings?() }
             } else {
                 if !devices.isEmpty {
                     Section("Spotify Connect") {
@@ -1213,7 +1213,7 @@ struct MusicLipMenu: View {
                         }
                     }
                 }
-                if devices.isEmpty { Text("Keine Räume gefunden") }
+                if devices.isEmpty { Text(L("Keine Räume gefunden", "No rooms found")) }
             }
         } label: {
             Image(systemName: elsewhere ? "hifispeaker.2.fill" : "hifispeaker.fill").font(.system(size: 12, weight: .semibold))
@@ -1223,7 +1223,7 @@ struct MusicLipMenu: View {
                 .contentShape(Circle())
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .help("Raum wählen").accessibilityLabel("Raum wählen")
+        .help(L("Raum wählen", "Choose a room")).accessibilityLabel(L("Raum wählen", "Choose a room"))
         .onHover { h in
             withAnimation(.easeOut(duration: 0.15)) { hovered = h ? "rooms" : (hovered == "rooms" ? nil : hovered) }
             if h, model.spotifyConnected {
@@ -1263,7 +1263,7 @@ fileprivate final class LipHost<V: View>: NSHostingView<V> {
 private struct LipTouch: View {
     @ObservedObject var model: IslandModel
     var body: some View {
-        Color.clear.contentShape(Rectangle()).accessibilityElement().accessibilityLabel(model.track?.isPlaying == true ? "Musik läuft" : "Musik")
+        Color.clear.contentShape(Rectangle()).accessibilityElement().accessibilityLabel(model.track?.isPlaying == true ? L("Musik läuft", "Music playing") : L("Musik", "Music"))
     }
 }
 

@@ -109,8 +109,8 @@ final class SpotifyConnect {
                 let reply = SpotifyCallback.read(req, state: expected)
                 var code: String?
                 if case .code(let c) = reply { code = c }
-                let body = code != nil ? "Lotse ist mit Spotify verbunden. Du kannst dieses Fenster schließen."
-                              : "Anmeldung nicht abgeschlossen. Versuch es in den Lotse-Einstellungen noch einmal."
+                let body = code != nil ? L("Lotse ist mit Spotify verbunden. Du kannst dieses Fenster schließen.", "Lotse is connected to Spotify. You can close this window.")
+                              : L("Anmeldung nicht abgeschlossen. Versuch es in den Lotse-Einstellungen noch einmal.", "Sign-in not completed. Try again in Lotse’s settings.")
                 let html = "<html><meta charset=utf-8><body style='font:16px -apple-system;padding:40px'>\(body)</body></html>"
                 let resp = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(html.utf8.count)\r\nConnection: close\r\n\r\n" + html
                 conn.send(content: resp.data(using: .utf8), completion: .contentProcessed { _ in conn.cancel() })
@@ -271,7 +271,7 @@ final class SpotifyConnect {
         let code = ((try? await URLSession.shared.data(for: r))?.1 as? HTTPURLResponse)?.statusCode ?? 0
         log("Spotify: Wiedergabe umgeschaltet (\(device.type), Antwort \(code))")
         if let m = model { m.spotifyDevices = m.spotifyDevices.map { var d = $0; d.active = d.id == device.id; return d } }
-        if (200..<300).contains(code) { model?.land("Wiedergabe gewechselt", device.name, at: .lip) }
+        if (200..<300).contains(code) { model?.land(L("Wiedergabe gewechselt", "Playback switched"), device.name, at: .lip) }
         try? await Task.sleep(nanoseconds: 1_500_000_000)
         await refreshDevices()
         model?.musicPoll?()
@@ -350,7 +350,7 @@ final class SpotifyConnect {
             try? await Task.sleep(nanoseconds: 300_000_000)
             model?.spotifyRemote = nil
             model?.sonosActive = room.id
-            model?.land("Wiedergabe gewechselt", room.name, at: .lip)
+            model?.land(L("Wiedergabe gewechselt", "Playback switched"), room.name, at: .lip)
         }
     }
 

@@ -64,7 +64,7 @@ struct MixApp: Identifiable, Equatable {
 /// Wozu ein Kalender gehört. Die Zuordnung hängt am Kalender; jeder Termin erbt sie.
 enum CalRole: String, CaseIterable {
     case none, work, personal
-    var title: String { self == .work ? "Arbeit" : self == .personal ? "Privat" : "Ohne Angabe" }
+    var title: String { self == .work ? L("Arbeit", "Work") : self == .personal ? L("Privat", "Private") : L("Ohne Angabe", "Not set") }
     var symbol: String? { self == .work ? "briefcase.fill" : self == .personal ? "house.fill" : nil }
 
     /// Vorschlag aus Konto und Name – nur solange du nichts selbst festgelegt hast.
@@ -110,13 +110,13 @@ struct CalEvent: Identifiable {
             if h.contains("zoom") { return "Zoom" }
             if h.contains("teams") { return "Teams" }
             if h.contains("webex") { return "Webex" }
-            return "Videocall"
+            return L("Videocall", "Video call")
         }
         return place.components(separatedBy: .newlines).first?.trimmingCharacters(in: .whitespaces) ?? ""
     }
 
     /// Der Titel, wie er gezeigt werden darf: Im Besprechungsmodus bleiben private Termine ohne Namen.
-    func label(discreet: Bool) -> String { discreet && role == .personal ? "Privater Termin" : title }
+    func label(discreet: Bool) -> String { discreet && role == .personal ? L("Privater Termin", "Private event") : title }
 
     /// Titel mit kleinem Symbol davor (Aktentasche = Arbeit, Haus = privat).
     func marked(discreet: Bool) -> Text {
@@ -147,12 +147,12 @@ enum WaveStyle: String, CaseIterable {
     case fine, bold, comet, breath, outline, off
     var title: String {
         switch self {
-        case .fine: return "Feine Welle"
-        case .bold: return "Kräftige Welle"
-        case .comet: return "Komet (Lichtpunkt läuft am Rand entlang)"
-        case .breath: return "Atem (Rand glimmt auf und ab)"
-        case .outline: return "Umriss (Licht läuft um die ganze Pille)"
-        case .off: return "Aus"
+        case .fine: return L("Feine Welle", "Fine wave")
+        case .bold: return L("Kräftige Welle", "Bold wave")
+        case .comet: return L("Komet (Lichtpunkt läuft am Rand entlang)", "Comet (a point of light runs along the edge)")
+        case .breath: return L("Atem (Rand glimmt auf und ab)", "Breath (the edge glows up and down)")
+        case .outline: return L("Umriss (Licht läuft um die ganze Pille)", "Outline (light runs around the whole pill)")
+        case .off: return L("Aus", "Off")
         }
     }
 }
@@ -216,11 +216,18 @@ struct PermissionAsk: Identifiable {
 
 struct UsageLimit: Identifiable {
     var id: String { label }
+    /// Schlüssel des Fensters, immer deutsch („5 Stunden“, „Woche“, „Woche (nur Fable)“). Gezeigt wird `title`.
     var label: String
+    var title: String { Self.title(label) }
     var percent: Double
     var resets: Date?
     /// Platzhalter, solange die Nutzung noch lädt: gleiche Zeilen wie später, damit beim Nachladen nichts springt.
     static let pending = [UsageLimit(label: "5 Stunden", percent: 0), UsageLimit(label: "Woche", percent: 0)]
+
+    static func title(_ label: String) -> String {
+        if label == "5 Stunden" { return L("5 Stunden", "5 hours") }
+        return L(label, label.replacingOccurrences(of: "Woche (nur ", with: "Week (").replacingOccurrences(of: "Woche", with: "Week"))
+    }
 }
 
 struct Track {
@@ -286,7 +293,7 @@ final class IslandModel: ObservableObject {
     @Published var autoTranscribe = UserDefaults.standard.object(forKey: "autoTranscribe") as? Bool ?? true {
         didSet { if loaded { UserDefaults.standard.set(autoTranscribe, forKey: "autoTranscribe") } }
     }
-    @Published var transcriptLanguage = UserDefaults.standard.string(forKey: "transcriptLanguage") ?? "de-DE" {
+    @Published var transcriptLanguage = UserDefaults.standard.string(forKey: "transcriptLanguage") ?? L("de-DE", "en-US") {
         didSet { if loaded { UserDefaults.standard.set(transcriptLanguage, forKey: "transcriptLanguage") } }
     }
     var transcribe: ((URL) -> Void)?
@@ -726,8 +733,8 @@ final class IslandModel: ObservableObject {
         if discreet, !urgent {
             // Im Call: zeigen, dass etwas da ist – aber nicht, was drinsteht.
             switch notice.kind {
-            case .system: shown.title = "Neue Mitteilung"
-            case .calendar: shown.title = "Termin"
+            case .system: shown.title = L("Neue Mitteilung", "New notification")
+            case .calendar: shown.title = L("Termin", "Event")
             case .claude: shown.appName = notice.agent.name
             case .info: break
             }
@@ -939,7 +946,7 @@ final class IslandModel: ObservableObject {
             withAnimation(Motion.content) { shelf = Array(list.prefix(24)) }
             // Nur wenn die Dateien wirklich in der Ablage stehen.
             if urls.contains(where: { u in shelf.contains { $0.url == u } }) {
-                land(urls.count == 1 ? "Datei abgelegt" : "\(urls.count) Dateien abgelegt", "in der Ablage", at: .shelf)
+                land(urls.count == 1 ? L("Datei abgelegt", "File parked") : L("\(urls.count) Dateien abgelegt", "\(urls.count) files parked"), L("in der Ablage", "on the shelf"), at: .shelf)
             }
             return
         }
@@ -967,8 +974,8 @@ final class IslandModel: ObservableObject {
                     self.stowBusy = false
                     self.stowResult = out
                     self.stowMessage = out.isEmpty
-                        ? "Das hat nicht geklappt."
-                        : (out.count == 1 ? "Gespeichert: \(out[0].lastPathComponent)" : "\(out.count) Dateien gespeichert")
+                        ? L("Das hat nicht geklappt.", "That didn’t work.")
+                        : (out.count == 1 ? L("Gespeichert: \(out[0].lastPathComponent)", "Saved: \(out[0].lastPathComponent)") : L("\(out.count) Dateien gespeichert", "\(out.count) files saved"))
                 }
             }
         }
@@ -1008,8 +1015,8 @@ final class IslandModel: ObservableObject {
             guard let self else { return }
             self.focusEnd = nil
             NSSound(named: "Glass")?.play()
-            self.post(Notice(kind: .info, appID: nil, appName: "Fokus", title: "Fokuszeit vorbei",
-                             body: "\(self.focusMinutes) Minuten geschafft. Zeit für eine Pause."))
+            self.post(Notice(kind: .info, appID: nil, appName: L("Fokus", "Focus"), title: L("Fokuszeit vorbei", "Focus time is up"),
+                             body: L("\(self.focusMinutes) Minuten geschafft. Zeit für eine Pause.", "\(self.focusMinutes) minutes done. Time for a break.")))
         }
         focusWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + secs, execute: work)
@@ -1086,25 +1093,25 @@ enum Apps {
 
 enum Fmt {
     private static func make(_ format: String) -> DateFormatter {
-        let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = format; return f
+        let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = format; return f
     }
     static let time = make("HH:mm")
-    static let day = make("EEEE, d. MMMM")
-    static let shortDay = make("EE d.")
+    static let day = make(L("EEEE, d. MMMM", "EEEE, d MMMM"))
+    static let shortDay = make(L("EE d.", "EE d"))
 
     static func until(_ date: Date, now: Date) -> String {
-        if date <= now { return "läuft" }
+        if date <= now { return L("läuft", "now") }
         let mins = Int(ceil(date.timeIntervalSince(now) / 60))
-        if mins < 60 { return "in \(mins) Min" }
+        if mins < 60 { return L("in \(mins) Min", "in \(mins) min") }
         if Calendar.current.isDate(date, inSameDayAs: now) { return time.string(from: date) }
-        return "morgen " + time.string(from: date)
+        return L("morgen ", "tomorrow ") + time.string(from: date)
     }
 
     static func ago(_ date: Date, now: Date) -> String {
         let mins = Int(now.timeIntervalSince(date) / 60)
-        if mins < 1 { return "jetzt" }
-        if mins < 60 { return "vor \(mins) Min" }
-        return "vor \(mins / 60) Std"
+        if mins < 1 { return L("jetzt", "now") }
+        if mins < 60 { return L("vor \(mins) Min", "\(mins) min ago") }
+        return L("vor \(mins / 60) Std", "\(mins / 60) hr ago")
     }
 
     /// Verstrichene Zeit: „4:07", ab einer Stunde „1:04:07".

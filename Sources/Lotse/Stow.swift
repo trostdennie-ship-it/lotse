@@ -40,7 +40,7 @@ enum Stow {
     static func run(_ job: Job, files: [URL]) -> [URL] {
         switch job {
         case .web: return files.compactMap { convert($0, to: .jpeg, ext: "jpg", maxEdge: 2000, quality: 0.82, suffix: "-web") }
-        case .send: return files.compactMap { convert($0, to: .jpeg, ext: "jpg", maxEdge: 1280, quality: 0.7, suffix: "-klein") }
+        case .send: return files.compactMap { convert($0, to: .jpeg, ext: "jpg", maxEdge: 1280, quality: 0.7, suffix: L("-klein", "-small")) }
         case .print: return pdf(files).map { [$0] } ?? []
         case .format(let ext):
             guard let f = formats.first(where: { $0.ext == ext }) else { return [] }
@@ -85,7 +85,7 @@ enum Stow {
 
     private static func pdf(_ files: [URL]) -> URL? {
         guard let first = files.first else { return nil }
-        let out = target(for: first, suffix: files.count > 1 ? "-druck" : "", ext: "pdf")
+        let out = target(for: first, suffix: files.count > 1 ? L("-druck", "-print") : "", ext: "pdf")
         var box = CGRect(x: 0, y: 0, width: 595, height: 842)   // A4 in Punkt
         guard let ctx = CGContext(out as CFURL, mediaBox: &box, nil) else { return nil }
         var pages = 0

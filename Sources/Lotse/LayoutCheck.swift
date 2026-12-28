@@ -187,7 +187,7 @@ import SwiftUI
                         m.setupRelearn = relearn; m.gapsDone = done ? [g] : []
                         _ = fits("Sprechblase \(g.rawValue)\(done ? ", erledigt" : "")\(relearn ? ", neue Signatur" : "") \(notch ? "mit" : "ohne") Notch") { _ = render(m) }
                         // Datums-Kachel und Sprechblase dürfen sich nicht widersprechen: „fehlt“ steht da genau so lange, wie etwas fehlt.
-                        if g.isCalendar, seen.contains("Kalender fehlt") == done { out.append("Datums-Kachel \(g.rawValue)\(done ? ", erledigt" : ""): „Kalender fehlt“ steht \(done ? "noch" : "nicht") da") }
+                        if g.isCalendar, seen.contains(L("Kalender fehlt", "No calendar")) == done { out.append("Datums-Kachel \(g.rawValue)\(done ? ", erledigt" : ""): „Kalender fehlt“ steht \(done ? "noch" : "nicht") da") }
                     }
                 }
             }

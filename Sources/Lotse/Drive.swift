@@ -652,7 +652,7 @@ enum IslandFlow {
         check(Landed.fadeIn == 0.2 && Landed.stand == 0.8, "Gelandet nicht 0,2 s ein / 0,8 s stehen")
         let file = URL(fileURLWithPath: "/etc/hosts")
         m.acceptDrop([file], open: false)
-        check(m.landed?.place == .shelf && m.landed?.title == "Datei abgelegt", "Ablage am Dock zeigt kein „Datei abgelegt“")
+        check(m.landed?.place == .shelf && m.landed?.title == L("Datei abgelegt", "File parked"), "Ablage am Dock zeigt kein „Datei abgelegt“")
         spin(1.4)
         check(m.landed == nil, "„Gelandet“ geht nicht wieder weg")
         m.land("an Claude gesendet", "Lotse", at: .peek)

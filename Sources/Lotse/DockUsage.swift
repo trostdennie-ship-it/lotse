@@ -8,23 +8,28 @@ import Combine
 enum UsageText {
     /// Kurzer Name des Fensters: „5 Std“, „Woche“, „Fable“ (Wochenlimit nur eines Modells).
     static func short(_ label: String) -> String {
-        if label == "5 Stunden" { return "5 Std" }
+        if label == "5 Stunden" { return L("5 Std", "5 hr") }
         if label.hasPrefix("Woche (nur "), label.hasSuffix(")") { return String(label.dropFirst(11).dropLast()) }
-        return label
+        return label == "Woche" ? L("Woche", "Week") : label
     }
 
     /// Wann das Fenster wieder frei ist: heute mit Uhrzeit, morgen mit „morgen“, sonst mit Wochentag.
     static func reset(_ d: Date, now: Date, calendar: Calendar = .current) -> String {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "de_DE")
+        f.locale = Lang.locale
         f.timeZone = calendar.timeZone
         f.dateFormat = "H:mm"
         let time = f.string(from: d)
-        if d <= now { return "gleich frei" }
-        if calendar.isDate(d, inSameDayAs: now) { return "frei \(time)" }
-        if let t = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(d, inSameDayAs: t) { return "frei morgen \(time)" }
+        if d <= now { return L("gleich frei", "resets soon") }
+        if calendar.isDate(d, inSameDayAs: now) { return L("frei \(time)", "resets \(time)") }
+        if let t = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(d, inSameDayAs: t) { return L("frei morgen \(time)", "resets \(weekday(d, f)) \(time)") }
+        return L("frei \(weekday(d, f)) \(time)", "resets \(weekday(d, f)) \(time)")
+    }
+
+    /// „Mi“, englisch „Wed“. Englisch steht der Wochentag auch für morgen: „resets tomorrow 20:00“ wäre breiter als die Pille.
+    private static func weekday(_ d: Date, _ f: DateFormatter) -> String {
         f.dateFormat = "EE"
-        return "frei \(f.string(from: d).replacingOccurrences(of: ".", with: "")) \(time)"
+        return f.string(from: d).replacingOccurrences(of: ".", with: "")
     }
 
     /// Was übrig ist, als ganze Prozent, nie unter 0.
@@ -118,18 +123,19 @@ struct UsagePlan: Equatable {
         var label: String, percent: Double, missing: Bool
         var left: String, reset: String?
         var name: String { UsageText.short(label) }
+        var title: String { UsageLimit.title(label) }
     }
     var slots: [Slot]
     /// Ohne Anmeldung kein Ring, sondern der Hinweis.
     var login = false
 
-    static let loginTitle = "Claude-Nutzung", loginText = "Claude Code neu anmelden", loginShort = "Claude neu anmelden"      // kurz für die schmale Fassung
+    static let loginTitle = L("Claude-Nutzung", "Claude usage"), loginText = L("Claude Code neu anmelden", "Sign in to Claude Code"), loginShort = L("Claude neu anmelden", "Sign in to Claude")      // kurz für die schmale Fassung
     /// Symbol vor dem Hinweis: fester Platz und Abstand zum Text.
     static let loginIcon: CGFloat = 23, loginGap: CGFloat = 14
     /// Die längsten Texte. Passen sie mit der kleinsten Lücke neben das Dock, bleibt die Pille breit, egal was gerade darin steht:
     /// So wechselt sie nicht mit jedem Text zwischen breit und schmal.
     static let widest = UsagePlan(slots: ["5 Stunden", "Woche", "Woche (nur Fable)"].map {
-        Slot(label: $0, percent: 0, missing: false, left: "noch 100 %", reset: "frei morgen 20:00") })
+        Slot(label: $0, percent: 0, missing: false, left: L("noch 100 %", "100% left"), reset: L("frei morgen 20:00", "resets Wed 20:00")) })
 
     init(slots: [Slot], login: Bool = false) { self.slots = slots; self.login = login }
 
@@ -137,9 +143,9 @@ struct UsagePlan: Equatable {
         // Ohne Anmeldung der Hinweis. Sonst immer drei Plätze; was fehlt, steht als leerer Ring da.
         login = m.limits.isEmpty && !m.usageHint.isEmpty
         slots = UsageText.slots(m.limits).map { l, missing in
-            Slot(label: l.label, percent: l.percent, missing: missing, left: missing ? "noch – %" : "noch \(UsageText.left(l.percent)) %",
+            Slot(label: l.label, percent: l.percent, missing: missing, left: missing ? L("noch – %", "–% left") : L("noch \(UsageText.left(l.percent)) %", "\(UsageText.left(l.percent))% left"),
                  // Fehlt der Wert: so breit wie die spätere Zeile „frei 19:09“ / „frei Fr 21:33“, die Ringe bleiben fast stehen.
-                 reset: missing ? (l.label == "5 Stunden" ? "frei –:––" : "frei –– –:––") : l.resets.map { UsageText.reset($0, now: m.now) })
+                 reset: missing ? (l.label == "5 Stunden" ? L("frei –:––", "resets –:––") : L("frei –– –:––", "resets –– –:––")) : l.resets.map { UsageText.reset($0, now: m.now) })
         }
     }
 
@@ -255,7 +261,7 @@ struct DockUsageView: View {
         .padding(.horizontal, login && !narrow ? UsagePlan.loginInset(height) : inset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .modifier(DockGlass())
-        .help(flow.hint.isEmpty ? "Claude-Nutzung: verbraucht und übrig" : flow.hint)
+        .help(flow.hint.isEmpty ? L("Claude-Nutzung: verbraucht und übrig", "Claude usage: used and left") : flow.hint)
     }
 
     private func column(_ s: UsagePlan.Slot, fit: UsageFit, narrow: Bool, height: CGFloat) -> some View {
@@ -283,7 +289,9 @@ struct DockUsageView: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(s.missing ? "\(s.label): kein Wert" : "\(s.label): \(Int(s.percent.rounded())) Prozent verbraucht, noch \(UsageText.left(s.percent)) Prozent")
+        .accessibilityLabel(s.missing ? L("\(s.title): kein Wert", "\(s.title): no value")
+            : L("\(s.title): \(Int(s.percent.rounded())) Prozent verbraucht, noch \(UsageText.left(s.percent)) Prozent",
+                "\(s.title): \(Int(s.percent.rounded())) percent used, \(UsageText.left(s.percent)) percent left"))
     }
 
     private func details(_ s: UsagePlan.Slot, reset: Bool) -> some View {

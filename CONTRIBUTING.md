@@ -19,7 +19,7 @@ shellcheck ./*.sh scripts/*.sh     # Skripte (brew install shellcheck)
 Lies den Abschnitt „Weiterbauen“ in der [CLAUDE.md](CLAUDE.md). Die Fallstricke dort sind alle echt vorgekommen.
 
 - Zu einem Fehler gehört ein Fall im Selbsttest, der ohne die Korrektur scheitert.
-- Texte in der Oberfläche sind deutsch und duzen.
+- Texte in der Oberfläche gibt es deutsch (mit „du“) und englisch, beide nebeneinander: `L("Später", "Later")`.
 - Ins Protokoll kommen keine Termin-, Projekt-, Datei- oder Kontonamen.
 - Neue Verbindungen nach außen gehören in die Tabelle „Datenschutz“ der README.
 - Ändert sich die README, ändere beide Fassungen: `README.md` und `README.en.md`.

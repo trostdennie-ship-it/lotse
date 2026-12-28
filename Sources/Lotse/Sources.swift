@@ -75,7 +75,7 @@ final class CalendarSource {
         }
         if choices != model.calendars { model.calendars = choices }
         model.calendarsRead = true
-        let summary = "\(picked.count) von \(choices.count) angezeigt"
+        let summary = L("\(picked.count) von \(choices.count) angezeigt", "\(picked.count) of \(choices.count) shown")
         if summary != loggedCalendars { loggedCalendars = summary; log("Kalender: \(summary)") }
         return picked
     }
@@ -141,7 +141,7 @@ final class CalendarSource {
             .map { e in
                 CalEvent(
                     id: (e.eventIdentifier ?? UUID().uuidString) + "\(e.startDate.timeIntervalSince1970)",
-                    title: e.title ?? "Termin", start: e.startDate, end: e.endDate,
+                    title: e.title ?? L("Termin", "Event"), start: e.startDate, end: e.endDate,
                     color: Color(nsColor: e.calendar.color), joinURL: Self.joinURL(e),
                     role: roles[e.calendar.calendarIdentifier] ?? .none,
                     place: e.location ?? "", calendar: e.calendar.title)
@@ -153,7 +153,7 @@ final class CalendarSource {
         var week: [CalEvent] = []
         for e in weekRaw where e.status != .canceled && !Self.declined(e) {
             week.append(CalEvent(id: (e.eventIdentifier ?? UUID().uuidString) + "\(e.startDate.timeIntervalSince1970)",
-                                 title: e.title ?? "Termin", start: e.startDate, end: e.endDate,
+                                 title: e.title ?? L("Termin", "Event"), start: e.startDate, end: e.endDate,
                                  color: Color(nsColor: e.calendar.color), joinURL: Self.joinURL(e), allDay: e.isAllDay,
                                  role: roles[e.calendar.calendarIdentifier] ?? .none))
         }
@@ -164,7 +164,7 @@ final class CalendarSource {
         for e in events where !e.spansDays {      // Abwesenheit über Tage: keine Erinnerung um Mitternacht
             let secs = e.start.timeIntervalSince(now)
             let key5 = e.id + "-5", key0 = e.id + "-0"
-            let app = e.role == .none ? "Kalender" : "Kalender · \(e.role.title)"
+            let app = e.role == .none ? L("Kalender", "Calendar") : L("Kalender · \(e.role.title)", "Calendar · \(e.role.title)")
             // Fünf Minuten vorher still, zum Beginn mit Ton. Damit beides pünktlich kommt, weckt `exact`
             // (unten) genau zu diesen Zeitpunkten; das Lesen alle 30 Sekunden ist nur das Netz darunter.
             // Hat der Termin eine Losgehen-Karte, entfällt die Erinnerung fünf Minuten vorher; die zum Beginn bleibt.
@@ -173,12 +173,12 @@ final class CalendarSource {
                 alerted.insert(key5)
                 model.remindedEarly.insert(e.id)
                 model.post(Notice(kind: .calendar, appID: "com.apple.iCal", appName: app, title: e.title,
-                                  body: "Beginnt \(Fmt.until(e.start, now: now)) · \(Fmt.time.string(from: e.start))",
+                                  body: L("Beginnt \(Fmt.until(e.start, now: now)) · \(Fmt.time.string(from: e.start))", "Starts \(Fmt.until(e.start, now: now)) · \(Fmt.time.string(from: e.start))"),
                                   url: e.joinURL, hold: 12, event: e))
             } else if secs <= 2, secs > -120, !alerted.contains(key0) {
                 alerted.insert(key0); alerted.insert(key5)
                 model.post(Notice(kind: .calendar, appID: "com.apple.iCal", appName: app, title: e.title,
-                                  body: "Beginnt jetzt", url: e.joinURL, hold: 60, sound: true, event: e))
+                                  body: L("Beginnt jetzt", "Starting now"), url: e.joinURL, hold: 60, sound: true, event: e))
             }
         }
         // Nächster fälliger Zeitpunkt: fünf Minuten vor einem Termin oder sein Beginn.
@@ -313,7 +313,7 @@ final class ClaudeSource {
         if j["hook_event_name"] as? String == "LotseLeave" {
             // Vorführung „Losgehen" mit erfundenem Termin; `minutes` = Minuten bis zum Losgehen (negativ = spät).
             model.leave = LeaveCard.demo(now: Date(), minutesToLeave: j["minutes"] as? Double ?? 5)
-            if let c = model.leave { model.post(Notice(kind: .info, appName: "Losgehen", title: c.event.title, body: "", card: "leave", hold: 120, event: c.event)) }
+            if let c = model.leave { model.post(Notice(kind: .info, appName: L("Losgehen", "Time to leave"), title: c.event.title, body: "", card: "leave", hold: 120, event: c.event)) }
             return
         }
         if j["hook_event_name"] as? String == "LotseAway" {
@@ -321,7 +321,7 @@ final class ClaudeSource {
         }
         if j["hook_event_name"] as? String == "LotseDemo" {
             let kind = Notice.Kind(demo: j["kind"] as? String ?? "")
-            var demo = Notice(kind: j["card"] != nil && j["app"] == nil ? .info : kind, appID: j["app"] as? String, appName: j["name"] as? String ?? "Beispiel",
+            var demo = Notice(kind: j["card"] != nil && j["app"] == nil ? .info : kind, appID: j["app"] as? String, appName: j["name"] as? String ?? L("Beispiel", "Example"),
                               title: j["title"] as? String ?? "", body: j["body"] as? String ?? "",
                               url: (j["url"] as? String).flatMap { URL(string: $0) }.flatMap { Guard.canOpen($0) ? $0 : nil },
                               brief: j["brief"] as? Bool ?? false, symbol: j["symbol"] as? String, card: j["card"] as? String)
@@ -400,7 +400,7 @@ final class ClaudeSource {
             ask.questions = Self.questions(input)
             guard ask.questions.count == 1, !ask.questions[0].multi, !ask.questions[0].options.isEmpty else { reply(ask, "pass"); note(Self.several); break }
             ask.early = true; ask.live = true
-            update(.waiting, message: "hat eine Frage", front: true, refresh: true)
+            update(.waiting, message: L("hat eine Frage", "has a question"), front: true, refresh: true)
             show(ask)
             holdQuestions()
         case "PreToolUse":
@@ -409,7 +409,7 @@ final class ClaudeSource {
             // Befehle, die Claude in den Hintergrund schickt (z. B. ein Rendern), laufen über das Ende des Durchgangs hinaus.
             // Ebenso Agenten im Hintergrund und Workflows – Claude meldet sich zurück, wenn sie fertig sind.
             if ["Bash", "Agent", "Task"].contains(tool), input["run_in_background"] as? Bool == true {
-                background[sid] = (input["description"] as? String ?? (tool == "Bash" ? "Befehl" : "Agent"), Date())
+                background[sid] = (input["description"] as? String ?? (tool == "Bash" ? L("Befehl", "Command") : "Agent"), Date())
             } else if tool == "Workflow" {
                 background[sid] = ("Workflow", Date())
             }
@@ -440,10 +440,10 @@ final class ClaudeSource {
             }
             // Dieselbe Frage steht schon in der Insel: Der Hook hat sie freigegeben, jetzt stellt Claude sie selbst. Kein zweites Aufklappen.
             if let known = model.asks.first(where: { $0.sessionID == sid && $0.early && $0.detail == ask.detail && tool == $0.tool }) {
-                update(.waiting, message: "hat eine Frage", front: true, refresh: true)
+                update(.waiting, message: L("hat eine Frage", "has a question"), front: true, refresh: true)
                 freeAsk(known.id, "Claude fragt schon selbst"); break
             }
-            update(.waiting, message: ask.isQuestion ? "hat eine Frage" : "wartet auf dein OK", front: true, refresh: true)
+            update(.waiting, message: ask.isQuestion ? L("hat eine Frage", "has a question") : L("wartet auf dein OK", "needs your OK"), front: true, refresh: true)
             show(ask)
         case "Notification":
             // Nur echte Rückfragen melden – nicht „idle", Login-Hinweise u. Ä.
@@ -452,16 +452,16 @@ final class ClaudeSource {
             // Limit erreicht / läuft wieder: als ruhiger Hinweis zeigen.
             if let type, type.hasPrefix("quota") || type.contains("rate_limit") {
                 model.post(Notice(kind: .claude, appID: Apps.claude, appName: "Claude",
-                                  title: "Nutzungslimit", body: message.isEmpty ? "Claude meldet ein Limit." : message, sessionID: sid))
+                                  title: L("Nutzungslimit", "Usage limit"), body: message.isEmpty ? L("Claude meldet ein Limit.", "Claude reports a limit.") : message, sessionID: sid))
                 break
             }
             guard type == nil || wanted.contains(type!) else { break }
             // Läuft dafür schon eine Freigabe in der Insel, nicht doppelt melden.
             if model.asks.contains(where: { $0.sessionID == sid }) { break }
-            update(.waiting, message: message.isEmpty ? "wartet auf dich" : message, front: true)
+            update(.waiting, message: message.isEmpty ? L("wartet auf dich", "waiting for you") : message, front: true)
             model.post(Notice(kind: .claude, appID: agent.bundle,
                               appName: "\(agent.name) · \(model.sessions.first { $0.id == sid }?.project ?? project)",
-                              title: agent.needsYou, body: message.isEmpty ? "Wartet auf deine Eingabe." : message,
+                              title: agent.needsYou, body: message.isEmpty ? L("Wartet auf deine Eingabe.", "Waiting for your input.") : message,
                               sessionID: sid, agent: agent))
         case "Stop":
             // Kurze Antworten nicht jedes Mal aufpoppen lassen – nur wenn Claude eine Weile gearbeitet hat.
@@ -482,7 +482,7 @@ final class ClaudeSource {
                 // Der Durchgang ist zu Ende, aber im Hintergrund läuft noch etwas – das ist nicht „fertig“.
                 resumed.insert(sid)
                 update(.working, message: "", refresh: true) { s in
-                    s.detail = own.map { "Im Hintergrund: \($0)" } ?? ""
+                    s.detail = own.map { L("Im Hintergrund: \($0)", "In the background: \($0)") } ?? ""
                     s.planStep = ""
                 }
                 log("Claude-Session \(sid.prefix(8)) wartet auf Hintergrundarbeit")
@@ -498,7 +498,7 @@ final class ClaudeSource {
             if !quick {
                 let name = model.sessions.first { $0.id == sid }?.project ?? project
                 model.post(Notice(kind: .claude, appID: agent.bundle, appName: agent.name,
-                                  title: agent.finished, body: summary.isEmpty ? "„\(name)“ ist abgeschlossen." : summary,
+                                  title: agent.finished, body: summary.isEmpty ? L("„\(name)“ ist abgeschlossen.", "“\(name)” is finished.") : summary,
                                   sessionID: sid, agent: agent))
             }
         case "SessionEnd":
@@ -609,7 +609,7 @@ final class ClaudeSource {
         let open = model.asks.first { $0.sessionID == ask.sessionID }      // daneben wartet noch eine Frage dieser Session
         if let i = model.sessions.firstIndex(where: { $0.id == ask.sessionID }) {
             model.sessions[i].status = reply == "pass" || open != nil ? .waiting : .working
-            model.sessions[i].message = open != nil ? "hat eine Frage" : reply == "pass" ? "wartet auf dich" : ""
+            model.sessions[i].message = open != nil ? L("hat eine Frage", "has a question") : reply == "pass" ? L("wartet auf dich", "waiting for you") : ""
         }
         if model.peekNotice?.sessionID == ask.sessionID { model.dismissPeek() }
         // Kurz bestätigen, was gerade entschieden wurde.
@@ -617,7 +617,7 @@ final class ClaudeSource {
             let first = ask.detail.components(separatedBy: "\n").first ?? ""
             let what = picked ?? (!ask.summary.isEmpty ? ask.summary : (first.isEmpty ? Self.readable(ask.tool) : first))
             model.post(Notice(kind: .info, appID: ask.agent.bundle, appName: ask.project,
-                              title: picked != nil ? "Beantwortet" : reply == "allow" ? "Erlaubt" : "Abgelehnt", body: what, brief: true))
+                              title: picked != nil ? L("Beantwortet", "Answered") : reply == "allow" ? L("Erlaubt", "Allowed") : L("Abgelehnt", "Denied"), body: what, brief: true))
         }
     }
 
@@ -677,8 +677,8 @@ final class ClaudeSource {
               let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         let title = (j["title"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         var model = (j["model"] as? String).map { Self.pretty(model: $0) }
-        let levels = ["low": "niedrig", "medium": "mittel", "high": "hoch", "xhigh": "sehr hoch", "max": "maximal"]
-        if let m = model, let e = j["effort"] as? String, !e.isEmpty { model = "\(m) · Aufwand \(levels[e] ?? e)" }
+        let levels = ["low": L("niedrig", "low"), "medium": L("mittel", "medium"), "high": L("hoch", "high"), "xhigh": L("sehr hoch", "very high"), "max": L("maximal", "maximum")]
+        if let m = model, let e = j["effort"] as? String, !e.isEmpty { model = L("\(m) · Aufwand \(levels[e] ?? e)", "\(m) · \(levels[e] ?? e) effort") }
         return (title, model)
     }
 
@@ -758,20 +758,20 @@ final class ClaudeSource {
             if !said.isEmpty { return said }
             var cmd = shorten(ToolText.argument(tool, input).components(separatedBy: "\n").first ?? "")
             if cmd.count > 70 { cmd = String(cmd.prefix(69)) + "…" }
-            return cmd.isEmpty ? "führt einen Befehl aus" : "führt aus: \(cmd)"
-        case "Edit", "MultiEdit", "NotebookEdit": return "bearbeitet \(arg)"
-        case "Write": return "schreibt \(arg)"
-        case "Read": return "liest \(arg)"
-        case "Grep", "Glob": return "sucht \(arg)"
-        case "WebFetch": return "liest \(arg)"
-        case "WebSearch": return "sucht im Web: \(arg)"
+            return cmd.isEmpty ? L("führt einen Befehl aus", "running a command") : L("führt aus: \(cmd)", "running: \(cmd)")
+        case "Edit", "MultiEdit", "NotebookEdit": return L("bearbeitet \(arg)", "editing \(arg)")
+        case "Write": return L("schreibt \(arg)", "writing \(arg)")
+        case "Read": return L("liest \(arg)", "reading \(arg)")
+        case "Grep", "Glob": return L("sucht \(arg)", "searching \(arg)")
+        case "WebFetch": return L("liest \(arg)", "reading \(arg)")
+        case "WebSearch": return L("sucht im Web: \(arg)", "searching the web: \(arg)")
         case "Task", "Agent": return "Agent: \(arg)"
-        case "Skill": return "lädt Skill \(input["skill"] as? String ?? "")"
-        case "Workflow": return "steuert einen Workflow"
-        case "AskUserQuestion": return "stellt dir eine Frage"
+        case "Skill": return L("lädt Skill \(input["skill"] as? String ?? "")", "loading skill \(input["skill"] as? String ?? "")")
+        case "Workflow": return L("steuert einen Workflow", "running a workflow")
+        case "AskUserQuestion": return L("stellt dir eine Frage", "asking you a question")
         default:
-            if tool.hasPrefix("mcp__") { return "nutzt \(tool.components(separatedBy: "__").last ?? tool)" }
-            return tool.isEmpty ? nil : "nutzt \(tool)"
+            if tool.hasPrefix("mcp__") { return L("nutzt \(tool.components(separatedBy: "__").last ?? tool)", "using \(tool.components(separatedBy: "__").last ?? tool)") }
+            return tool.isEmpty ? nil : L("nutzt \(tool)", "using \(tool)")
         }
     }
 

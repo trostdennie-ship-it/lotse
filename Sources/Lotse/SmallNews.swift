@@ -56,9 +56,9 @@ final class SmallNews {
         defer { power = now }
         guard let before = power else { return }
         if now.ac != before.ac {
-            say(now.ac ? "Lädt" : "Akkubetrieb", "\(now.percent) %", now.ac ? "bolt.fill" : "battery.75percent")
+            say(now.ac ? L("Lädt", "Charging") : L("Akkubetrieb", "On battery"), L("\(now.percent) %", "\(now.percent)%"), now.ac ? "bolt.fill" : "battery.75percent")
         } else if !now.ac, now.percent <= 15, before.percent > 15 {
-            say("Akku fast leer", "\(now.percent) %", "battery.25percent")
+            say(L("Akku fast leer", "Battery low"), L("\(now.percent) %", "\(now.percent)%"), "battery.25percent")
         }
     }
 
@@ -100,8 +100,8 @@ final class SmallNews {
         output = now
         guard isBluetooth(now) else { return }
         let device = name(of: now)
-        model.post(Notice(kind: .info, appID: nil, appName: "", title: device.isEmpty ? "Kopfhörer" : device,
-                          body: "Verbunden", card: "headphones"))
+        model.post(Notice(kind: .info, appID: nil, appName: "", title: device.isEmpty ? L("Kopfhörer", "Headphones") : device,
+                          body: L("Verbunden", "Connected"), card: "headphones"))
     }
 }
 

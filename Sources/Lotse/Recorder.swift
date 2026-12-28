@@ -58,7 +58,7 @@ final class CallRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
             // Mikrofon: einmal fragen; ohne Mikrofon nimmt Lotse nur die anderen auf.
             let micOK = await AVCaptureDevice.requestAccess(for: .audio)
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-            guard let display = content.displays.first else { throw Fail("Kein Bildschirm gefunden.") }
+            guard let display = content.displays.first else { throw Fail(L("Kein Bildschirm gefunden.", "No screen found.")) }
 
             let cfg = SCStreamConfiguration()
             cfg.capturesAudio = true
@@ -79,7 +79,7 @@ final class CallRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
                                            AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 128_000]
             let sys = AVAssetWriterInput(mediaType: .audio, outputSettings: settings)
             sys.expectsMediaDataInRealTime = true
-            guard w.canAdd(sys) else { throw Fail("Tonspur lässt sich nicht anlegen.") }
+            guard w.canAdd(sys) else { throw Fail(L("Tonspur lässt sich nicht anlegen.", "Couldn’t create the audio track.")) }
             w.add(sys)
             var micInput: AVAssetWriterInput?
             if micOK {
@@ -87,7 +87,7 @@ final class CallRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
                 m.expectsMediaDataInRealTime = true
                 if w.canAdd(m) { w.add(m); micInput = m }
             }
-            guard w.startWriting() else { throw w.error ?? Fail("Die Datei lässt sich nicht anlegen.") }
+            guard w.startWriting() else { throw w.error ?? Fail(L("Die Datei lässt sich nicht anlegen.", "Couldn’t create the file.")) }
 
             let s = SCStream(filter: SCContentFilter(display: display, excludingApplications: [], exceptingWindows: []),
                              configuration: cfg, delegate: self)
@@ -107,7 +107,7 @@ final class CallRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
         } catch {
             log("Mitschnitt: Start fehlgeschlagen – \(error)")
             let denied = (error as NSError).domain == "com.apple.ScreenCaptureKit.SCStreamErrorDomain" && (error as NSError).code == -3801
-            set(.failed(denied ? "Freigabe „Bildschirm- und Systemaudioaufnahme“ fehlt." : Self.text(error)))
+            set(.failed(denied ? L("Freigabe „Bildschirm- und Systemaudioaufnahme“ fehlt.", "Screen & System Audio Recording permission is missing.") : Self.text(error)))
         }
     }
 
@@ -142,10 +142,10 @@ final class CallRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
             writer = nil; system = nil; mic = nil
             return r
         }
-        guard let w, let rawURL, let out else { set(.failed("Nichts aufgenommen.")); return }
+        guard let w, let rawURL, let out else { set(.failed(L("Nichts aufgenommen.", "Nothing recorded."))); return }
         guard sessionStarted else {
             w.cancelWriting()
-            set(.failed("Es kam kein Ton an – war der Call schon vorbei?"))
+            set(.failed(L("Es kam kein Ton an – war der Call schon vorbei?", "No sound came in. Was the call already over?")))
             return
         }
         await w.finishWriting()
@@ -167,7 +167,7 @@ final class CallRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     private static func mixdown(from source: URL, to target: URL) async throws {
         let asset = AVURLAsset(url: source)
         let tracks = try await asset.loadTracks(withMediaType: .audio)
-        guard !tracks.isEmpty else { throw Fail("Die Aufnahme enthält keinen Ton.") }
+        guard !tracks.isEmpty else { throw Fail(L("Die Aufnahme enthält keinen Ton.", "The recording contains no sound.")) }
         let duration = try await asset.load(.duration)
         let mix = AVMutableComposition()
         var parts: [(track: AVMutableCompositionTrack, level: Float)] = []
@@ -191,7 +191,7 @@ final class CallRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
             }
         }
         guard let export = AVAssetExportSession(asset: mix, presetName: AVAssetExportPresetAppleM4A) else {
-            throw Fail("Abmischen nicht möglich.")
+            throw Fail(L("Abmischen nicht möglich.", "Couldn’t mix the audio."))
         }
         export.audioMix = audioMix
         export.timeRange = CMTimeRange(start: .zero, duration: duration)
@@ -242,7 +242,7 @@ final class CallRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     /// „Mitschnitt 2026-11-22 21.50 – Jour fixe.m4a": Läuft gerade ein Termin (±10 Min), steht sein Titel dabei.
     private static func fileName(event: CalEvent?) -> String {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm"
-        var name = "Mitschnitt \(f.string(from: Date()))"
+        var name = L("Mitschnitt \(f.string(from: Date()))", "Recording \(f.string(from: Date()))")
         if let e = event, e.start.timeIntervalSinceNow < 600, e.end.timeIntervalSinceNow > -600 {
             let clean = e.title.components(separatedBy: CharacterSet(charactersIn: "/:\\?%*|\"<>")).joined(separator: " ")
                 .trimmingCharacters(in: .whitespaces)

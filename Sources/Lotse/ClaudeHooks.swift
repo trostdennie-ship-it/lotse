@@ -17,7 +17,7 @@ enum ClaudeHooks {
         case unreadable(Agent)
         var errorDescription: String? {
             switch self {
-            case .unreadable(let agent): return "Die Datei ~/\(agent.settingsPath) lässt sich nicht lesen. Lotse hat sie nicht verändert – bitte Claude bitten, sie zu reparieren."
+            case .unreadable(let agent): return L("Die Datei ~/\(agent.settingsPath) lässt sich nicht lesen. Lotse hat sie nicht verändert – bitte Claude bitten, sie zu reparieren.", "The file ~/\(agent.settingsPath) can’t be read. Lotse has not changed it. Ask Claude to repair it.")
             }
         }
     }

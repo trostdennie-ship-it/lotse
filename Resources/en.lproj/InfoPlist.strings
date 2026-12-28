@@ -1,0 +1,7 @@
+"NSCalendarsFullAccessUsageDescription" = "Lotse shows your next event in the island.";
+"NSMicrophoneUsageDescription" = "Lotse also records your voice when you record a call.";
+"NSSpeechRecognitionUsageDescription" = "Lotse transcribes your recordings on this Mac.";
+"NSLocationUsageDescription" = "Lotse works out when you need to leave for an event.";
+"NSLocationWhenInUseUsageDescription" = "Lotse works out when you need to leave for an event.";
+"NSLocalNetworkUsageDescription" = "Lotse finds your Sonos rooms on the Wi-Fi network so it can send music to them.";
+"NSAppleEventsUsageDescription" = "Lotse shows and controls the music in Spotify.";
