@@ -1429,7 +1429,7 @@ struct PeekView: View {
             .frame(width: FinishedText.symbolWidth, alignment: .leading)
             VStack(alignment: .leading, spacing: 8) {
                 if let s = finishedSession {
-                    FinishedText(title: s.project, line: FinishedText.took(s.agent, s.tookSeconds), dot: true)
+                    FinishedText(title: s.project, line: FinishedText.took(s.agent, s.tookSeconds), dot: true, changed: s.changed)
                 } else if model.hasNotch || notice.kind == .system {
                     FinishedText(title: notice.title, line: notice.body)
                 } else {
@@ -1614,6 +1614,8 @@ struct FinishedText: View {
     var line = ""
     var sentence = ""
     var dot = false
+    /// In diesem Auftrag geänderte Dateien, eine Zeile darunter.
+    var changed: [String] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -1629,6 +1631,7 @@ struct FinishedText: View {
                 Text(sentence).font(Theme.font(TypeScale.body, .medium)).foregroundStyle(Theme.text)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
+            if !changed.isEmpty { ChangedFiles(paths: changed).padding(.top, 4) }      // mit dem Zeilenabstand 8 pt
         }
     }
 
@@ -1661,7 +1664,7 @@ struct DoneScene: View {
             }
             .frame(width: FinishedText.symbolWidth)
             .environment(\.agent, session.agent)
-            FinishedText(title: session.project, line: FinishedText.took(session.agent, session.tookSeconds), sentence: session.summary, dot: true)
+            FinishedText(title: session.project, line: FinishedText.took(session.agent, session.tookSeconds), sentence: session.summary, dot: true, changed: model.discreet ? [] : session.changed)
                 .modifier(SlideIn(step: 0, active: staged))
             Spacer(minLength: 0)
         }
@@ -2304,12 +2307,13 @@ struct ClaudeTile: View {
                     AskScene(model: model, ask: ask)
                 } else if model.sessions.count > 1 {
                     // Mehrere Sessions: jede bekommt dieselbe Bahn – Status, woran sie arbeitet, Strecke und Laufzeit.
-                    ForEach(Array(lanes.prefix(5).enumerated()), id: \.element.id) { i, s in
+                    ForEach(Array(lanes.prefix(Self.maxLanes).enumerated()), id: \.element.id) { i, s in
                         if i > 0 { Rectangle().fill(Theme.line).frame(height: 1) }
                         Button { model.openSession?(s) } label: { lane(s) }.buttonStyle(.plain)
+                            .overlay(alignment: .trailing) { laneMessage(s) }
                     }
-                    if lanes.count > 5 {
-                        Text(lanes.count == 6 ? L("und 1 weitere Session", "and 1 more session") : L("und \(lanes.count - 5) weitere Sessions", "and \(lanes.count - 5) more sessions"))
+                    if lanes.count > Self.maxLanes {
+                        Text(lanes.count == Self.maxLanes + 1 ? L("und 1 weitere Session", "and 1 more session") : L("und \(lanes.count - Self.maxLanes) weitere Sessions", "and \(lanes.count - Self.maxLanes) more sessions"))
                             .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
                     }
                 } else if let s = lead {
@@ -2321,6 +2325,9 @@ struct ClaudeTile: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    // Neben dem Knopf, nicht in ihm: Ein Klick ins Feld soll nicht die Session öffnen.
+                    .overlay(alignment: .leading) { if fieldOpen(s) { sceneField(s) } }
+                    .overlay(alignment: .trailing) { sceneButton(s) }
                 }
                 let shown = model.asks.first?.sessionID ?? lead?.id
                 // Solange eine Freigabe zu sehen ist, bleibt die Kachel kompakt.
@@ -2334,6 +2341,14 @@ struct ClaudeTile: View {
                     if hidden > 0 {
                         Text(hidden == 1 ? L("und 1 weitere Session", "and 1 more session") : L("und \(hidden) weitere Sessions", "and \(hidden) more sessions"))
                             .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
+                    }
+                }
+                ForEach(strayNotes) { n in
+                    Rectangle().fill(Theme.line).frame(height: 1)
+                    HStack(spacing: 12) {
+                        MessageLine(note: n, hideText: model.discreet)
+                        Spacer(minLength: 0)
+                        LostActions(model: model, sid: n.sessionID)
                     }
                 }
                 // Lädt die Nutzung noch, stehen die Leisten schon als Platzhalter da (die Karte wächst später nicht um diese Zeile).
@@ -2365,9 +2380,11 @@ struct ClaudeTile: View {
     }
 
     /// Reihenfolge der Bahnen: erst wer dich braucht, dann wer arbeitet, zuletzt Fertiges.
-    private var lanes: [ClaudeSession] {
+    private var lanes: [ClaudeSession] { Self.lanes(model.sessions) }
+    static let maxLanes = 5
+    static func lanes(_ sessions: [ClaudeSession]) -> [ClaudeSession] {
         func rank(_ s: ClaudeSession) -> Int { s.status == .waiting ? 0 : s.status == .working ? 1 : 2 }
-        return model.sessions.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+        return sessions.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
     }
 
     /// Eine Bahn: links das Leuchtfeuer als Status, in der Mitte Projekt und Tätigkeit, rechts Strecke, Schritt und Laufzeit.
@@ -2380,7 +2397,9 @@ struct ClaudeTile: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text(s.project).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                    Text(sentence(s)).font(Theme.font(TypeScale.small)).foregroundStyle(waiting ? Theme.gold : Theme.muted).lineLimit(1)
+                    // Die Quittung nimmt den Platz des Satzes: gleiche Schrift, keine Zeile mehr, die Bahn bleibt gleich hoch.
+                    if let n = lineNote(s) { MessageLine(note: n, hideText: model.discreet).transition(Motion.swap) }
+                    else { Text(sentence(s)).font(Theme.font(TypeScale.small)).foregroundStyle(waiting ? Theme.gold : Theme.muted).lineLimit(1).transition(Motion.swap) }
                 }
                 if !second.isEmpty {
                     Text(second).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint).lineLimit(1).truncationMode(.tail)
@@ -2403,10 +2422,42 @@ struct ClaudeTile: View {
             } else {
                 Text(Fmt.ago(s.updated, now: model.now)).font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.faint)
             }
+            // Platz für den Knopf in jeder Bahn, sobald ihn eine hat: Die Laufzeiten bleiben untereinander.
+            if laneSlot { Color.clear.frame(width: MessageField.button, height: 1) }
         }
-        
+        // Das offene Feld steht über allem rechts vom Ring.
+        .mask(alignment: .leading) { if fieldOpen(s) { Rectangle().frame(width: 25 + 6) } else { Rectangle() } }
         .contentShape(Rectangle())
         .opacity(s.status == .done ? 0.78 : 1)
+    }
+
+    private var laneSlot: Bool { lanes.prefix(Self.maxLanes).contains { model.canMessage($0) || lineNote($0) != nil } }
+
+    /// Der runde Knopf am Ende der Bahn und das Feld, das über ihr aufgeht. Beides liegt über der Bahn und ändert ihre Höhe nicht.
+    @ViewBuilder private func laneMessage(_ s: ClaudeSession) -> some View {
+        if fieldOpen(s) {
+            MessageField(model: model, session: s).padding(.leading, 25 + 12).transition(Motion.swap)
+        } else if model.canMessage(s) {
+            Button { model.openMessage(s.id) } label: {
+                Image(systemName: "text.bubble").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.soft)
+                    .frame(width: MessageField.button, height: MessageField.button)
+                    .background(GlassFill(shape: Circle())).contentShape(Circle())
+            }
+            .buttonStyle(.press).help(L("Nachricht an \(s.project)", "Message \(s.project)")).accessibilityLabel(L("Nachricht an \(s.project)", "Message \(s.project)"))
+            .transition(Motion.swap)
+        }
+    }
+
+    private func fieldOpen(_ s: ClaudeSession) -> Bool { model.messageOpen == s.id && model.messageFieldShown }
+    /// Steht im Platz der Statuszeile. „Nicht angekommen“ nur in der großen Szene, sonst als eigene Zeile darunter (`strayNotes`).
+    private func lineNote(_ s: ClaudeSession) -> SessionNote? {
+        guard let n = model.sessionNotes[s.id], n.state != .lost || inScene(s) else { return nil }
+        return n
+    }
+    private func inScene(_ s: ClaudeSession) -> Bool { model.sessions.count == 1 && model.asks.isEmpty && s.status == .working }
+    /// Nicht Angekommenes ohne Platz in einer Statuszeile: Session fertig, beendet oder eine von mehreren.
+    private var strayNotes: [SessionNote] {
+        model.sessionNotes.values.filter { n in n.state == .lost && !model.sessions.contains { $0.id == n.sessionID && inScene($0) } }.sorted { $0.date < $1.date }
     }
 
     /// „Heute: 4,3 Mio. Tokens · 6 Sessions · 812 Werkzeug-Aufrufe · am meisten in Lotse"
@@ -2445,16 +2496,22 @@ struct ClaudeTile: View {
             Text(sentence(s)).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted)
         })]
         if !now.isEmpty { lines.append(AnyView(Text(now).font(Theme.font(TypeScale.body)).foregroundStyle(Color.white.opacity(0.92)))) }
-        lines.append(AnyView(Text("\(Text(step).font(Theme.font(TypeScale.small, .medium)).foregroundStyle(Theme.soft))\(rest)").monospacedDigit()))
+        let note = lineNote(s), open = fieldOpen(s)
+        lines.append(AnyView(ZStack(alignment: .leadingFirstTextBaseline) {
+            if open { EmptyView() }
+            else if let note { MessageLine(note: note, hideText: model.discreet).transition(Motion.swap) }
+            else { Text("\(Text(step).font(Theme.font(TypeScale.small, .medium)).foregroundStyle(Theme.soft))\(rest)").monospacedDigit().transition(Motion.swap) }
+        }))
         return HStack(alignment: .center, spacing: 22) {
             LensRing(state: s.status == .working ? .working : s.status == .waiting ? .waiting : .idle, plan: Mascot.plan(s)).environment(\.agent, s.agent)
             // Grundlinien im festen Abstand, auch bei verschieden großer Schrift.
             ZStack(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) {
                 ForEach(lines.indices, id: \.self) { i in
-                    lines[i].lineLimit(1).truncationMode(.tail).offset(y: Self.lineStep * (CGFloat(i) - CGFloat(lines.count - 1) / 2))
+                    lines[i].lineLimit(1).truncationMode(.tail).offset(y: Self.lineStep * (CGFloat(i) - CGFloat(lines.count - 1) / 2) - (open ? Self.fieldLift(lines.count) : 0))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.trailing, sceneButtonWidth(s))
         }
         // So hoch wie die Szene mit Feld und Planleiste war: Die Karte ist mit und ohne den neuen Aufbau gleich hoch.
         .frame(minHeight: now.isEmpty ? nil : s.status == .working && s.planTotal > 1 ? 89 : 77)
@@ -2462,6 +2519,34 @@ struct ClaudeTile: View {
     }
     /// Abstand der Grundlinien in der großen Szene.
     private static let lineStep: CGFloat = 21
+
+    /// Mit offenem Feld stehen die Zeilen darüber etwas höher, damit das Ganze wieder mittig zum Ring sitzt.
+    private static func fieldLift(_ lines: Int) -> CGFloat { lines > 2 ? 11 : 9 }
+
+    /// Das Feld über die ganze Textbreite, an der Stelle der Statuszeile; mittig zum Ring gerechnet.
+    private func sceneField(_ s: ClaudeSession) -> some View {
+        MessageField(model: model, session: s)
+            .padding(.leading, LensRing.lens + 22)
+            .offset(y: s.detail.isEmpty ? 12 : 21)
+            .transition(Motion.swap)
+    }
+
+    /// Rechts, mittig zum Ring, bündig am Innenrand der Karte.
+    @ViewBuilder private func sceneButton(_ s: ClaudeSession) -> some View {
+        if inScene(s), !fieldOpen(s) {
+            if model.sessionNotes[s.id]?.state == .lost {
+                LostActions(model: model, sid: s.id).transition(Motion.swap)
+            } else if model.canMessage(s) {
+                Button(MessageButton.title) { model.openMessage(s.id) }.buttonStyle(CapsuleStyle(compact: true)).fixedSize()
+                    .help(L("Etwas nachschieben, ohne Claude zu unterbrechen", "Add something without interrupting Claude"))
+                    .transition(Motion.swap)
+            }
+        }
+    }
+    private func sceneButtonWidth(_ s: ClaudeSession) -> CGFloat {
+        guard inScene(s), !fieldOpen(s) else { return 0 }
+        return model.sessionNotes[s.id]?.state == .lost ? LostActions.width + 12 : model.canMessage(s) ? MessageButton.width(MessageButton.title) + 12 : 0
+    }
 
     private func meta(_ s: ClaudeSession) -> String {
         var parts: [String] = []

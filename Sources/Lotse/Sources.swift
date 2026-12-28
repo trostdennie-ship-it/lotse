@@ -218,6 +218,7 @@ final class ClaudeSource {
     static let answers = base.appendingPathComponent("answers")
     static let hook = base.appendingPathComponent("claude-hook.sh")
     static let askHook = base.appendingPathComponent("claude-ask.sh")
+    static let messageHook = base.appendingPathComponent("claude-message.sh")
     static let filter = base.appendingPathComponent("agents.jq")
 
     /// Für den Testtreiber: Hook-Ereignisse auf genau dem Weg, den echte Hooks nehmen – ohne Claude, ohne Hook-Skript.
@@ -232,11 +233,30 @@ final class ClaudeSource {
     var note: (String) -> Void = { log("Frage an Claude abgegeben: \($0)") }
     private var frontWatch: NSObjectProtocol?
 
+    /// Nachrichten an die laufende Session (`Message.swift`); der Selbsttest nimmt einen Wegwerf-Ordner.
+    var mailbox = Mailbox(dir: ClaudeSource.base.appendingPathComponent("messages"))
+    /// So lange wartet ein „Stop“ auf die Quittung, wenn noch eine Nachricht unterwegs ist: Holt der Hook sie am Ende ab, arbeitet Claude weiter.
+    var stopGrace: TimeInterval = 2
+    private var prompts: [String: String] = [:]
+    /// Sessions, die mit dem Nachrichten-Hook laufen (sie melden es bei jedem Auftrag selbst).
+    private var messageable = Set<String>()
+    private var heldStops: [String: [String: Any]] = [:]
+    /// Quittungen aus dem Stop-Hook, deren „Stop“-Ereignis noch kommt.
+    private var continued: [String: Date] = [:]
+    /// Abgeholt, aber noch ohne Quittung.
+    private var taken = Set<String>()
+
     init(model: IslandModel) { self.model = model; Self.shared = self }
 
     func connect() {
         model.answer = { [weak self] ask, reply in self?.answer(ask, reply) }
         model.hoverSeen = { [weak self] in self?.holdQuestions() }
+        model.deliver = { [weak self] n in
+            guard let self else { return false }
+            let ok = self.mailbox.put(n)
+            log("Nachricht an Session \(n.sessionID.prefix(8)): \(ok ? "wartet auf den nächsten Schritt" : "nicht abgelegt")")
+            return ok
+        }
     }
 
     func start() {
@@ -246,6 +266,8 @@ final class ClaudeSource {
         write(Self.filter, Agent.filter)
         write(Self.hook, HookScripts.event)
         write(Self.askHook, HookScripts.ask)
+        write(Self.messageHook, HookScripts.message)
+        mailbox.clear()
 
         // Altlasten verwerfen
         for dir in [Self.events, Self.answers] {
@@ -366,6 +388,8 @@ final class ClaudeSource {
             if let h = j["lotse_host"] as? String, !h.isEmpty { s.host = h }
             if let b = j["lotse_bundle"] as? String, !b.isEmpty { s.bundle = b }
             if let n = j["session_title"] as? String, !n.isEmpty { s.project = n }
+            // Läuft nur noch Hintergrundarbeit, ist der Auftrag vorbei: Kein Hook dieses Auftrags holt noch etwas ab.
+            s.promptID = messageable.contains(sid) && !resumed.contains(sid) ? prompts[sid] ?? "" : ""
             if refresh, let info = self.desktopInfo(s.host) {
                 if let n = info.title { s.project = n }
                 if let m = info.model { s.model = m }
@@ -382,7 +406,24 @@ final class ClaudeSource {
             }
         }
 
+        let promptID = j["prompt_id"] as? String ?? ""
         switch event {
+        case "MessageReady":
+            guard agent == .claude, Guard.isUUID(sid), Guard.isUUID(promptID) else { break }
+            messageable.insert(sid)
+            begin(sid, promptID)
+            if let i = model.sessions.firstIndex(where: { $0.id == sid }), !resumed.contains(sid) { model.sessions[i].promptID = promptID }
+        case "MessageGot", "MessageLost":
+            guard let n = model.sessionNotes[sid], n.id == j["message_id"] as? String, n.state != .arrived else { break }
+            taken.remove(sid)
+            guard event == "MessageGot" else { lose(sid, "vom Hook verworfen"); break }
+            model.settleNote(sid, .arrived)
+            log("Nachricht an Session \(sid.prefix(8)): angekommen")
+            // Am Ende abgeholt: Claude macht weiter, dieses „Stop“ ist keins.
+            if j["at"] as? String == "Stop", heldStops.removeValue(forKey: sid) == nil {
+                // Kam die Quittung erst nach der Frist, steht die Session schon auf „fertig“: zurück auf „arbeitet“.
+                if model.sessions.first(where: { $0.id == sid })?.status == .done { update(.working, message: "") } else { continued[sid] = Date() }
+            }
         case "SessionStart":
             if model.sessions.contains(where: { $0.id == sid }) || j["model"] != nil {
                 if model.sessions.contains(where: { $0.id == sid }) { update() }
@@ -392,6 +433,7 @@ final class ClaudeSource {
             // Ein neuer Auftrag: Die alte Frage wurde in Claude abgebrochen (Esc meldet das nicht).
             model.asks.removeAll { $0.sessionID == sid && $0.early }
             if resumed.remove(sid) != nil { background[sid] = nil }
+            begin(sid, promptID)
             update(.working, message: "", front: true, refresh: true) { s in
                 s.detail = ""; s.summary = ""; s.doneAt = nil; s.tookSeconds = nil; s.startedAt = Date()
                 if let m = self.pendingModels[sid], s.model.isEmpty { s.model = m }
@@ -427,6 +469,14 @@ final class ClaudeSource {
             model.asks.removeAll { $0.sessionID == sid && $0.tool == tool && $0.detail == done }
             if !model.asks.contains(where: { $0.sessionID == sid }),
                model.sessions.first(where: { $0.id == sid })?.status == .waiting { update(.working, message: "") }
+            // Geänderte Dateien zählen, auch die von Unteragenten. Das Ereignis kommt nebenher, manchmal erst nach dem „Stop“.
+            if event == "PostToolUse", agent == .claude, ["Edit", "Write", "MultiEdit", "NotebookEdit"].contains(tool),
+               promptID.isEmpty || prompts[sid] == nil || promptID == prompts[sid],
+               let path = (input["file_path"] ?? input["notebook_path"]) as? String, !path.isEmpty,
+               let i = model.sessions.firstIndex(where: { $0.id == sid }) {
+                let clean = URL(fileURLWithPath: path).standardizedFileURL.path
+                if !model.sessions[i].changed.contains(clean) { model.sessions[i].changed.append(clean) }
+            }
         case "PermissionRequest":
             var ask = PermissionAsk(id: file, sessionID: sid, project: project, tool: tool,
                                     detail: ToolText.argument(tool, input), agent: agent)
@@ -466,11 +516,18 @@ final class ClaudeSource {
                               title: agent.needsYou, body: message.isEmpty ? L("Wartet auf deine Eingabe.", "Waiting for your input.") : message,
                               sessionID: sid, agent: agent))
         case "Stop":
+            // Claude hat am Ende noch eine Nachricht bekommen und arbeitet weiter.
+            if let t = continued.removeValue(forKey: sid), Date().timeIntervalSince(t) < 5 { break }
+            let ended = j["lotse_ended"] as? Date ?? Date()
+            if model.sessionNotes[sid]?.state == .sent {
+                if j["lotse_ended"] == nil { hold(j, sid, file); break }
+                lose(sid, "Auftrag zu Ende")
+            }
             // Kurze Antworten nicht jedes Mal aufpoppen lassen – nur wenn Claude eine Weile gearbeitet hat.
             let before = model.sessions.first { $0.id == sid }
-            let started = turnStart[sid] ?? before?.updated ?? Date()
+            let started = turnStart[sid] ?? before?.updated ?? ended
             // Nur blitzschnelle Antworten (unter 5 s) klappen die Insel nicht auf.
-            let quick = before != nil && Date().timeIntervalSince(started) < 5
+            let quick = before != nil && ended.timeIntervalSince(started) < 5
             model.asks.removeAll { $0.sessionID == sid }
             // Claudes eigene Liste „background_tasks“ zählt nicht: Sie nennt auch Aufgaben, die dauerhaft
             // laufen oder längst vergessen sind – die Session stünde sonst nach jeder Antwort auf „arbeitet“.
@@ -490,7 +547,7 @@ final class ClaudeSource {
                 log("Claude-Session \(sid.prefix(8)) wartet auf Hintergrundarbeit")
                 break
             }
-            let took = max(1, Int(Date().timeIntervalSince(started)))
+            let took = max(1, Int(ended.timeIntervalSince(started)))
             let summary = Self.firstSentence(j["last_assistant_message"] as? String ?? "")
             update(.done, message: "", front: true, refresh: true) { s in
                 s.detail = ""; s.planStep = ""
@@ -507,10 +564,56 @@ final class ClaudeSource {
             model.sessions.removeAll { $0.id == sid }
             model.asks.removeAll { $0.sessionID == sid }
             plans[sid] = nil; turnStart[sid] = nil; pendingModels[sid] = nil
+            forget(sid, "Session beendet")
         default:
             break
         }
         if event == "UserPromptSubmit" { turnStart[sid] = Date() }
+    }
+
+    // MARK: Nachrichten an die laufende Session
+
+    /// Ein neuer Auftrag beginnt. Bleibt die Kennung gleich, hat die Person nur mitten im Auftrag etwas nachgeschoben: Zählung und Nachricht gelten weiter.
+    private func begin(_ sid: String, _ prompt: String) {
+        guard prompt.isEmpty || prompts[sid] != prompt else { return }
+        prompts[sid] = prompt.isEmpty ? nil : prompt
+        heldStops[sid] = nil; continued[sid] = nil
+        if let i = model.sessions.firstIndex(where: { $0.id == sid }) { model.sessions[i].changed = [] }
+        if model.sessionNotes[sid]?.state == .sent { lose(sid, "neuer Auftrag") }
+    }
+
+    /// „Fertig“ kurz zurückhalten, bis feststeht, ob der Hook die Nachricht noch abgeholt hat.
+    private func hold(_ j: [String: Any], _ sid: String, _ file: String) {
+        var j = j; j["lotse_ended"] = Date()
+        heldStops[sid] = j
+        DispatchQueue.main.asyncAfter(deadline: .now() + stopGrace) { [weak self] in
+            guard let self, let held = self.heldStops.removeValue(forKey: sid) else { return }
+            self.handle(held, file: file)
+        }
+    }
+
+    private func lose(_ sid: String, _ why: String) {
+        _ = mailbox.withdraw(sid); mailbox.sweep(sid); taken.remove(sid)
+        guard model.sessionNotes[sid]?.state == .sent else { return }
+        model.settleNote(sid, .lost)
+        log("Nachricht an Session \(sid.prefix(8)): nicht angekommen (\(why))")
+    }
+
+    private func forget(_ sid: String, _ why: String) {
+        lose(sid, why)
+        prompts[sid] = nil; messageable.remove(sid); heldStops[sid] = nil; continued[sid] = nil
+        model.messageDrafts[sid] = nil
+    }
+
+    /// Ablauf und Verschwinden, im Takt von `prune`. Abgeholt ohne Quittung heißt beim zweiten Mal: Der Hook ist nicht durchgekommen.
+    func checkMessages(now: Date = Date()) {
+        for (sid, n) in model.sessionNotes {
+            if n.state == .lost { if now.timeIntervalSince(n.date) > 3600 { model.sessionNotes[sid] = nil }; continue }
+            guard n.state == .sent, heldStops[sid] == nil else { continue }
+            if model.sessions.first(where: { $0.id == sid }).map({ $0.status == .done }) ?? true { lose(sid, "Session still") }
+            else if now.timeIntervalSince(n.date) >= Mailbox.lifetime { lose(sid, "abgelaufen") }
+            else if !mailbox.waits(sid), !taken.insert(sid).inserted { lose(sid, "ohne Quittung") }
+        }
     }
 
     private static func questions(_ input: [String: Any]) -> [PermissionAsk.Question] {
@@ -806,6 +909,8 @@ final class ClaudeSource {
         model.sessions.removeAll {
             now.timeIntervalSince($0.updated) > ($0.status == .done ? 15 * 60 : 45 * 60)
         }
+        for sid in Set(prompts.keys).union(messageable) where !model.sessions.contains(where: { $0.id == sid }) { forget(sid, "Session verschwunden") }
+        checkMessages()
         // Eine Frage bleibt länger: solange ihr Hook wartet (höchstens 10 Minuten nach „Später“), danach eine Stunde, bis sie in Claude beantwortet ist.
         model.asks.removeAll { now.timeIntervalSince($0.date) > ($0.live ? 11 * 60 : $0.early ? 60 * 60 : 90) }
     }

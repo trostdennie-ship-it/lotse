@@ -98,6 +98,7 @@ enum Agent: String, CaseIterable, Identifiable {
 
     struct Hook {
         var event: String
+        var note = false               // Nachricht aus der Insel zustellen (Message.swift)
         var ask = false                // Freigabe: wartet auf die Antwort aus der Insel
         var timeout = 5                // Sekunden
         var async = false              // im Hintergrund, soweit das Werkzeug das kennt
@@ -112,7 +113,10 @@ enum Agent: String, CaseIterable, Identifiable {
                     Hook(event: "PreToolUse", async: true), Hook(event: "PostToolUse", async: true), Hook(event: "PostToolUseFailure", async: true),
                     Hook(event: "PermissionRequest", ask: true, timeout: 60),
                     // Fragen aus der Insel beantworten: 45 s, dann nach „Später“ bis zu 600 s, dazu Luft.
-                    Hook(event: "PreToolUse", ask: true, timeout: 660, matcher: "AskUserQuestion")]
+                    Hook(event: "PreToolUse", ask: true, timeout: 660, matcher: "AskUserQuestion"),
+                    // Nachricht aus der Insel: synchron, weil nur dann ihr Text bei Claude ankommt. UserPromptSubmit meldet nur, dass die Session das kann.
+                    Hook(event: "UserPromptSubmit", note: true), Hook(event: "PostToolUse", note: true),
+                    Hook(event: "PostToolUseFailure", note: true), Hook(event: "Stop", note: true)]
         case .codex:
             // Beim Sitzungsende und Abbruch lässt Codex höchstens 3 Sekunden zu.
             return [Hook(event: "SessionStart"), Hook(event: "SessionEnd", timeout: 3), Hook(event: "UserPromptSubmit"),
@@ -139,9 +143,15 @@ enum Agent: String, CaseIterable, Identifiable {
         return "[ ! -x '\(path)' ] || '\(path)'" + (self == .claude ? "" : " \(rawValue)")
     }
 
+    /// Der dritte Eintrag, nur für Claude Code. Eigene Funktion, damit der Wortlaut oben für Codex gleich bleibt.
+    static func noteCommand(ready: Bool) -> String {
+        let path = ClaudeSource.messageHook.path
+        return "[ ! -x '\(path)' ] || '\(path)'" + (ready ? " ready" : "")
+    }
+
     /// Ein Eintrag in der Schreibweise des Werkzeugs.
     func entry(_ h: Hook) -> [String: Any] {
-        var e: [String: Any] = ["type": "command", "command": command(ask: h.ask), (self == .copilot ? "timeoutSec" : "timeout"): h.timeout]
+        var e: [String: Any] = ["type": "command", "command": h.note ? Self.noteCommand(ready: h.event == "UserPromptSubmit") : command(ask: h.ask), (self == .copilot ? "timeoutSec" : "timeout"): h.timeout]
         if h.async { e["async"] = true }
         let nested = self == .claude || self == .codex || self == .antigravity && h.matcher != nil
         var out: [String: Any] = nested ? ["hooks": [e]] : e

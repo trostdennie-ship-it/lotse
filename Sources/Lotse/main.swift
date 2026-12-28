@@ -110,6 +110,8 @@ final class IslandController {
         panel.contentView = stage
         }
         model.releaseKeyboard = { [weak self] in self?.releaseKeyboard() }
+        // Der Klick auf „Nachricht“ trifft einen Knopf und macht das Fenster nicht von selbst zum Tastaturfenster.
+        model.takeKeyboard = { [weak self] in self?.panel.makeKey() }
         LightRing.live = true
         RingSight.shared.watch(panel)
         let real = model
@@ -211,6 +213,7 @@ final class IslandController {
 
     private func checkMouse() {
         if FilmState.active { return }       // während der Aufnahme steuert das Drehbuch, nicht die Maus
+        model.checkMessageField()
         let p = NSEvent.mouseLocation
         let f = panel.frame
         let visible = panel.isOnActiveSpace      // in Vollbild-Spaces ist die Insel nicht zu sehen
@@ -332,7 +335,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             RingLayerView.compare(dir); WaveLayerView.compare(dir); exit(0)
         }
         if args.contains("--selftest") {
-            let problems = IslandFlow.selfTest() + Risk.selfTest() + WindowSnap.selfTest() + ClaudeHooks.selfTest() + Agent.selfTest() + Leave.selfTest() + DockSpot.selfTest() + LipSpot.selfTest() + LipContrast.selfTest() + ResumePlan.selfTest() + UsageText.selfTest() + DockShelfLayout.selfTest() + DockEvent.selfTest() + SpotifyConnect.selfTest() + Sonos.selfTest() + RoomVolume.selfTest() + KnobTrack.selfTest() + LayoutCheck.selfTest() + IslandStage.selfTest() + DockCheck.selfTest() + RingLayerView.selfTest() + HookScripts.selfTest() + LogFile.selfTest() + Guard.selfTest() + SetupGap.selfTest() + Payment.selfTest() + Lang.selfTest()
+            let problems = IslandFlow.selfTest() + Risk.selfTest() + WindowSnap.selfTest() + ClaudeHooks.selfTest() + Agent.selfTest() + Leave.selfTest() + DockSpot.selfTest() + LipSpot.selfTest() + LipContrast.selfTest() + ResumePlan.selfTest() + UsageText.selfTest() + DockShelfLayout.selfTest() + DockEvent.selfTest() + SpotifyConnect.selfTest() + Sonos.selfTest() + RoomVolume.selfTest() + KnobTrack.selfTest() + LayoutCheck.selfTest() + IslandStage.selfTest() + DockCheck.selfTest() + RingLayerView.selfTest() + HookScripts.selfTest() + MessageCheck.selfTest() + LogFile.selfTest() + Guard.selfTest() + SetupGap.selfTest() + Payment.selfTest() + Lang.selfTest()
             print(problems.isEmpty ? "Selbsttest: Insel-Abläufe, Risiko-Regeln, Einrast-Zonen, Hooks aller Coding-KIs, Losgehen und Dock-Musik in Ordnung" : problems.joined(separator: "\n"))
             exit(problems.isEmpty ? 0 : 1)
         }
@@ -820,6 +823,11 @@ enum Demo {
         }
         if ProcessInfo.processInfo.environment["LOTSE_COVER"] == "1" { m.track?.artwork = NSWorkspace.shared.icon(forFile: "/System/Applications/Music.app") }
 
+        // LOTSE_CHANGED=3: so viele geänderte Dateien in der Fertig-Karte.
+        if let n = ProcessInfo.processInfo.environment["LOTSE_CHANGED"].flatMap({ Int($0) }) {
+            let names = ["preise.html", "preise.css", "start.html", L("kundenstimmen-uebersicht.html", "customer-voices-overview.html"), "app.js", "impressum.html", "logo.svg"]
+            for i in m.sessions.indices { m.sessions[i].changed = (0..<n).map { "/tmp/web/" + ($0 < names.count ? names[$0] : "seite-\($0).html") } }
+        }
         var tall = false
         if mode.hasSuffix("multi") {
             // Drei Sessions arbeiten zugleich, eine wartet, eine ist fertig.
@@ -993,6 +1001,27 @@ enum Demo {
                 m.mode = .peek
             } else { m.mode = .expanded; tall = true }
         case "home-work": m.sessions = [m.sessions[0]]; m.mode = .expanded; tall = true
+        // Nachricht an die laufende Session: -ruhe, -feld, -text, -unterwegs, -angekommen, -verloren, -verloren-fertig; mit „multi“ davor in Bahnen.
+        case let w where w.hasPrefix("message-"):
+            MessageField.drawn = true
+            m.mode = .expanded; tall = true
+            if !w.contains("bahn") { m.sessions = [m.sessions[0]] }
+            else {
+                var c = m.sessions[0]; c.project = "Website"; c.planTotal = 0; c.planStep = ""; c.detail = L("Prüft die Startseite im Browser", "Checking the home page in the browser"); c.startedAt = now.addingTimeInterval(-64)
+                m.sessions = [m.sessions[0], c, m.sessions[1]].enumerated().map { i, s in var t = ClaudeSession(id: ["a", "c", "b"][i], project: s.project, status: s.status, message: "", updated: s.updated)
+                    t.detail = s.detail; t.model = s.model; t.planDone = s.planDone; t.planTotal = s.planTotal; t.planStep = s.planStep; t.startedAt = s.startedAt; t.summary = s.summary; return t }
+            }
+            for i in m.sessions.indices where m.sessions[i].status == .working { m.sessions[i].promptID = "p" }
+            let text = L("Nimm für die Überschrift bitte das dunklere Blau", "Please use the darker blue for the heading")
+            func note(_ s: SessionNote.State) { m.sessionNotes["a"] = SessionNote(id: "n", sessionID: "a", promptID: "p", text: text, state: s) }
+            if w.contains("feld") || w.contains("text") { m.messageOpen = "a" }
+            if w.contains("text") { m.messageDrafts["a"] = text }
+            if w.contains("unterwegs") { note(.sent) }
+            if w.contains("angekommen") { note(.arrived) }
+            if w.contains("verloren") { note(.lost) }
+            if w.contains("ohneschritt") { m.sessions[0].detail = "" }
+            if w.contains("besprechung") { m.inCall = true }
+            if w.contains("fertig") { m.sessions[0].status = .done; m.sessions[0].detail = ""; m.sessions[0].summary = L("Die Startseite ist umgebaut.", "The home page has been rebuilt."); m.sessions[0].tookSeconds = 312 }
         case "voyage":
             m.mode = .expanded; tall = true
             if let d = ProcessInfo.processInfo.environment["LOTSE_DONE"].flatMap({ Int($0) }) { m.sessions[0].planDone = d }

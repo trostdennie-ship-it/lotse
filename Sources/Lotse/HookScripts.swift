@@ -1,6 +1,6 @@
 import Foundation
 
-/// Die beiden Skripte, die Lotse in Claude Code als Hooks einträgt, mit Namen als Argument auch in die anderen Coding-KIs (`Agent`). Sie legen nur ab, was die Insel zeigt.
+/// Die Skripte, die Lotse in Claude Code als Hooks einträgt, mit Namen als Argument auch in die anderen Coding-KIs (`Agent`). Sie legen nur ab, was die Insel zeigt.
 enum HookScripts {
     /// Legt Ereignisse für die Insel ab. Blockiert nie.
     static let event = """
@@ -108,6 +108,63 @@ enum HookScripts {
         i=$((i+1))
     done
     finish
+    exit 0
+    """
+
+    /// Gibt eine in der Insel eingetippte Nachricht an genau die Session weiter, für die sie bestimmt ist: nach einem Werkzeug als Zusatz, am Ende
+    /// als Grund weiterzumachen. Wartet nie; jeder Fehler endet still mit 0. Das Postfach und seine Regeln: `Mailbox`.
+    /// Ohne Rückstriche schreiben: `scripts/hooktest.sh` liest den Text so, wie er hier steht.
+    static let message = """
+    #!/bin/sh
+    # Lotse: gibt eine in der Insel eingetippte Nachricht an die laufende Session von Claude Code. Haelt Claude nie auf.
+    umask 077
+    b="$HOME/Library/Application Support/Lotse"
+    m="$b/messages"
+    do=$1
+    # Der Normalfall: Nichts wartet, dann endet es hier, bevor die Eingabe ueberhaupt gelesen wird.
+    if [ "$do" != ready ]; then set -- "$m"/*.msg; [ -e "$1" ] || exit 0; fi
+    in=$(cat)
+    # Kennungen werden zu Dateinamen: nur echte UUIDs. Unteragenten und Grok Build (cursor_version) bekommen nichts.
+    ids=$(printf '%s' "$in" | /usr/bin/jq -r '
+        def uuid: type == "string" and length == 36 and test("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$");
+        select(.agent_id == null and .cursor_version == null and (.session_id | uuid) and (.prompt_id | uuid))
+        | select(.hook_event_name | IN("UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop"))
+        | .session_id + " " + .prompt_id + " " + .hook_event_name' 2>/dev/null)
+    [ -n "$ids" ] || exit 0
+    set -f; IFS=' '
+    set -- $ids
+    sid=$1; prompt=$2; event=$3
+    # tell <ereignis> <nachricht>: Meldung an Lotse, nie mit dem Text.
+    tell() {
+        [ -d "$b/events" ] || return 0
+        t="$b/events/$(date +%s)-$$-$1"
+        printf '{"hook_event_name":"%s","session_id":"%s","prompt_id":"%s","message_id":"%s","at":"%s"}' "$1" "$sid" "$prompt" "$2" "$event" > "$t.tmp" 2>/dev/null             && mv "$t.tmp" "$t.json" 2>/dev/null
+    }
+    if [ "$do" = ready ]; then
+        [ "$event" = UserPromptSubmit ] && pgrep -xq Lotse && tell MessageReady ""
+        exit 0
+    fi
+    [ "$event" != UserPromptSubmit ] || exit 0
+    # Ordner und Datei gehoeren diesem Benutzer und sind keine Verweise.
+    [ -d "$m" ] && [ ! -L "$m" ] && [ -O "$m" ] || exit 0
+    f="$m/$sid.msg"; c="$m/$sid.$$.claim"
+    [ -f "$f" ] && [ ! -L "$f" ] && [ -O "$f" ] || exit 0
+    # Wer sie wegnimmt, hat sie: Laufen mehrere Werkzeuge zugleich, gelingt das genau einem.
+    mv "$f" "$c" 2>/dev/null || exit 0
+    trap 'rm -f "$c"' EXIT
+    trap 'exit 0' TERM INT HUP PIPE
+    [ -f "$c" ] && [ ! -L "$c" ] && [ -O "$c" ] || exit 0
+    [ "$(($(wc -c < "$c")))" -le 16384 ] || exit 0
+    id=$(/usr/bin/jq -r '.id | select(type == "string" and length == 36 and test("^[0-9a-fA-F-]+$"))' "$c" 2>/dev/null)
+    [ -n "$id" ] || exit 0
+    # Ohne Lotse wartet niemand mehr auf die Zustellung.
+    pgrep -xq Lotse || exit 0
+    out=$(/usr/bin/jq -c --arg s "$sid" --arg p "$prompt" --arg e "$event" --argjson now "$(date +%s)" '
+        select(.session == $s and .prompt == $p and (.expires | type) == "number" and .expires > $now and .expires <= $now + 660
+            and (.text | type) == "string" and (.text | length) > 0 and (.text | length) <= 1000)
+        | ("Nachricht der Person, die dich gerade bedient. Sie hat sie eben in Lotse eingetippt, während du arbeitest. Berücksichtige sie ab jetzt wie eine Eingabe im Chat:" + ([10, 10] | implode) + .text) as $t
+        | if $e == "Stop" then {decision: "block", reason: $t} else {hookSpecificOutput: {hookEventName: $e, additionalContext: $t}} end' "$c" 2>/dev/null)
+    if [ -n "$out" ] && printf '%s' "$out"; then tell MessageGot "$id"; else tell MessageLost "$id"; fi
     exit 0
     """
 

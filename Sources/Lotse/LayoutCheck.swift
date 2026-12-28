@@ -370,7 +370,7 @@ import SwiftUI
         ("peek", ["oben", "unten"]), ("peek-system", ["oben", "unten", "links"]), ("peek-cal", ["oben", "unten", "links", "rechts", "Ecke unten rechts"]),
         ("ask", ["oben", "unten", "rechts"]), ("question", ["oben", "unten", "rechts"]),
         ("question-one", ["oben", "unten"]), ("question-one-long", ["oben", "unten"]), ("question-released", ["oben", "unten", "rechts"]), ("home-question", ["oben", "unten", "links", "rechts"]), ("card", ["oben", "unten", "links", "Ecke unten links"]),
-        ("mail", ["oben", "unten", "links", "Ecke unten links"]), ("done", ["oben", "unten"]),
+        ("mail", ["oben", "unten", "links", "Ecke unten links"]), ("done", ["oben", "unten"]), ("message-ruhe", ["oben", "unten", "links", "rechts"]), ("message-text", ["oben", "unten", "links", "rechts"]), ("message-verloren", ["oben", "unten", "links", "rechts"]), ("message-text-bahn", ["oben", "unten", "links", "rechts"]),
         ("away", ["oben", "unten", "links", "rechts", "Ecke unten rechts"]), ("leave", ["oben", "unten", "links", "rechts", "Ecke unten rechts"]),
         ("setup", ["oben", "unten", "links", "rechts", "Ecke unten rechts"]), ("setup-one", ["oben", "unten", "links", "rechts", "Ecke unten rechts"]),
         ("pay", ["oben", "unten", "links", "rechts", "Ecke unten rechts"]),

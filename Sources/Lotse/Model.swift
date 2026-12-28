@@ -180,6 +180,10 @@ struct ClaudeSession: Identifiable {
     var bundle = ""
     var titled = false
     var agent = Agent.claude
+    /// Kennung des laufenden Auftrags, nur wenn die Session Nachrichten annehmen kann (sie meldet das selbst).
+    var promptID = ""
+    /// Dateien, die Claude in diesem Auftrag geändert hat (Pfade, jede einmal).
+    var changed: [String] = []
 }
 
 /// Eine Freigabe, die Claude gerade erfragt und die aus der Insel beantwortet werden kann.
@@ -587,6 +591,15 @@ final class IslandModel: ObservableObject {
     var leaveNotNow: (() -> Void)?
     var showAway: ((Date) -> Void)?
     var releaseKeyboard: (() -> Void)?
+    var takeKeyboard: (() -> Void)?
+
+    // Nachricht an die laufende Session (Message.swift)
+    /// Session, deren Eingabefeld offen ist.
+    @Published var messageOpen: String?
+    /// Angefangener Text je Session; überlebt das Zuklappen, aber nicht das Ende von Lotse.
+    @Published var messageDrafts: [String: String] = [:]
+    @Published var sessionNotes: [String: SessionNote] = [:]
+    var deliver: ((SessionNote) -> Bool)?
 
     private var hovering = false { didSet { hoverSeen?() } }
     /// Der Zeiger kam auf die Insel oder ging (siehe `isHovering`).
@@ -654,7 +667,7 @@ final class IslandModel: ObservableObject {
 
     /// Offen halten, solange etwas auf eine Entscheidung wartet.
     /// Steht gerade ein Eingabefeld in der Insel? Nur dann darf ein Klick sie zum Tastaturfenster machen.
-    var wantsKeyboard: Bool { mode == .expanded && ((tab == .stow && !claudeFiles.isEmpty) || tab == .work) }
+    var wantsKeyboard: Bool { mode == .expanded && ((tab == .stow && !claudeFiles.isEmpty) || tab == .work || messageFieldShown) }
     var pinned: Bool { !stowFiles.isEmpty || !claudeFiles.isEmpty || pinnedOpen }
 
     /// Per Tastenkürzel geöffnet – bleibt offen, bis Esc oder das Kürzel erneut gedrückt wird.
@@ -829,6 +842,7 @@ final class IslandModel: ObservableObject {
         // Ausnahme: Die Insel ist nur gerade nicht zu sehen (Vollbild-Space) – dann bleibt sie festgehalten und geht beim Zurückkommen wieder auf.
         if pinnedOpen, islandVisible { pinnedOpen = false; releaseKeyboard?() }
         if dropTarget != nil { dropTarget = nil }
+        if messageOpen != nil { messageOpen = nil; releaseKeyboard?() }      // der angefangene Text bleibt (`messageDrafts`)
     }
 
     // MARK: Was die Knöpfe auslösen (dieselben Funktionen nutzt der Testtreiber)
@@ -851,8 +865,8 @@ final class IslandModel: ObservableObject {
     func toggleForecast() {
         withAnimation(Motion.content) { showForecast.toggle(); if showForecast { showWeek = false } }
     }
-    /// Esc, solange die Insel per Kürzel offen gehalten wird.
-    func pressEscape() { if pinnedOpen { togglePinned() } }
+    /// Esc schließt zuerst das Nachrichtenfeld. Sonst: solange die Insel per Kürzel offen gehalten wird.
+    func pressEscape() { if messageOpen != nil { closeMessage() } else if pinnedOpen { togglePinned() } }
     /// Dateien für eine neue Claude-Session vormerken (Ablage → „An Claude“, ✦ an einer Datei).
     func prepareForClaude(_ urls: [URL]) { withAnimation(Motion.content) { claudeFiles = urls } }
     func cancelForClaude() { withAnimation(Motion.content) { claudeFiles = [] } }

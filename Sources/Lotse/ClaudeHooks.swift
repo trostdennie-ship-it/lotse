@@ -22,7 +22,7 @@ enum ClaudeHooks {
         }
     }
 
-    private static let markers = ["Lotse/claude-hook.sh", "Lotse/claude-ask.sh"]
+    private static let markers = ["Lotse/claude-hook.sh", "Lotse/claude-ask.sh", "Lotse/claude-message.sh"]
 
     private static func read(_ url: URL) -> [String: Any]?? {
         guard FileManager.default.fileExists(atPath: url.path) else { return .some(nil) }
@@ -46,7 +46,7 @@ enum ClaudeHooks {
 
     private static func has(_ hooks: [String: Any], _ h: Agent.Hook) -> Bool {
         (hooks[h.event] as? [[String: Any]] ?? []).contains { g in
-            let rest = strip(g, [markers[h.ask ? 1 : 0]])
+            let rest = strip(g, [markers[h.note ? 2 : h.ask ? 1 : 0]])
             return rest.map { !NSDictionary(dictionary: $0).isEqual(to: g) } ?? true
         }
     }
@@ -118,7 +118,13 @@ enum ClaudeHooks {
             if state(at: url) != .connected { out.append("HOOKS: nach dem Eintragen nicht verbunden") }
             let j = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]) ?? [:]
             let stop = (j["hooks"] as? [String: Any])?["Stop"] as? [[String: Any]] ?? []
-            if stop.count != 2 { out.append("HOOKS: Stop hat \(stop.count) statt 2 Einträge (fremd + Lotse)") }
+            if stop.count != 3 { out.append("HOOKS: Stop hat \(stop.count) statt 3 Einträge (fremd, Ereignis, Nachricht)") }
+            let commands = ["UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop"].map { e in
+                ((j["hooks"] as? [String: Any])?[e] as? [[String: Any]] ?? []).flatMap { $0["hooks"] as? [[String: Any]] ?? [] }.filter { ($0["command"] as? String ?? "").contains(markers[2]) }
+            }
+            if commands.contains(where: { $0.count != 1 || $0[0]["async"] != nil }) || (commands[0].first?["command"] as? String)?.hasSuffix(" ready") != true {
+                out.append("HOOKS: Nachrichten brauchen je Ereignis genau einen synchronen Eintrag")
+            }
             let pre = (j["hooks"] as? [String: Any])?["PreToolUse"] as? [[String: Any]] ?? []
             if pre.count != 2 || pre.filter({ $0["matcher"] as? String == "AskUserQuestion" }).count != 1 { out.append("HOOKS: PreToolUse braucht Ereignis und Frage, hat \(pre.count) Einträge") }
             // Stand vor den Fragen: „unvollständig“, und Verbinden ergänzt genau diesen Eintrag.
@@ -128,6 +134,12 @@ enum ClaudeHooks {
             if state(at: url) != .partial { out.append("HOOKS: fehlender Eintrag für Fragen fällt nicht auf") }
             try install(at: url)
             if !NSDictionary(dictionary: (try JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any] ?? [:]).isEqual(to: j) { out.append("HOOKS: Nachtragen für Fragen ändert mehr als diesen Eintrag") }
+            // Stand vor den Nachrichten: „unvollständig“, Verbinden ergänzt nur sie.
+            var before = j; before["hooks"] = (j["hooks"] as? [String: Any] ?? [:]).mapValues { v in (v as? [[String: Any]] ?? []).compactMap { strip($0, [markers[2]]) } }
+            try write(before, to: url)
+            if state(at: url) != .partial { out.append("HOOKS: fehlende Einträge für Nachrichten fallen nicht auf") }
+            try install(at: url)
+            if state(at: url) != .connected { out.append("HOOKS: Nachtragen für Nachrichten unvollständig") }
             if j["model"] as? String != "opus" { out.append("HOOKS: fremder Schlüssel verloren") }
             try remove(at: url)
             if state(at: url) != .missing { out.append("HOOKS: nach dem Entfernen noch Einträge da") }

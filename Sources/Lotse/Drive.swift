@@ -158,6 +158,13 @@ final class Driver {
             case "clear": act.clearNotices()
             case "undo": act.restoreNotices()
             case "peek-later": act.dismissPeek()
+            // Nur das Feld auf- und zumachen, nur an erfundenen Sessions. Abschicken kann der Treiber nicht: Aus Testbefehlen geht nie etwas an Claude.
+            case "message-open":
+                guard let s = model.sessions.first(where: { $0.id.hasPrefix(Self.testSession) && model.canMessage($0) }) else { return fail("keine Testsession, die Nachrichten annimmt") }
+                model.openMessage(s.id)
+            case "message-draft":
+                guard let id = model.messageOpen, id.hasPrefix(Self.testSession) else { return fail("kein offenes Feld einer Testsession") }
+                model.setDraft(id, "Probetext")
             case "option-1", "ask-later":
                 // Nur an der erfundenen Frage. „In Claude beantworten“ öffnet eine App und bleibt außen vor.
                 guard let a = model.asks.first(where: { $0.sessionID.hasPrefix(Self.testSession) && $0.isQuestion }) else { return fail("keine Testfrage") }
@@ -248,6 +255,7 @@ final class Driver {
             "key": "\(controller.panel.isKeyWindow)",
             "needsKey": "\((controller.panel.contentView as? IslandStage)?.host.needsPanelToBecomeKey ?? false)",
             "systemNeedsKey": "\((controller.panel.contentView as? IslandStage)?.host.systemNeedsKey ?? false)",
+            "message": "\(m.messageOpen?.hasPrefix(Self.testSession) == true)", "messageDraft": "\(m.messageDrafts.contains { $0.key.hasPrefix(Self.testSession) })",
             "live": "\(m.asks.contains { $0.live && $0.sessionID.hasPrefix(Self.testSession) })",
             "asks": "\(m.asks.filter { $0.sessionID.hasPrefix(Self.testSession) }.count)",
         ]
@@ -329,6 +337,11 @@ final class Driver {
         case "posttool": j["hook_event_name"] = "PostToolUse"; j["tool_name"] = "Bash"; j["tool_input"] = bash
         case "posttool-question": j["hook_event_name"] = "PostToolUse"; j["tool_name"] = "AskUserQuestion"; j["tool_input"] = question
         case "notification": j["hook_event_name"] = "Notification"; j["notification_type"] = "permission_prompt"; j["message"] = "Testmeldung"
+        case "prompt": j["hook_event_name"] = "UserPromptSubmit"
+        // Die Testsession kann „Nachrichten annehmen“: nur für die Anzeige, ihre Kennung ist keine UUID, das Postfach nähme nichts an.
+        case "message-ready":
+            guard let i = model.sessions.firstIndex(where: { $0.id == sid }) else { return fail("keine Testsession") }
+            model.sessions[i].promptID = "e2e"; return "Session \(sid) nimmt Nachrichten an"
         case "stop": j["hook_event_name"] = "Stop"
         case "end": src.injectEnd("e2e-ask-\(hookAsk)"); return "Hook endet ohne Antwort"
         case "sessionend": j["hook_event_name"] = "SessionEnd"
@@ -355,7 +368,7 @@ final class Driver {
     private func wired() -> String {
         let m = model
         let hooks: [(String, Bool)] = [
-            ("musicAction", m.musicAction != nil), ("answer", m.answer != nil), ("openSession", m.openSession != nil),
+            ("musicAction", m.musicAction != nil), ("answer", m.answer != nil), ("deliver", m.deliver != nil), ("takeKeyboard", m.takeKeyboard != nil), ("openSession", m.openSession != nil),
             ("openSessionRoute", m.openSessionRoute != nil), ("toggleRecording", m.toggleRecording != nil),
             ("transcribe", m.transcribe != nil), ("askClaude", m.askClaude != nil), ("setVolume", m.setVolume != nil),
             ("setMuted", m.setMuted != nil), ("setOutput", m.setOutput != nil), ("setAppLevel", m.setAppLevel != nil),
@@ -392,6 +405,8 @@ final class Driver {
         if controller.panel.isKeyWindow { model.releaseKeyboard?() }
         // Erfundene Freigabe-Sessions samt ihrer Hinweise wieder weg.
         model.asks.removeAll { $0.sessionID.hasPrefix(Self.testSession) }
+        if model.messageOpen?.hasPrefix(Self.testSession) == true { model.closeMessage() }
+        model.messageDrafts = model.messageDrafts.filter { !$0.key.hasPrefix(Self.testSession) }
         model.sessions.removeAll { $0.id.hasPrefix(Self.testSession) }
         if model.mode == .peek, model.peekNotice?.sessionID?.hasPrefix(Self.testSession) == true { model.dismissPeek() }
         if model.shelf != startShelf { model.shelf = startShelf }

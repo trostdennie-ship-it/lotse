@@ -519,7 +519,7 @@ extension SetupGap {
         check(open(SetupStatus(), uses: SetupUses(dock: false, snap: false, calendar: false, notices: false)).isEmpty, "abgeschaltete Funktion meldet sich")
 
         // Eigener Speicher, damit der Test die echten Einstellungen nicht anfasst.
-        let suite = "local.lotse.selftest.setup"
+        let suite = "local.lotse.selftest.setup.\(getpid())"
         guard let store = UserDefaults(suiteName: suite) else { return bad + ["Einrichtung: kein Testspeicher"] }
         store.removePersistentDomain(forName: suite)
         defer { store.removePersistentDomain(forName: suite) }

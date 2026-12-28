@@ -48,6 +48,23 @@ enum Guard {
 
     private static let shellSpecial = CharacterSet(charactersIn: "\"'`$\\;&|<>(){}[]*?!#~\t")
 
+    // MARK: Nachricht an eine Session
+
+    /// Session-, Auftrags- und Nachrichten-Kennung: genau eine UUID. Sie wird zum Dateinamen, also kein Punkt, kein Schrägstrich, kein Umbruch.
+    static func isUUID(_ s: String) -> Bool {
+        let u = Array(s.utf8)
+        return u.count == 36 && u.enumerated().allSatisfy { i, c in
+            [8, 13, 18, 23].contains(i) ? c == 45 : (48...57).contains(c) || (65...70).contains(c) || (97...102).contains(c)
+        }
+    }
+
+    /// Text, wie er an Claude geht: eine Zeile, ohne Steuerzeichen, höchstens `SessionNote.limit` Zeichen. `nil`: nichts zu senden.
+    static func message(_ raw: String) -> String? {
+        let line = raw.components(separatedBy: .newlines).joined(separator: " ").replacingOccurrences(of: "\t", with: " ")
+        let clean = String(String.UnicodeScalarView(line.unicodeScalars.filter { isPlain(String($0)) })).trimmingCharacters(in: .whitespaces)
+        return clean.isEmpty || clean.unicodeScalars.count > SessionNote.limit ? nil : clean
+    }
+
     // MARK: Netz
 
     /// Lautsprecher stehen im eigenen Netz. Antwortet auf die Suche jemand mit einer anderen Adresse, spricht Lotse nicht mit ihm.
@@ -111,6 +128,15 @@ enum Guard {
         check(pastePath("/a/$(rm x) y") == "'/a/$(rm x) y'", "Shell-Zeichen im Pfad nicht entschärft")
         check(pastePath("/a/it's") == #"'/a/it'\''s'"#, "Hochkomma im Pfad falsch")
         for bad in ["/a/x\nrm -rf y", "/a/x\ry", "/a/\u{1B}[201~x", "/a/x\u{2028}y", "/a/\u{202E}gpj.exe"] { check(pastePath(bad) == nil, "Steuerzeichen im Pfad durchgelassen") }
+
+        let uuid = "a7a918f6-9a78-4e61-ac9a-e9c66916f5dc"
+        check(isUUID(uuid) && isUUID(uuid.uppercased()), "Session-Kennung abgelehnt")
+        for bad in ["", "../" + uuid, uuid + "\n", uuid + "/x", String(uuid.dropLast()) + "/", "..", "e2e-freigabe-1", uuid.replacingOccurrences(of: "-", with: "."), String(uuid.dropLast()) + "ä"] {
+            check(!isUUID(bad), "Fremde Kennung gilt als Session: \(bad)")
+        }
+        check(message("  Nimm\nBlau\t🎨 ") == "Nimm Blau 🎨", "Nachricht nicht auf eine Zeile gebracht")
+        check(message(" \n ") == nil && message(String(repeating: "x", count: 1001)) == nil && message(String(repeating: "x", count: 1000)) != nil, "Längengrenze der Nachricht")
+        check(message("a\u{1B}[2J\u{202E}b") == "a[2Jb", "Steuerzeichen in der Nachricht")
 
         for good in ["192.168.1.20", "10.0.0.4", "172.16.3.9", "169.254.1.1"] { check(isLocalHost(good), "Lautsprecher im Heimnetz gesperrt: \(good)") }
         for bad in ["8.8.8.8", "172.32.0.1", "127.0.0.1", "boese.example", "192.168.1", "192.168.1.1@x", "192.168.1.300", ""] { check(!isLocalHost(bad), "Fremde Adresse gilt als Lautsprecher: \(bad)") }

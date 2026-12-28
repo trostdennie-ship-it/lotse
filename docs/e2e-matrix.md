@@ -60,6 +60,9 @@ Wenn ein Knopf eine Funktion des Modells aufruft, ruft der Treiber genau diese F
 | Claude-Kachel, Session antippen | `openSession` | G |
 | Mitteilungen „Leeren“ / „Rückgängig“ | `clearNotices` / `restoreNotices` | S12, E19 |
 | Mitteilung ↗ / ✓ / „weitere zeigen“ | `open` / entfernen / aufklappen | – ↗ öffnet eine App; ✓ und „weitere“ sind reine Ansicht |
+| „Nachricht“ an die arbeitende Session: Feld auf, Esc, Zuklappen, Freigabe dazwischen | E35, E36; `MessageCheck` (Fokus im Fenster, Höhe, Zustände); P `message-…` |
+| Nachricht abschicken, „Angekommen“, „Nicht angekommen“, „Kopieren“, ✕ | – der Treiber schickt nie etwas an Claude; `MessageCheck`, `scripts/hooktest.sh`; im echten Chat von Hand |
+| Geänderte Dateien in der Fertig-Karte | `MessageCheck` (Zählung, Text); P `done` mit `LOTSE_CHANGED=1`, `3`, `7` |
 | Freigabe „Erlauben“ / „Ablehnen“ / „In Claude ansehen“ | `answer` | G – keine echte Freigabe beantworten |
 | Frage, Klick auf eine Option | `pickOption` | S (Frage), E23b |
 | Frage „Später“ | `askLater` | S (Frage), E23c |

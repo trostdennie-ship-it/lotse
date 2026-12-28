@@ -1,6 +1,6 @@
 #!/bin/sh
 # Prüft den jq-Filter aus Agent.swift mit Beispiel-Ereignissen der anderen Coding-KIs, ohne Lotse und ohne diese Werkzeuge.
-# Danach das Skript für Fragen (HookScripts.ask) in einem Wegwerf-Ordner mit einer Attrappe von Lotse.
+# Danach die Skripte für Fragen (HookScripts.ask) und Nachrichten (HookScripts.message) in einem Wegwerf-Ordner mit einer Attrappe von Lotse.
 # Aufruf: scripts/hooktest.sh   (Ende 0 = alles wie erwartet)
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -104,4 +104,37 @@ ask "Frage: Antwort nach dem Ablauf unter dem Zeiger" "$frage" "answer:Blau" zei
 ask "Frage: Zeiger bleibt liegen, Obergrenze greift" "$frage" - bleibt '. == null' free
 ask "Frage: Mehrfachauswahl fragt Claude selbst" "$(printf '%s' "$frage" | jq -c '.tool_input.questions[0].multiSelect = true')" - nein '. == null' -
 ask "Frage: zwei Fragen fragt Claude selbst" "$(printf '%s' "$frage" | jq -c '.tool_input.questions += .tool_input.questions')" - nein '. == null' -
+# --- Nachricht an die laufende Session ---
+sed -n '/static let message = """/,/^    """/p' "$here/../Sources/Lotse/HookScripts.swift" | sed '1d;$d' > "$tmp/message.sh"
+# Ein Rückstrich hieße in Swift etwas anderes als hier: Dann prüfte dieser Test nicht das Skript, das Lotse schreibt.
+if [ ! -s "$tmp/message.sh" ] || grep -q '\\' "$tmp/message.sh"; then echo "✗ Nachricht: Skript fehlt oder enthält Rückstriche"; bad=1; fi
+sid=11111111-2222-3333-4444-555555555555; auftrag=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee; id=99999999-8888-7777-6666-555555555555
+mkdir -m 700 "$base/messages"
+# leg <auftrag> <ablauf in s> <text>
+leg() { jq -nc --arg id $id --arg s $sid --arg p "$1" --arg t "$3" --argjson e "$(($(date +%s) + $2))" '{id:$id,session:$s,prompt:$p,text:$t,expires:$e}' > "$base/messages/$sid.msg"; }
+# nachricht <name> <eingabe> <jq-bedingung für die ausgabe> <erwartete meldung|-> <wartet danach noch? ja|nein> [ready]
+nachricht() {
+    rm -f "$base"/events/*
+    out=$(printf '%s' "$2" | HOME="$tmp" PATH="$tmp/bin:/usr/bin:/bin" sh "$tmp/message.sh" ${6:+"$6"}); rc=$?
+    told=$(cat "$base"/events/*.json 2>/dev/null | jq -r .hook_event_name)
+    [ -e "$base/messages/$sid.msg" ] && rest=ja || rest=nein
+    if [ $rc = 0 ] && printf '%s' "${out:-null}" | jq -e "$3" >/dev/null && [ "${told:--}" = "$4" ] && [ $rest = "$5" ]; then echo "✓ $1"
+    else echo "✗ $1: Ende $rc, ${out:-ohne Ausgabe}, Meldung ${told:--}, wartet noch: $rest"; bad=1; fi
+}
+# ereignis <name> [weitere felder]
+ereignis() { mehr=${2:-}; [ -n "$mehr" ] || mehr='{}'; jq -nc --arg e "$1" --arg s $sid --arg p $auftrag "{hook_event_name:\$e,session_id:\$s,prompt_id:\$p,tool_response:\"GEHEIM\"} + $mehr"; }
+nachricht "Nachricht: nichts wartet" "$(ereignis PostToolUse)" '. == null' - nein
+# shellcheck disable=SC2016  # $(id) soll als Text durchgehen
+leg $auftrag 600 'Nimm "Blau" $(id)'
+nachricht "Nachricht: Unteragent lässt sie liegen" "$(ereignis PostToolUse '{agent_id:"u"}')" '. == null' - ja
+nachricht "Nachricht: fremde Session lässt sie liegen" "$(ereignis PostToolUse '{session_id:"22222222-2222-3333-4444-555555555555"}')" '. == null' - ja
+nachricht "Nachricht: Pfad als Kennung" "$(ereignis PostToolUse "{session_id:\"../messages/$sid\"}")" '. == null' - ja
+nachricht "Nachricht: unlesbare Eingabe" 'kein json' '. == null' - ja
+# shellcheck disable=SC2016
+nachricht "Nachricht: nach einem Werkzeug" "$(ereignis PostToolUse)" '.hookSpecificOutput | .hookEventName == "PostToolUse" and (.additionalContext | endswith("\n\nNimm \"Blau\" $(id)"))' MessageGot nein
+leg $auftrag 600 Blau; nachricht "Nachricht: am Ende arbeitet Claude weiter" "$(ereignis Stop)" '.decision == "block" and (.reason | endswith("Blau"))' MessageGot nein
+leg bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee 600 Blau; nachricht "Nachricht: alter Auftrag wird verworfen" "$(ereignis PostToolUse)" '. == null' MessageLost nein
+leg $auftrag -1 Blau; nachricht "Nachricht: abgelaufen" "$(ereignis PostToolUse)" '. == null' MessageLost nein
+leg $auftrag 600 "$(printf '%1001s' x)"; nachricht "Nachricht: zu lang" "$(ereignis PostToolUse)" '. == null' MessageLost nein
+nachricht "Nachricht: Session meldet sich bereit" "$(ereignis UserPromptSubmit '{prompt:"GEHEIM"}')" '. == null' MessageReady nein ready
 exit $bad
