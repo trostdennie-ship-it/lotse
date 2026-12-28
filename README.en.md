@@ -4,7 +4,7 @@
 
 <p align="center">An island at your Mac's notch. It shows what Claude Code is working on, when your next event starts, what music is playing and what other apps have to say.</p>
 
-<p align="center"><img src="docs/bilder/ueberblick.webp" width="840" alt="The expanded island: music, weather and next event at the top, below them a Claude session at step 3 of 5 with usage levels, two notifications at the bottom"></p>
+<p align="center"><img src="docs/bilder/ueberblick-en.webp" width="840" alt="The expanded island: music, weather and next event at the top, below them a Claude session at step 3 of 5 with usage levels, two notifications at the bottom"></p>
 
 > **The app itself is in German only for now.** "Lotse" is the German word for a harbour pilot. Where this page mentions a button or setting, it gives the German label you will see on screen, with a translation.
 
@@ -29,7 +29,7 @@ Lotse sits at the top centre of the screen, at the notch of a MacBook or as a pi
 - **Workspace:** focus timer, clipboard history, call recording (audio only) with on-device transcription.
 - **Small things:** weather with forecast, window snapping at the screen edges, quick access to folders, battery and headphone notices, five colour schemes.
 
-<p align="center"><img src="docs/bilder/freigabe.webp" width="840" alt="Claude asks for permission: the ring glows golden, below it are the command npm test and the buttons Ablehnen (deny) and Erlauben (allow)"></p>
+<p align="center"><img src="docs/bilder/freigabe-en.webp" width="840" alt="Claude asks for permission: the ring glows golden, below it are the command npm test and the buttons Deny and Allow"></p>
 
 ## Requirements
 
