@@ -10,17 +10,22 @@ Lotse sitzt oben in der Mitte des Bildschirms, am Notch des MacBooks oder als Pi
 
 ## Was Lotse kann
 
-- **Claude Code im Blick:** laufende Sessions mit Status, Fortschritt und Dauer, dazu die Nutzung der letzten fünf Stunden und der Woche.
+- **Claude Code im Blick:** laufende Sessions mit Status, Fortschritt und Dauer, dazu die Nutzung der letzten fünf Stunden und der Woche. Ein Klick öffnet die Session.
 - **Fragen aus der Insel beantworten:** Stellt Claude Code eine Frage mit einer Antwort, klickst du sie direkt an, auch wenn Claude gerade vorn ist. Im Chat erscheint sie erst mit „In Claude beantworten“ oder nach 45 Sekunden. „Später“ hält sie bis zu zehn Minuten in der kleinen Insel offen.
 - **Freigaben aus der Insel:** erlauben oder ablehnen, ohne das Fenster zu wechseln. Bei riskanten Befehlen nennt Lotse den Grund und sperrt das Tastenkürzel zum Erlauben.
+- **Dateien an Claude geben:** Datei auf die Insel ziehen und auf einer laufenden Session loslassen, oder aus der Ablage eine neue Session mit Auftrag und Ordner vorbereiten.
 - **Andere Coding-KIs:** Codex, GitHub Copilot in VS Code, Grok Build (früher Cursor) und Antigravity erscheinen auf Wunsch genauso. Was dabei geht, steht [weiter unten](#andere-coding-kis).
-- **Kalender:** nächster Termin, Wochenübersicht, Erinnerungen, „Beitreten“ für Zoom, Teams und Meet. Auf Wunsch sagt Lotse, wann du losgehen musst.
+- **Kalender:** nächster Termin, Wochenübersicht, Erinnerungen, „Beitreten“ für Zoom, Teams und Meet. Auf Wunsch sagt Lotse, wann du losgehen musst. Kalender lassen sich als Arbeit oder privat kennzeichnen.
 - **Mitteilungen:** spiegelt, was andere Apps melden (Mail, Slack, Chrome und andere). Ein Filter legt fest, was die Insel aufklappen darf.
-- **Musik:** steuert Spotify von einer schmalen Lippe am rechten Bildschirmrand, auf Wunsch auch auf anderen Geräten im Haus.
-- **Neben dem Dock:** Nutzungsstände, nächster Termin und eine Ablage für Dateien.
-- **Zahlungen:** legt Claude eine geprüfte Rechnung bereit, zeigt die Insel den GiroCode zum Scannen mit der Banking-App. Lotse zahlt nichts und schickt nichts weg.
+- **Während du weg warst:** War der Bildschirm mindestens zwei Stunden aus oder gesperrt, fasst eine Karte zusammen, was in der Zeit passiert ist.
+- **Besprechungsmodus:** Im Call zeigt Lotse Hinweise ohne Inhalt, beim Teilen des Bildschirms klappt nichts von selbst auf. Private Termine erscheinen ohne Titel.
+- **Musik:** steuert Spotify von einer schmalen Lippe am rechten Bildschirmrand, auf Wunsch auch auf anderen Geräten im Haus, samt Lautstärke.
+- **Lautstärke:** Gesamtlautstärke, Ausgabegerät und die Apps, die gerade Ton ausgeben. Spotify und Apple Musik haben einen eigenen Regler.
+- **Neben dem Dock:** Nutzungsstände, nächster Termin und die Ablage.
+- **Ablage:** Dateien auf der Insel parken und später in jede App ziehen. Bilder wandelt Lotse auf Wunsch um (JPG, PNG, HEIC, PDF und andere), das Original bleibt.
+- **Rechnungen per GiroCode zahlen:** Die Insel zeigt den Code zum Scannen mit der Banking-App, daneben Betrag, Empfänger, IBAN und Zweck. Wie die Rechnung dorthin kommt, steht [weiter unten](#zahlen-per-girocode).
 - **Arbeitsplatz:** Fokus-Timer, Verlauf der Zwischenablage, Mitschnitt von Calls (nur Ton) mit Transkript auf dem Gerät.
-- **Kleinigkeiten:** Wetter, Ausgabegerät wechseln, Fenster am Bildschirmrand einrasten, Besprechungsmodus.
+- **Kleinigkeiten:** Wetter mit Vorhersage, Fenster am Bildschirmrand einrasten, Schnellzugriff auf Ordner, Meldungen zu Akku und Kopfhörern, fünf Farbschemata.
 
 <p align="center"><img src="docs/bilder/freigabe.webp" width="840" alt="Claude bittet um eine Freigabe: Der Ring leuchtet golden, darunter stehen der Befehl npm test und die Knöpfe Ablehnen und Erlauben"></p>
 
@@ -74,6 +79,40 @@ Lotse hört überall auf die Hooks, die das Werkzeug selbst anbietet. Deshalb ge
 Codex fragt nach dem Verbinden einmal, ob es Lotses Hooks vertrauen soll: in der ChatGPT-App unter Einstellungen → Hooks, im Terminal mit `/hooks`. Wartet dort eine Freigabe, erscheint sie zuerst in der Insel; nach 45 Sekunden ohne Antwort oder mit „In Codex ansehen“ fragt Codex selbst. Aufgaben in der Cloud laufen nicht auf deinem Mac und erscheinen deshalb nicht.
 
 Die vier Anbindungen sind neu. Codex ist mit der ChatGPT-App getestet, die anderen drei folgen bisher nur der Dokumentation der Hersteller (Stand Dezember 2026).
+
+## Zahlen per GiroCode
+
+Lotse zeigt den GiroCode, gezahlt wird in deiner Banking-App. Lotse löst keine Überweisung aus, schickt nichts weg und weiß nicht, ob du gezahlt hast.
+
+1. **Rechnung übergeben.** Gib Claude Code die Rechnung und schreib dazu:
+
+   > Leg diese Rechnung als Zahlung für Lotse ab. Das Format steht in der README von `trostdennie-ship-it/lotse` unter „Zahlen per GiroCode“. Zeig mir vorher Empfänger, IBAN, Betrag und Zweck.
+
+2. **Scannen.** Die Karte klappt in der Insel auf. Code mit der Banking-App scannen, Angaben mit der Rechnung vergleichen, in der App freigeben.
+3. **Aufräumen.** „Erledigt“ legt die Datei in den Papierkorb und zeigt die nächste Zahlung. „Später“ schließt die Karte, die Zahlung bleibt im Menü von Lotse in der Menüleiste.
+
+Du kannst die Datei auch selbst anlegen: eine JSON-Datei je Zahlung im Ordner `~/Claude/Lotse/Zahlungen/`. Den Ordner legt Lotse nicht an.
+
+```json
+{
+  "girocode": "BCD\n002\n1\nSCT\n\nMuster GmbH\nDE89370400440532013000\nEUR1234.56\n\n\nRechnung 2027-17",
+  "faellig": "2027-01-15",
+  "sphaere": "Privat"
+}
+```
+
+Die Zeilen im Code sind der Reihe nach: Kennung, Version, Zeichensatz, Überweisungsart, BIC (darf leer sein), Empfänger, IBAN, Betrag, Zweckschlüssel (leer), RF-Referenz oder leer, Verwendungszweck. Es steht immer nur eins von beiden da, Referenz oder Verwendungszweck. `faellig` und `sphaere` (von welchem Konto oder Topf) kannst du weglassen.
+
+Lotse prüft Aufbau, Betrag und die Prüfziffer der IBAN. Dateien mit Fehlern zeigt es nicht an und vermerkt das im Protokoll. Ob IBAN und Betrag zur Rechnung passen, kann Lotse nicht wissen: Vergleiche sie vor der Freigabe. Im Besprechungsmodus bleibt die Karte verborgen.
+
+## Tastenkürzel
+
+| Kürzel | Wirkung |
+|---|---|
+| ⌃⌥I | Insel öffnen und offen halten, Esc schließt sie |
+| ⌃⌥J | zur Session springen, die dich braucht |
+| ⌃⌥Y | sichtbare Freigabe erlauben, bei riskanten Befehlen gesperrt |
+| ⌃⌥N | sichtbare Freigabe ablehnen |
 
 ## Datenschutz
 
