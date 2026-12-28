@@ -2344,12 +2344,13 @@ struct ClaudeTile: View {
                     }
                 }
                 ForEach(strayNotes) { n in
-                    Rectangle().fill(Theme.line).frame(height: 1)
+                    if !model.sessions.isEmpty { Rectangle().fill(Theme.line).frame(height: 1) }
                     HStack(spacing: 12) {
                         MessageLine(note: n, hideText: model.discreet)
                         Spacer(minLength: 0)
                         LostActions(model: model, sid: n.sessionID)
                     }
+                    if model.sessions.isEmpty { Rectangle().fill(Theme.line).frame(height: 1) }      // sonst klebte sie an den Leisten darunter
                 }
                 // Lädt die Nutzung noch, stehen die Leisten schon als Platzhalter da (die Karte wächst später nicht um diese Zeile).
                 if !model.limits.isEmpty || model.usageHint.isEmpty {

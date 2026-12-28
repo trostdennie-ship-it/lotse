@@ -1001,7 +1001,7 @@ enum Demo {
                 m.mode = .peek
             } else { m.mode = .expanded; tall = true }
         case "home-work": m.sessions = [m.sessions[0]]; m.mode = .expanded; tall = true
-        // Nachricht an die laufende Session: -ruhe, -feld, -text, -unterwegs, -angekommen, -verloren, -verloren-fertig; mit „multi“ davor in Bahnen.
+        // Nachricht an die laufende Session: -ruhe, -feld, -text, -unterwegs, -angekommen, -verloren, -verloren-fertig, -verloren-verschwunden; mit „-bahn“ in mehreren Sessions.
         case let w where w.hasPrefix("message-"):
             MessageField.drawn = true
             m.mode = .expanded; tall = true
@@ -1020,6 +1020,7 @@ enum Demo {
             if w.contains("angekommen") { note(.arrived) }
             if w.contains("verloren") { note(.lost) }
             if w.contains("ohneschritt") { m.sessions[0].detail = "" }
+            if w.contains("verschwunden") { m.sessions = [] }
             if w.contains("besprechung") { m.inCall = true }
             if w.contains("fertig") { m.sessions[0].status = .done; m.sessions[0].detail = ""; m.sessions[0].summary = L("Die Startseite ist umgebaut.", "The home page has been rebuilt."); m.sessions[0].tookSeconds = 312 }
         case "voyage":
