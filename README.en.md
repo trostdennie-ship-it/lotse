@@ -6,14 +6,14 @@
 
 <p align="center"><img src="docs/bilder/ueberblick-en.webp" width="840" alt="The expanded island: music, weather and next event at the top, below them a Claude session at step 3 of 5 with usage levels, two notifications at the bottom"></p>
 
-> **The app itself is in German only for now.** "Lotse" is the German word for a harbour pilot. Where this page mentions a button or setting, it gives the German label you will see on screen, with a translation.
+"Lotse" is the German word for a harbour pilot. The app speaks English and German: it follows the language of your Mac, and you can switch it under Settings → General. Only the log file is always in German.
 
 Lotse sits at the top centre of the screen, at the notch of a MacBook or as a pill on an external display. Rest the pointer on it and the island expands.
 
 ## What Lotse can do
 
 - **Keep an eye on Claude Code:** running sessions with status, progress and duration, plus your usage over the last five hours and the week. One click opens the session.
-- **Answer questions from the island:** when Claude Code asks a question that takes a single answer, you click it right there, even if Claude is the frontmost app. The question appears in the chat only after you choose "In Claude beantworten" (answer in Claude) or after 45 seconds. "Später" (later) keeps it open in the small island for up to ten minutes.
+- **Answer questions from the island:** when Claude Code asks a question that takes a single answer, you click it right there, even if Claude is the frontmost app. The question appears in the chat only after you choose "Answer in Claude" or after 45 seconds. "Later" keeps it open in the small island for up to ten minutes.
 - **Approve from the island:** allow or deny a permission request without switching windows. For risky commands, Lotse states the reason and blocks the keyboard shortcut for allowing.
 - **Give files to Claude:** drag a file onto the island and drop it on a running session, or start a new session from the shelf with the task and folder already filled in.
 - **Other coding AIs:** Codex, GitHub Copilot in VS Code, Grok Build (formerly Cursor) and Antigravity can show up the same way if you connect them. What works with each is listed [below](#other-coding-ais).
@@ -41,7 +41,7 @@ Lotse sits at the top centre of the screen, at the notch of a MacBook or as a pi
 
 The easiest way is through Claude. In the "Code" tab of the Claude app, pick a folder and write:
 
-> Install Lotse from the repo `trostdennie-ship-it/lotse` and walk me through the setup in English. Follow the CLAUDE.md in the repo and translate the German labels for me.
+> Install Lotse from the repo `trostdennie-ship-it/lotse` and walk me through the setup. Follow the CLAUDE.md in the repo.
 
 By hand:
 
@@ -54,12 +54,12 @@ The script checks the requirements, creates its own signing certificate once, bu
 
 ## Set up
 
-Everything is optional and can be done later: right-click the island → Einstellungen … (settings) → Hilfe (help) → "Einrichtung erneut öffnen" (reopen setup).
+Everything is optional and can be done later: right-click the island → Settings … → Help → "Open setup again".
 
 | Step | What for | What you do |
 |---|---|---|
 | Connect Claude | sessions, status and approvals in the island | one click, then restart your Claude sessions |
-| Other AIs | Codex, Copilot, Grok Build, Antigravity in the island | click "Verbinden" (connect); for Codex, confirm the hooks afterwards |
+| Other AIs | Codex, Copilot, Grok Build, Antigravity in the island | click "Connect"; for Codex, confirm the hooks afterwards |
 | Calendar | events and reminders | allow full access in the macOS dialog |
 | Notifications | notifications from other apps | turn on Full Disk Access for Lotse, then restart Lotse |
 | Extras | window snapping, weather location, colours | as you like |
@@ -78,7 +78,7 @@ Lotse listens to the hooks each tool offers, so not every tool can do the same:
 | Grok Build, formerly Cursor | yes | only on errors | no | no |
 | Antigravity | yes | for questions and errors | no | no |
 
-After you connect it, Codex asks once whether to trust Lotse's hooks: in the ChatGPT app under Settings → Hooks, in the terminal with `/hooks`. When an approval is pending there, it appears in the island first; after 45 seconds without an answer, or when you choose "In Codex ansehen" (view in Codex), Codex asks itself. Cloud tasks do not run on your Mac and therefore do not appear.
+After you connect it, Codex asks once whether to trust Lotse's hooks: in the ChatGPT app under Settings → Hooks, in the terminal with `/hooks`. When an approval is pending there, it appears in the island first; after 45 seconds without an answer, or when you choose "View in Codex", Codex asks itself. Cloud tasks do not run on your Mac and therefore do not appear.
 
 These four connections are new. Codex has been tested with the ChatGPT app; the other three so far only follow the vendors' documentation (as of December 2026).
 
@@ -93,7 +93,7 @@ Lotse shows the code; you pay in your banking app. Lotse does not trigger transf
    > Save this invoice as a payment for Lotse. The format is described in README.en.md of `trostdennie-ship-it/lotse` under "Paying by GiroCode". Show me the payee, IBAN, amount and purpose first.
 
 2. **Scan.** The card expands in the island. Scan the code with your banking app, compare the details with the invoice, and approve the payment in the app.
-3. **Clear it.** "Erledigt" (done) moves the file to the Trash and shows the next payment. "Später" (later) closes the card; the payment stays in Lotse's menu in the menu bar.
+3. **Clear it.** "Done" moves the file to the Trash and shows the next payment. "Later" closes the card; the payment stays in Lotse's menu in the menu bar.
 
 You can also create the file yourself: one JSON file per payment in the folder `~/Claude/Lotse/Zahlungen/`. Lotse does not create this folder.
 
@@ -139,7 +139,7 @@ This is stored on your Mac:
 - `~/.claude/settings.json`: connecting Claude adds hook entries. A one-time backup, `settings.json.vor-lotse`, is made first, and entries from others are left alone.
 - Likewise, only if you connect them: `~/.codex/hooks.json`, `~/.copilot/hooks/lotse.json`, `~/.cursor/hooks.json` and `~/.gemini/config/hooks.json`.
 - `~/Library/Application Support/Lotse/`: hook scripts, short-lived events, filter rules and the Spotify sign-in (readable only by your user account). The hooks leave out prompts, file contents and tool output. For an approval, the folder briefly holds what you are asked to allow, meaning the command or the tool's parameters; for a question from Claude, its wording and the answers to choose from. Lotse deletes these files as soon as it has read them.
-- `~/Claude/Lotse/Zahlungen/`: open payments as JSON files, only if you put them there or have them put there. "Erledigt" (done) moves them to the Trash.
+- `~/Claude/Lotse/Zahlungen/`: open payments as JSON files, only if you put them there or have them put there. "Done" moves them to the Trash.
 - `~/Library/Logs/Lotse.log`: a log without event, project or file names, at most two files of 1 MB.
 - `~/Documents/Lotse Mitschnitte/`: recordings and transcripts, only if you record something yourself.
 - Login keychain: the self-made certificate "Lotse Dev".
