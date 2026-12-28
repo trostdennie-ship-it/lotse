@@ -107,7 +107,7 @@ ask "Frage: zwei Fragen fragt Claude selbst" "$(printf '%s' "$frage" | jq -c '.t
 # --- Nachricht an die laufende Session ---
 sed -n '/static let message = """/,/^    """/p' "$here/../Sources/Lotse/HookScripts.swift" | sed '1d;$d' > "$tmp/message.sh"
 # Ein Rückstrich hieße in Swift etwas anderes als hier: Dann prüfte dieser Test nicht das Skript, das Lotse schreibt.
-if [ ! -s "$tmp/message.sh" ] || grep -q '\\' "$tmp/message.sh"; then echo "✗ Nachricht: Skript fehlt oder enthält Rückstriche"; bad=1; fi
+if [ ! -s "$tmp/message.sh" ] || grep -qF "\\" "$tmp/message.sh"; then echo "✗ Nachricht: Skript fehlt oder enthält Rückstriche"; bad=1; fi
 sid=11111111-2222-3333-4444-555555555555; auftrag=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee; id=99999999-8888-7777-6666-555555555555
 mkdir -m 700 "$base/messages"
 # leg <auftrag> <ablauf in s> <text>
@@ -118,7 +118,7 @@ nachricht() {
     out=$(printf '%s' "$2" | HOME="$tmp" PATH="$tmp/bin:/usr/bin:/bin" sh "$tmp/message.sh" ${6:+"$6"}); rc=$?
     told=$(cat "$base"/events/*.json 2>/dev/null | jq -r .hook_event_name)
     [ -e "$base/messages/$sid.msg" ] && rest=ja || rest=nein
-    if [ $rc = 0 ] && printf '%s' "${out:-null}" | jq -e "$3" >/dev/null && [ "${told:--}" = "$4" ] && [ $rest = "$5" ]; then echo "✓ $1"
+    if [ $rc = 0 ] && printf '%s' "${out:-null}" | jq -e "$3" >/dev/null && [ "${told:--}" = "$4" ] && [ "$rest" = "$5" ]; then echo "✓ $1"
     else echo "✗ $1: Ende $rc, ${out:-ohne Ausgabe}, Meldung ${told:--}, wartet noch: $rest"; bad=1; fi
 }
 # ereignis <name> [weitere felder]
