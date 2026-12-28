@@ -3099,7 +3099,7 @@ struct FocusTile: View {
     @ObservedObject var model: IslandModel
 
     var body: some View {
-        Tile(icon: "timer", title: L("Fokus", "Focus"), info: model.focusRunning ? L("läuft", "now") : model.focusPaused != nil ? "pausiert" : "bereit") {
+        Tile(icon: "timer", title: L("Fokus", "Focus"), info: model.focusRunning ? L("läuft", "now") : model.focusPaused != nil ? L("pausiert", "paused") : L("bereit", "ready")) {
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
                 let left = model.focusRemaining(at: ctx.date)
                 let total = TimeInterval(model.focusMinutes * 60)

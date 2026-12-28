@@ -346,7 +346,9 @@ final class ClaudeSource {
         }
         let cwd = j["cwd"] as? String ?? ""
         let project = cwd.isEmpty ? agent.name : URL(fileURLWithPath: cwd).lastPathComponent
-        let message = j["message"] as? String ?? ""
+        var message = j["message"] as? String ?? ""
+        // Diesen Satz schreibt `Agent.filter`; der liegt fest auf der Platte und kennt die Sprache nicht.
+        if message == "Mit einem Fehler stehen geblieben." { message = L("Mit einem Fehler stehen geblieben.", "Stopped with an error.") }
         let tool = j["tool_name"] as? String ?? ""
         let input = j["tool_input"] as? [String: Any] ?? [:]
 

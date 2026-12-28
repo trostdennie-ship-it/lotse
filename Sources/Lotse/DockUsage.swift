@@ -52,11 +52,11 @@ enum UsageText {
         cal.timeZone = TimeZone(identifier: "Europe/Berlin")!
         let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 14, minute: 0))!   // Sonntag
         func check(_ got: String, _ want: String) { if got != want { out.append("Nutzung am Dock: erwartet „\(want)“, bekommen „\(got)“") } }
-        check(reset(now.addingTimeInterval(4 * 3600 + 40 * 60), now: now, calendar: cal), "frei 18:40")
-        check(reset(now.addingTimeInterval(19 * 3600), now: now, calendar: cal), "frei morgen 9:00")
-        check(reset(now.addingTimeInterval(3 * 86400), now: now, calendar: cal), "frei Mi 14:00")
-        check(reset(now.addingTimeInterval(-5), now: now, calendar: cal), "gleich frei")
-        check(short("5 Stunden"), "5 Std")
+        check(reset(now.addingTimeInterval(4 * 3600 + 40 * 60), now: now, calendar: cal), L("frei 18:40", "resets 18:40"))
+        check(reset(now.addingTimeInterval(19 * 3600), now: now, calendar: cal), L("frei morgen 9:00", "resets Mon 9:00"))
+        check(reset(now.addingTimeInterval(3 * 86400), now: now, calendar: cal), L("frei Mi 14:00", "resets Wed 14:00"))
+        check(reset(now.addingTimeInterval(-5), now: now, calendar: cal), L("gleich frei", "resets soon"))
+        check(short("5 Stunden"), L("5 Std", "5 hr"))
         check(short("Woche (nur Fable)"), "Fable")
         check("\(left(23.4))", "77")
         check("\(left(104))", "0")
@@ -129,7 +129,10 @@ struct UsagePlan: Equatable {
     /// Ohne Anmeldung kein Ring, sondern der Hinweis.
     var login = false
 
-    static let loginTitle = L("Claude-Nutzung", "Claude usage"), loginText = L("Claude Code neu anmelden", "Sign in to Claude Code"), loginShort = L("Claude neu anmelden", "Sign in to Claude")      // kurz für die schmale Fassung
+    // Je Text eine eigene Zeile, siehe `L`.
+    static let loginTitle = L("Claude-Nutzung", "Claude usage")
+    static let loginText = L("Claude Code neu anmelden", "Sign in to Claude Code again")
+    static let loginShort = L("Claude neu anmelden", "Sign in to Claude")      // kurz für die schmale Fassung
     /// Symbol vor dem Hinweis: fester Platz und Abstand zum Text.
     static let loginIcon: CGFloat = 23, loginGap: CGFloat = 14
     /// Die längsten Texte. Passen sie mit der kleinsten Lücke neben das Dock, bleibt die Pille breit, egal was gerade darin steht:

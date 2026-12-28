@@ -69,18 +69,18 @@ enum DockEvent {
         check(pick([ev("ganztags", -600, 1440, allDay: true), ev("vorbei", -120), ev("später", 200), ev("gleich", 25)], now: now)?.id == "gleich",
               "nimmt nicht den nächsten Termin")
         check(pick([ev("übermorgen", 30 * 60)], now: now) == nil, "Termin in mehr als 24 Stunden")
-        check(line(ev("x", 25), now: now) == ("in 25 Min · 14:00", true), "Zeile kurz vorher: \(line(ev("x", 25), now: now))")
-        check(line(ev("x", -10, 40), now: now) == ("läuft · bis 14:05", true), "Zeile läuft: \(line(ev("x", -10, 40), now: now))")
+        check(line(ev("x", 25), now: now) == (L("in 25 Min · 14:00", "in 25 min · 14:00"), true), "Zeile kurz vorher: \(line(ev("x", 25), now: now))")
+        check(line(ev("x", -10, 40), now: now) == (L("läuft · bis 14:05", "now · until 14:05"), true), "Zeile läuft: \(line(ev("x", -10, 40), now: now))")
         check(line(ev("x", 145), now: now) == ("16:00 – 17:00", false), "Zeile später: \(line(ev("x", 145), now: now))")
-        check(line(ev("x", 20 * 60), now: now).text.hasPrefix("morgen"), "Zeile morgen")
+        check(line(ev("x", 20 * 60), now: now).text.hasPrefix(L("morgen", "tomorrow")), "Zeile morgen")
         // Abwesenheit über Tage: echte Termine gehen vor, die Zeile nennt den letzten Tag einschließlich.
         let midnight = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now))!
         let ooo = CalEvent(id: "OOO", title: "OOO", start: midnight, end: cal.date(byAdding: .day, value: 9, to: midnight)!, color: .blue, joinURL: nil)
         check(ooo.spansDays, "Abwesenheit wird nicht erkannt")
         check(pick([ooo, ev("später", 200)], now: now)?.id == "später", "Abwesenheit verdrängt einen echten Termin")
         check(pick([ooo], now: now)?.id == "OOO", "Abwesenheit allein wird nicht gezeigt")
-        check(line(ooo, now: now) == ("ab morgen bis 5. Dez.", false), "Zeile Abwesenheit: \(line(ooo, now: now))")
-        check(line(ooo, now: midnight.addingTimeInterval(3600)) == ("bis 5. Dez.", false), "Zeile Abwesenheit läuft: \(line(ooo, now: midnight.addingTimeInterval(3600)))")
+        check(line(ooo, now: now) == (L("ab morgen bis 5. Dez.", "from tomorrow until 5 Dec"), false), "Zeile Abwesenheit: \(line(ooo, now: now))")
+        check(line(ooo, now: midnight.addingTimeInterval(3600)) == (L("bis 5. Dez.", "until 5 Dec"), false), "Zeile Abwesenheit läuft: \(line(ooo, now: midnight.addingTimeInterval(3600)))")
         check(!Leave.isCandidate(ooo, now: now), "Abwesenheit als Losgehen-Termin")
         check(wanted(ev("x", 145), now: now, musicShown: false), "Termin heute soll stehen")
         check(!wanted(ev("x", 10 * 60), now: now, musicShown: false), "Termin in zehn Stunden ohne Musik soll nicht stehen")
@@ -162,7 +162,7 @@ struct DockEventView: View {
         let soon = e.start.timeIntervalSince(model.now)
         if let c = model.leave, c.event.id == e.id, soon > -60 {
             let late = c.plan.leaveAt <= model.now
-            chip(c.plan.mode.symbol, narrow ? "" : late ? L("Los!", "Go!") : L("Los ", "Leave ") + Fmt.time.string(from: c.plan.leaveAt), key: "leave", strong: late,
+            chip(c.plan.mode.symbol, narrow ? "" : late ? L("Los!", "Go!") : L("Los ", "Go ") + Fmt.time.string(from: c.plan.leaveAt), key: "leave", strong: late,
                  help: L("Route in Google Maps öffnen", "Open route in Google Maps")) {
                 if let u = Leave.mapsURL(address: c.place.address, mode: c.plan.mode) { NSWorkspace.shared.open(u) }
             }

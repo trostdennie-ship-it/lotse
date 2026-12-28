@@ -755,7 +755,7 @@ enum Demo {
                      role: ["3", "p"].contains(id) ? .personal : .work)
         }
         m.events = [ev("0", L("Wochenstart Team", "Team weekly kickoff"), -190, 30), ev("p", L("Angebot durchgehen", "Go through proposal"), -95, 45),
-                    ev("1", L("Jour fixe", "Weekly catch-up"), 12, 60, join: true), ev("2", L("Abstimmung Kampagnenplanung", "Campaign planning sync"), 95, 30),
+                    ev("1", L("Jour fixe", "Catch-up"), 12, 60, join: true), ev("2", L("Abstimmung Kampagnenplanung", "Campaign planning sync"), 95, 30),
                     ev("3", L("Call Agentur", "Agency call"), 150, 30), ev("4", L("Review Entwurf", "Draft review"), 200, 45)]
         m.track = Track(title: "Weightless", artist: "Marconi Union", isPlaying: true)
         var a = ClaudeSession(id: "a", project: "Lotse", status: .working, message: "", updated: now.addingTimeInterval(-20))
@@ -799,8 +799,8 @@ enum Demo {
         m.note = L("Plakat-Idee: eine große Zahl, viel Luft, Grau auf Grau.", "Poster idea: one big number, lots of space, grey on grey.")
         m.clips = [Clip(text: "https://meet.google.com/abc-defg-hij", date: now.addingTimeInterval(-40), app: "Google Chrome"),
                    Clip(text: L("Hallo Anna,\nanbei die überarbeitete Fassung des Angebots.", "Hi Anna,\nhere is the revised version of the proposal."), date: now.addingTimeInterval(-300), app: "Mail"),
-                   Clip(text: "Angebot Q1.pdf", date: now.addingTimeInterval(-900), app: "Finder",
-                        kind: .files([URL(fileURLWithPath: "/tmp/Angebot Q1.pdf")])),
+                   Clip(text: L("Angebot Q1.pdf", "Proposal Q1.pdf"), date: now.addingTimeInterval(-900), app: "Finder",
+                        kind: .files([URL(fileURLWithPath: L("/tmp/Angebot Q1.pdf", "/tmp/Proposal Q1.pdf"))])),
                    Clip(text: "swift build -c release", date: now.addingTimeInterval(-2400), app: "Terminal"),
                    Clip(text: L("Freitags-Clip – 16:9 und 9:16", "Friday clip, 16:9 and 9:16"), date: now.addingTimeInterval(-5400), app: "Slack")]
         m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude · Lotse", title: L("Claude ist fertig", "Claude is done"), body: L("Die Aufgabe in „Lotse“ ist abgeschlossen.", "The task in “Lotse” is finished."))

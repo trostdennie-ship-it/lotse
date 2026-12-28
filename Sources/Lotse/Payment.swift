@@ -124,7 +124,7 @@ struct Payment: Identifiable, Equatable {
         }
 
         let p = json(sampleCode, ["faellig": "2027-01-15", "sphaere": "Privat"])
-        check(p?.name == "Muster GmbH" && p?.amount == "1.234,56 €" && p?.ibanGrouped == "DE89 3704 0044 0532 0130 00"
+        check(p?.name == "Muster GmbH" && p?.amount == L("1.234,56 €", "€1,234.56") && p?.ibanGrouped == "DE89 3704 0044 0532 0130 00"
               && p?.purpose == "Rechnung 2027-17, Kundennummer 4711" && p?.due != nil && p?.sphere == "Privat", "gültiger Code falsch gelesen")
         check(json(sampleCode.replacingOccurrences(of: "\n\nRechnung 2027-17, Kundennummer 4711", with: "\nRF18539007547034"))?.purpose == "RF18539007547034", "RF-Referenz nicht gelesen")
         for (from, to) in [("DE89", "DE88"), ("EUR1234.56", "EUR0.00"), ("EUR1234.56", "EUR-5"), ("EUR1234.56", "USD5"), ("EUR1234.56", "EUR1,50"), ("Muster GmbH", ""),
@@ -134,7 +134,8 @@ struct Payment: Identifiable, Equatable {
         }
         check(json(sampleCode, ["faellig": "15.01.2027"]) == nil && json(sampleCode, ["faellig": "2027-02-30"]) == nil, "falsches Datum angenommen")
         check(parse(Data("kein json".utf8), file: file) == nil && parse(Data(count: 5000), file: file) == nil, "kaputte Datei angenommen")
-        for (raw, want) in ["EUR0.01": "0,01 €", "EUR238": "238,00 €", "EUR12.5": "12,50 €", "EUR999999999.99": "999.999.999,99 €"] { check(euro(raw) == want, "Betrag \(raw)") }
+        for (raw, want) in ["EUR0.01": L("0,01 €", "€0.01"), "EUR238": L("238,00 €", "€238.00"), "EUR12.5": L("12,50 €", "€12.50"),
+                            "EUR999999999.99": L("999.999.999,99 €", "€999,999,999.99")] { check(euro(raw) == want, "Betrag \(raw)") }
 
         // Der gezeichnete Code muss sich zurücklesen lassen, auch der längste und einer mit Umlauten.
         let long = "BCD\n002\n1\nSCT\nCOBADEFFXXX\n" + String(repeating: "x", count: 70) + "\nDE89370400440532013000\nEUR999999999.99\n\n\n" + String(repeating: "W", count: 140)

@@ -49,6 +49,7 @@ enum Lang {
         check(decide(override: nil, installed: true, saved: "en", system: "de-DE"), "Wahl Englisch gilt nicht")
         check(!decide(override: nil, installed: false, saved: "en", system: "en-US"), "Testfassung nicht deutsch")
         check(decide(override: "en", installed: false, saved: "de", system: "de-DE"), "LOTSE_LANG gilt nicht")
+        check(Set([UsagePlan.loginTitle, UsagePlan.loginText, UsagePlan.loginShort]).count == 3, "Anmelde-Hinweis zeigt mehrmals denselben Text")
         guard english else { return out }
         // Was sich je Sprache rechnet, einmal in Englisch.
         check(Payment.euro("EUR1234.5") == "€1,234.50", "Betrag: \(Payment.euro("EUR1234.5") ?? "–")")
@@ -71,6 +72,8 @@ enum Relaunch {
 }
 
 /// Deutsch und Englisch desselben Textes. Gerechnet wird nur die Fassung, die gilt.
+/// In Typen je Text eine eigene Deklaration: Bei `static let a = L(…), b = L(…)` gibt Swift 6 auch für `b` den Text von `a` zurück
+/// (Compilerfehler, betrifft auch `let` und `var` an Instanzen; in Funktionen geht es).
 func L(_ de: @autoclosure () -> String, _ en: @autoclosure () -> String) -> String {
     Lang.english ? en() : de()
 }

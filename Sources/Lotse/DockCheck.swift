@@ -167,7 +167,11 @@ import SwiftUI
     }
 
     /// Textfälle der Nutzung: Tage bis zum Ende je Fenster, 0 = heute, nil = Wert fehlt.
-    static let cases: [(name: String, days: [Int?])] = [("kurz", [0, 0, 0]), ("gemischt", [0, 3, 1]), ("längste", [1, 1, 1]), ("Wert fehlt", [nil, 3, 3])]
+    static let cases: [(name: String, days: [Int?])] = [("kurz", [0, 0, 0]), ("gemischt", [0, 3, 1]), ("längste", [longest, longest, longest]), ("Wert fehlt", [nil, 3, 3])]
+
+    /// Tag mit der breitesten Zeile: „frei morgen 20:00“. Englisch steht immer der Wochentag, am breitesten ist einer davon („resets Wed 20:00“).
+    static let longest = Lang.english ? (1...7).max { firstColumn($0) < firstColumn($1) }! : 1
+    private static func firstColumn(_ day: Int) -> CGFloat { UsagePlan(usage([42, 42, 42], day: day)).columns(height: 70)[0] }
 
     static func usage(days: [Int?], percent: Double = 42) -> IslandModel {
         let m = usage([percent, percent, percent], day: 0), one = m.limits[0].resets!
@@ -196,7 +200,7 @@ import SwiftUI
             if abs(s.left - side) > near || s.right < side - near || s.right > side + 1 { out.append("\(name): Rand \(s.left) / \(s.right) statt \(side) pt") }
         } }
         // Knapper Platz: erst schrumpfen die Lücken bis 12, dann kommt die schmale Fassung. Ob breit oder schmal, hängt nur am Platz.
-        let long = usage(days: [1, 1, 1]), full = width(long, height: 70), least = full - 2 * (UsageFit.gap - UsageFit.tightGap)
+        let long = usage(days: [longest, longest, longest]), full = width(long, height: 70), least = full - 2 * (UsageFit.gap - UsageFit.tightGap)
         for room in stride(from: least, through: full, by: 4) {
             let w = width(long, height: 70, room: room)
             guard w == min(room, full), let s = spacing(long, height: 70, room: room) else { out.append("Nutzung am Dock, \(room) pt Platz: Breite \(w)"); continue }

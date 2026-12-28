@@ -219,9 +219,9 @@ enum Agent: String, CaseIterable, Identifiable {
         check(m.asks.isEmpty && m.sessions.first?.status == .working, "in Claude beantwortete Frage bleibt stehen")
         // „Später“: zu, Frage bleibt, auch wenn Claude sie inzwischen selbst stellt.
         fresh(); send("PreToolUse", early: true); m.askLater(m.asks[0]); spin(0.5)
-        check(m.mode == .compact && m.asks.first?.live == true && file("ask-f.later") != nil && TopRow.status(for: m).short == "Frage", "„Später“ klappt nicht zu oder verliert die Frage")
+        check(m.mode == .compact && m.asks.first?.live == true && file("ask-f.later") != nil && TopRow.status(for: m).short == L("Frage", "Question"), "„Später“ klappt nicht zu oder verliert die Frage")
         source.injectFree("ask-f"); send("PermissionRequest"); spin(0.5)
-        check(m.mode == .compact && m.asks.count == 1 && TopRow.status(for: m).short == "Frage", "nach „Später“ klappt die Insel wieder auf")
+        check(m.mode == .compact && m.asks.count == 1 && TopRow.status(for: m).short == L("Frage", "Question"), "nach „Später“ klappt die Insel wieder auf")
         m.hoverDelay = 0.05; m.setHover(true); spin(0.2)
         check(m.mode == .expanded && m.tab == .home && m.visibleAsk != nil, "Zeiger auf die kleine Insel zeigt die Frage nicht")
         m.askLater(m.asks[0]); spin(0.5)
