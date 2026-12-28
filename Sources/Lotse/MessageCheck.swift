@@ -155,7 +155,7 @@ import SwiftUI
         let seven = (1...7).map { "/w/\($0).txt" }
         check(ChangedFiles.names(seven, showing: 3) == "1.txt, 2.txt, 3.txt +4" && ChangedFiles.names(["/w/a"], showing: 1) == "a" && ChangedFiles.count(1) == L("1 Datei geändert", "1 file changed"), "Text der Dateizeile")
 
-        return out + heights() + focus(sid, p1)
+        return out + heights() + times() + focus(sid, p1)
     }
 
     /// Kein Zustand darf die Karte höher, niedriger oder schmaler machen.
@@ -170,6 +170,28 @@ import SwiftUI
                                ("message-ruhe-bahn", ["message-text-bahn", "message-unterwegs-bahn", "message-angekommen-bahn"])] {
             let want = size(rest)
             for o in others where size(o) != want { out.append("Nachricht: \(o) ist \(size(o)) statt \(want)") }
+        }
+        MessageField.drawn = false
+        return out
+    }
+
+    /// Eine lange Zusammenfassung kürzt sich selbst; die Zeit rechts bricht nie um, mit und ohne Platz für den Nachrichtenknopf.
+    private static func times() -> [String] {
+        var out: [String] = []
+        func height(_ mode: String, _ change: (IslandModel) -> Void) -> CGFloat {
+            let (m, _) = Demo.build(mode: mode, notch: true)
+            change(m)
+            return NSHostingView(rootView: HomeView(model: m).frame(width: 720)).fittingSize.height
+        }
+        for button in [true, false] {
+            let end = button ? "" : "-ohneknopf"
+            let want = height("message-ruhe-bahn" + end) { _ in }
+            for age in [0, 9 * 60, 59 * 60, 23 * 3600] as [TimeInterval] {
+                let got = height("message-lang-bahn" + end) { m in
+                    for i in m.sessions.indices where m.sessions[i].status == .done { m.sessions[i].updated = m.now.addingTimeInterval(-age) }
+                }
+                if got != want { out.append("Nachricht: Bahn mit langer Zusammenfassung (\(Fmt.ago(Date(timeIntervalSince1970: 0), now: Date(timeIntervalSince1970: age))), \(button ? "mit" : "ohne") Knopf) macht die Karte \(got) statt \(want) hoch") }
+            }
         }
         MessageField.drawn = false
         return out

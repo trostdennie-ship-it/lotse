@@ -2417,11 +2417,12 @@ struct ClaudeTile: View {
                 if let since = s.startedAt {
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
                         Text(Fmt.elapsed(ctx.date.timeIntervalSince(since))).font(Theme.font(TypeScale.small)).monospacedDigit()
-                            .foregroundStyle(Theme.soft).frame(width: 44, alignment: .trailing)
+                            .foregroundStyle(Theme.soft).fixedSize().frame(minWidth: 44, alignment: .trailing)
                     }
                 }
             } else {
-                Text(Fmt.ago(s.updated, now: model.now)).font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.faint)
+                // Die Zeit behält ihre Breite: Ohne `fixedSize` nahm eine lange Zusammenfassung ihr den Platz, und „jetzt“ stand Buchstabe für Buchstabe untereinander.
+                Text(Fmt.ago(s.updated, now: model.now)).font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.faint).fixedSize()
             }
             // Platz für den Knopf in jeder Bahn, sobald ihn eine hat: Die Laufzeiten bleiben untereinander.
             if laneSlot { Color.clear.frame(width: MessageField.button, height: 1) }
@@ -2577,7 +2578,7 @@ struct ClaudeTile: View {
                     }
                 }
             } else {
-                Text(Fmt.ago(s.updated, now: model.now)).font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.faint).lineLimit(1)
+                Text(Fmt.ago(s.updated, now: model.now)).font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.faint).fixedSize()
             }
         }
         .contentShape(Rectangle())

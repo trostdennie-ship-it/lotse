@@ -1001,7 +1001,7 @@ enum Demo {
                 m.mode = .peek
             } else { m.mode = .expanded; tall = true }
         case "home-work": m.sessions = [m.sessions[0]]; m.mode = .expanded; tall = true
-        // Nachricht an die laufende Session: -ruhe, -feld, -text, -unterwegs, -angekommen, -verloren, -verloren-fertig, -verloren-verschwunden; mit „-bahn“ in mehreren Sessions.
+        // Nachricht an die laufende Session: -ruhe, -feld, -text, -unterwegs, -angekommen, -verloren, -verloren-fertig, -verloren-verschwunden; mit „-bahn“ in mehreren Sessions, dort auch -lang (lange Zusammenfassung) und -ohneknopf.
         case let w where w.hasPrefix("message-"):
             MessageField.drawn = true
             m.mode = .expanded; tall = true
@@ -1012,6 +1012,10 @@ enum Demo {
                     t.detail = s.detail; t.model = s.model; t.planDone = s.planDone; t.planTotal = s.planTotal; t.planStep = s.planStep; t.startedAt = s.startedAt; t.summary = s.summary; return t }
             }
             for i in m.sessions.indices where m.sessions[i].status == .working { m.sessions[i].promptID = "p" }
+            if w.contains("ohneknopf") { for i in m.sessions.indices { m.sessions[i].promptID = "" } }
+            if w.contains("lang") { for i in m.sessions.indices where m.sessions[i].status == .done {
+                m.sessions[i].summary = L("Die Startseite ist umgebaut, die Bilder laden jetzt schneller, und alle Prüfungen auf Handy, Tablet und Rechner sind ohne Fehler durchgelaufen.", "The home page has been rebuilt, the images now load faster, and every check on phone, tablet and computer has passed without errors.")
+            } }
             let text = L("Nimm für die Überschrift bitte das dunklere Blau", "Please use the darker blue for the heading")
             func note(_ s: SessionNote.State) { m.sessionNotes["a"] = SessionNote(id: "n", sessionID: "a", promptID: "p", text: text, state: s) }
             if w.contains("feld") || w.contains("text") { m.messageOpen = "a" }
