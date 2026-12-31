@@ -6,7 +6,7 @@ import SwiftUI
 /// Inhalt `Raster.edge` vom Rand der Fläche halten. Diagonal zählt, weil zu kleine oder zu große Radien genau dort
 /// auffallen: Karten- und Inselecken müssen konzentrisch sein. Teil von `--selftest`.
 @MainActor enum LayoutCheck {
-    static let modes = ["multi", "work", "week", "forecast", "mix", "stow", "transcript", "rec", "home-ask", "hint-calendar", "hint-accessibility"]
+    static let modes = ["multi", "cloud", "cloud-offen", "work", "week", "forecast", "mix", "stow", "transcript", "rec", "home-ask", "hint-calendar", "hint-accessibility"]
 
     static func selfTest() -> [String] {
         var out: [String] = []
@@ -378,6 +378,7 @@ import SwiftUI
         ("leave-ask", ["oben", "unten", "links", "rechts", "Ecke unten rechts"]), ("drop", ["oben", "unten", "links", "rechts", "Ecke unten rechts"]),
         ("drop-session", ["oben", "unten", "links", "rechts", "Ecke unten links"]),
         ("drop-session-three", ["oben", "unten", "links", "rechts", "Ecke unten rechts"]), ("to-claude", ["oben", "unten", "links", "rechts", "Ecke unten links", "Ecke unten rechts"]),
+        ("cloud", ["oben", "unten", "links", "rechts"]), ("cloud-offen", ["oben", "unten", "links", "rechts"]),
         ("multi", ["oben", "unten", "links", "rechts"]), ("work", ["oben", "unten", "links", "rechts"]),
         ("week", ["oben", "unten", "links", "rechts"]), ("mix", ["oben", "unten", "links", "rechts"]),
         ("stow", ["oben", "unten", "links", "rechts"]), ("home-ask", ["oben", "unten", "links", "rechts"]),

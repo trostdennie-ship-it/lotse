@@ -2401,6 +2401,7 @@ struct ClaudeTile: View {
                 Text(s == .waiting ? L("BRAUCHT DICH", "NEEDS YOU") : s == .working ? L("ARBEITET", "WORKING") : L("FERTIG", "DONE"))
                     .font(Theme.font(TypeScale.caption, .semibold)).tracking(0.7).foregroundStyle(s == .waiting ? Theme.gold : Theme.faint)
                     .accessibilityAddTraits(.isHeader)
+                    .padding(.bottom, Raster.gap - 12)      // näher an der eigenen Gruppe als an der darüber
             case .one(let s, let inset):
                 if s.cloud != nil {
                     Button { CloudSource.open(s) } label: { lane(s) }.buttonStyle(.plain).padding(.leading, inset ? 25 + 12 : 0)

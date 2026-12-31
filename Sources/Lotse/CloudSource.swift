@@ -183,6 +183,11 @@ enum CloudWork {
         check(LaneBoard([mac], cloud, open: ["P"]).ids == ["head-waiting", "3", "head-working", "mac", "group-P", "1", "2", "5", "head-done", "4"], "aufgeklappte Gruppe")
         let many = LaneBoard([], (0..<9).map { c("e\($0)", .working, "") }, open: [])
         check(many.ids.count == 5 && many.hidden == 4, "zu viele Bahnen: \(many.ids.count), verborgen \(many.hidden)")
+        let crowd = (0..<9).map { c("p\($0)", .working, "P") }
+        let full = LaneBoard([], crowd + (0..<4).map { c("e\($0)", .working, "") }, open: ["P"])
+        check(full.ids.count == LaneBoard.maxOpen && full.hidden == 6, "aufgeklappt zu hoch: \(full.ids.count), verborgen \(full.hidden)")
+        let alone = LaneBoard([], crowd, open: ["P"])
+        check(alone.ids.count == 7 && alone.hidden == 3, "aufgeklappt allein: \(alone.ids.count), verborgen \(alone.hidden)")
         return out
     }
 }
@@ -210,13 +215,16 @@ struct LaneBoard {
         var isHead: Bool { if case .head = self { return true }; return false }
     }
     static let max = 5
+    /// Alle Bahnen samt aufgeklappten: Mehr passt auf einen MacBook-Bildschirm nicht, macOS schöbe die Insel sonst oben hinaus.
+    static let maxOpen = 8
     private(set) var rows: [Row] = []
     private(set) var hidden = 0
     var ids: [String] { rows.map(\.id) }
 
     init(_ local: [ClaudeSession], _ cloud: [ClaudeSession], open: Set<String>) {
         var used = 0
-        let parts: [(ClaudeSession.Status, [Row])] = [.waiting, .working, .done].map { status in
+        let order: [ClaudeSession.Status] = [.waiting, .working, .done]
+        let parts = order.map { status -> (ClaudeSession.Status, [Row]) in
             let here = local.filter { $0.status == status }, there = cloud.filter { $0.status == status }
             guard status == .working else { return (status, (here + there).map { .one($0, inset: false) }) }
             var rows: [Row] = here.map { .one($0, inset: false) }, seen = Set<String>()
@@ -227,6 +235,7 @@ struct LaneBoard {
             return (status, rows)
         }
         let titled = parts.filter { !$0.1.isEmpty }.count > 1
+        var room = Self.maxOpen - Swift.min(Self.max, parts.reduce(0) { $0 + $1.1.count })
         for (status, list) in parts {
             let shown = list.prefix(Swift.max(0, Self.max - used))
             used += shown.count
@@ -235,7 +244,11 @@ struct LaneBoard {
             if titled { rows.append(.head(status)) }
             for r in shown {
                 rows.append(r)
-                if case .group(let g, let mates) = r, open.contains(g) { rows += mates.prefix(6).map { .one($0, inset: true) }; hidden += Swift.max(0, mates.count - 6) }
+                if case .group(let g, let mates) = r, open.contains(g) {
+                    let inside = mates.prefix(Swift.min(6, room))
+                    room -= inside.count; hidden += mates.count - inside.count
+                    rows += inside.map { .one($0, inset: true) }
+                }
             }
         }
     }
@@ -247,8 +260,9 @@ extension IslandModel {
     var live: [ClaudeSession] {
         cloud.isEmpty ? sessions : sessions + cloud.filter { $0.status == .working || $0.status == .waiting && now.timeIntervalSince($0.updated) < CloudWork.nagFor }
     }
+    /// Immer nur ein Projekt offen, sonst reicht der Platz nicht für beide.
     func toggleCloudGroup(_ g: String) {
-        withAnimation(Motion.content) { if cloudOpen.remove(g) == nil { cloudOpen.insert(g) } }
+        withAnimation(Motion.content) { cloudOpen = cloudOpen.contains(g) ? [] : [g] }
     }
 }
 
