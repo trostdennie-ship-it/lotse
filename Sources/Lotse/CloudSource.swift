@@ -33,6 +33,8 @@ enum CloudWork {
     /// Ohne jedes Lebenszeichen gilt eine arbeitende Sitzung als fertig.
     static let quiet: TimeInterval = 15 * 60
     static let day: TimeInterval = 24 * 3600
+    /// So lange steht eine offene Frage in der Karte. Wird ein Thread von außen abgehakt, läuft dort kein Hook, und Lotse erfährt nichts davon.
+    static let waitFor: TimeInterval = 4 * 3600
     /// So lange färbt eine offene Frage aus der Cloud auch die kleine Insel gold. Danach steht sie nur noch in der Karte.
     static let nagFor: TimeInterval = 10 * 60
 
@@ -54,21 +56,23 @@ enum CloudWork {
     }
 
     /// `known` = Namen der Projekte aus `cloud/projekte.json`. Die Meldungen tragen meist nur die Kennung.
-    static func sessions(_ states: [String: State], known: [String: String] = [:], now: Date) -> [ClaudeSession] {
+    /// `opened` = zuletzt angeklickte Meldung je Sitzung. Sie ist gesehen und fällt weg, bis die Sitzung sich neu meldet.
+    static func sessions(_ states: [String: State], known: [String: String] = [:], opened: [String: Double] = [:], now: Date) -> [ClaudeSession] {
         var names = known
         for s in states.values { if let c = s.c, let p = s.p { names[c] = p } }
         return states.values.compactMap { s -> ClaudeSession? in
             if s.g == 1, s.w == "done" { return nil }      // Der Haupt-Chat ist nach jeder Antwort „fertig“, das sagt nichts.
             if s.z == "resolved", s.w != "work" { return nil }      // im Projekt abgehakt
+            if s.w != "work", let o = opened[s.i], s.m <= o { return nil }
             let seen = Date(timeIntervalSince1970: min(s.m, now.timeIntervalSince1970))
             let age = now.timeIntervalSince(seen)
             let stale = s.w == "work" && age > quiet
             let status: ClaudeSession.Status = s.w == "wait" ? .waiting : s.w == "work" && !stale ? .working : .done
-            guard age < (status == .waiting ? day : status == .working ? quiet : stale ? quiet + doneFor : doneFor) else { return nil }
+            guard age < (status == .waiting ? waitFor : status == .working ? quiet : stale ? quiet + doneFor : doneFor) else { return nil }
             let place = clean(s.p ?? s.c.flatMap { names[$0] })
             let fallback = (s.y ?? "").contains("cowork") ? "Cowork" : s.c != nil ? L("Projekt", "Project") : L("Cloud-Sitzung", "Cloud session")
             var out = ClaudeSession(id: s.i, project: place.isEmpty ? fallback : place, status: status, message: status == .waiting ? clean(s.x) : "", updated: seen)
-            out.cloud = CloudPlace(group: s.c ?? "", title: s.g == 1 ? L("Haupt-Chat", "Main chat") : clean(s.t), link: link(s))
+            out.cloud = CloudPlace(group: s.c ?? "", title: s.g == 1 ? L("Haupt-Chat", "Main chat") : clean(s.t), link: link(s), said: s.m)
             out.titled = true
             if status == .working {
                 out.planTotal = min(max(s.n ?? 0, 0), 99); out.planDone = min(max(s.d ?? 0, 0), out.planTotal)
@@ -170,7 +174,11 @@ enum CloudWork {
         check(one?.project == "Hafen" && one?.cloud?.title == "Kran" && one?.status == .waiting && one?.message == "A oder B?", "Name geht beim Fortschreiben verloren")
         check(one?.cloud?.link == "code/project/chan_aaaaaaa?thread=cmsg_aaaaaaa", "Link zum Thread falsch")
         check(sessions(merge(all, [s("cse_aaaaaaa", "work", ago: 50)]), now: now).first?.status == .waiting, "alte Meldung überschreibt neue")
-        check(sessions(all, now: now.addingTimeInterval(23 * 3600)).count == 1 && sessions(all, now: now.addingTimeInterval(25 * 3600)).isEmpty, "offene Frage bleibt nicht einen Tag")
+        check(sessions(all, now: now.addingTimeInterval(3.9 * 3600)).count == 1 && sessions(all, now: now.addingTimeInterval(4.1 * 3600)).isEmpty, "offene Frage bleibt nicht vier Stunden")
+        let seen = ["cse_aaaaaaa": one?.cloud?.said ?? 0]
+        check(sessions(all, opened: seen, now: now).isEmpty, "angeklickte Frage bleibt stehen")
+        check(sessions(merge(all, [s("cse_aaaaaaa", "work", ago: 1)]), opened: seen, now: now).first?.status == .working, "angeklickter Thread arbeitet unsichtbar")
+        check(sessions(merge(all, [s("cse_aaaaaaa", "wait", ago: 1) { $0.x = "Neu?" }]), opened: seen, now: now).first?.message == "Neu?", "neue Frage nach dem Klick fehlt")
         one = sessions(["x": s("cse_bbbbbbb", "work", ago: 16 * 60)], now: now).first
         check(one?.status == .done && one?.summary == "", "stille Sitzung arbeitet ewig")
         check(sessions(["x": s("cse_bbbbbbb", "work", ago: 31 * 60)], now: now).isEmpty, "stille Sitzung verschwindet nie")
@@ -209,6 +217,7 @@ struct CloudPlace: Equatable {
     var group: String       // Kennung des Projekts, leer bei einzelnen Sitzungen
     var title: String
     var link: String?       // Pfad hinter claude.ai/
+    var said: Double = 0    // Zeit der gezeigten Meldung
 }
 
 /// Die Bahnen der Claude-Karte, wenn auch Cloud-Arbeiten dabei sind: Wartendes, Arbeitendes, Fertiges, je Projekt eine Zeile.
@@ -272,6 +281,13 @@ extension IslandModel {
     var live: [ClaudeSession] {
         cloud.isEmpty ? sessions : sessions + cloud.filter { $0.status == .working || $0.status == .waiting && now.timeIntervalSince($0.updated) < CloudWork.nagFor }
     }
+    /// Klick auf eine Cloud-Bahn: Thread öffnen. Wartendes und Fertiges gilt damit als gesehen und fällt weg.
+    func openCloud(_ s: ClaudeSession) {
+        CloudSource.open(s)
+        guard s.status != .working, let said = s.cloud?.said else { return }
+        CloudSource.opened[s.id] = said
+        withAnimation(Motion.content) { cloud.removeAll { $0.id == s.id } }
+    }
     /// Immer nur ein Projekt offen, sonst reicht der Platz nicht für beide.
     func toggleCloudGroup(_ g: String) {
         withAnimation(Motion.content) { cloudOpen = cloudOpen.contains(g) ? [] : [g] }
@@ -284,6 +300,14 @@ final class CloudSource {
     private struct Answer: Decodable { struct Row: Decodable { var v: String }; var rev: Int; var rows: [Row] }
 
     static let folder = ClaudeSource.base.appendingPathComponent("cloud")
+    /// Angeklickte Meldungen, nur Kennung und Zeit. Gemerkt, damit sie nach einem Neustart nicht wiederkommen.
+    static var opened: [String: Double] {
+        get { UserDefaults.standard.dictionary(forKey: "cloudOpened") as? [String: Double] ?? [:] }
+        set {
+            let old = Date().timeIntervalSince1970 - CloudWork.day
+            UserDefaults.standard.set(newValue.filter { $0.value > old }, forKey: "cloudOpened")
+        }
+    }
     private let model: IslandModel
     private var states: [String: CloudWork.State] = [:]
     private var since = 0, failures = 0
@@ -340,7 +364,7 @@ final class CloudSource {
         // Von Hand oder beim Einrichten gefüllt: {"chan_…": "Name"}. Klein, deshalb jedes Mal frisch gelesen.
         let known = (try? Data(contentsOf: Self.folder.appendingPathComponent("projekte.json"))).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
         states = states.filter { now.timeIntervalSince1970 - $0.value.m < CloudWork.day }
-        let list = CloudWork.sessions(states, known: known, now: now)
+        let list = CloudWork.sessions(states, known: known, opened: Self.opened, now: now)
         // Nur bei echter Änderung veröffentlichen, sonst zeichnete die Insel alle fünf Sekunden neu.
         let print = list.map { "\($0.id)|\($0.status)|\($0.updated.timeIntervalSince1970)|\($0.project)" }.joined(separator: "\n")
         guard print != shown else { return }

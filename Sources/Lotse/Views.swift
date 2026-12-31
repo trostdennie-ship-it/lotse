@@ -2404,7 +2404,7 @@ struct ClaudeTile: View {
                     .padding(.bottom, Raster.gap - 12)      // näher an der eigenen Gruppe als an der darüber
             case .one(let s, let inset):
                 if s.cloud != nil {
-                    Button { CloudSource.open(s) } label: { lane(s) }.buttonStyle(.plain).padding(.leading, inset ? 25 + 12 : 0)
+                    Button { model.openCloud(s) } label: { lane(s) }.buttonStyle(.plain).padding(.leading, inset ? 25 + 12 : 0)
                 } else {
                     Button { model.openSession?(s) } label: { lane(s) }.buttonStyle(.plain).overlay(alignment: .trailing) { laneMessage(s) }
                 }
