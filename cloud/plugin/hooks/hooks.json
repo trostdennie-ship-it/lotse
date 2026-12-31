@@ -37,6 +37,18 @@
         ]
       }
     ],
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v python3 >/dev/null || exit 0; python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/melden.py\"",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
     "PermissionRequest": [
       {
         "hooks": [

@@ -21,9 +21,11 @@ def cut(text, size):
 
 def plan_of(text):
     """Checkliste eines Projekt-Threads: ✓ erledigt, ✱ läuft, ○ offen."""
-    marks = re.findall(r"^\s*([✓✱○])\s*(.*)$", text or "", re.M)
+    text = text or ""
+    marks = re.findall(r"^\s*([✓✱○])\s*(.*)$", text, re.M)
     done = sum(m == "✓" for m, _ in marks)
-    return done, len(marks), next((t for m, t in marks if m == "✱"), "")
+    head = next((line.strip() for line in text.splitlines() if line.strip()), "")
+    return done, len(marks), next((t for m, t in marks if m == "✱"), ""), "" if head[:1] in "✓✱○" else head
 
 
 def first_sentence(text):
@@ -42,16 +44,20 @@ def read_prompt(s, text):
         if name:
             s["p"] = unescape(name[1])
         thread = re.search(r'<thread ts="(cmsg_\w+)"', text)
-        if thread:
-            s["h"] = thread[1]
+        if thread and not s.get("g"):
+            # Ein Thread hört immer dieselbe Kennung. Wechselt sie, ist das hier der Haupt-Chat des Projekts.
+            if s.get("h", thread[1]) != thread[1]:
+                s["g"] = 1; s.pop("h")
+            else:
+                s["h"] = thread[1]
     title = re.search(r'^Thread title: "(.*)"$', text, re.M)
     if title:
-        s["t"] = title[1]
-    if not s.get("c"):
+        s["t"] = title[1]; s["f"] = 1
+    if not s.get("c") and os.environ.get("CLAUDE_CODE_ENTRYPOINT") != "remote_projects":
         # Einzelne Sitzung: Der erste Auftrag gibt ihr den Namen.
         if not s.get("t"):
             plain = re.sub(r"<(\w[\w-]*)[^>]*>.*?</\1>", " ", text, flags=re.S)
-            s["t"] = " ".join(plain.split()) or "Sitzung"
+            s["t"] = " ".join(plain.split())
     # Offen bleibt eine Rückfrage, bis die Person selbst geantwortet hat, nicht bis zum nächsten Ereignis.
     return not s.get("c") or 'from="human"' in text or 'reason="decision-chosen"' in text
 
@@ -61,9 +67,17 @@ def unescape(t):
     return html.unescape(t)
 
 
+def answer(s, inp):
+    s["l"] = first_sentence(inp.get("text"))
+    if inp.get("update_type") == "needs_you" and not s.get("q"):
+        s["q"] = s["l"]
+
+
 def change(s, e, now):
     """Den Zustand fortschreiben. Rückgabe: 2 = sofort melden, 1 = gedrosselt, 0 = nichts zu melden."""
     event, tool, inp = e.get("hook_event_name"), e.get("tool_name") or "", e.get("tool_input") or {}
+    if e.get("session_title"):
+        s["t"] = e["session_title"]; s["f"] = 1
     short = tool.rsplit("__", 1)[-1] if tool.startswith("mcp__") else tool
     if event == "UserPromptSubmit":
         if read_prompt(s, e.get("prompt") or ""):
@@ -77,18 +91,19 @@ def change(s, e, now):
         s.setdefault("b", now)
         if short == "request_decision" and inp.get("question"):
             s["q"] = inp["question"]; return 0
-        if short in ("post_message", "edit_message"):
-            if short == "post_message":
-                s["l"] = first_sentence(inp.get("text"))
-                if inp.get("update_type") == "needs_you" and not s.get("q"):
-                    s["q"] = s["l"]
+        if short == "post_message":
+            answer(s, inp); return 0
+        if short == "edit_message":
             return 0
         if short == "close_decision":
             s.pop("q", None); return 0
         if short == "rename_thread" and inp.get("title"):
-            s["t"] = inp["title"]; return 2
+            s["t"] = inp["title"]; s["f"] = 1; return 2
         if short == "update_progress_checklist":
-            s["d"], s["n"], s["s"] = plan_of(inp.get("text")); return 2
+            s["d"], s["n"], s["s"], head = plan_of(inp.get("text"))
+            if head and not s.get("f"):
+                s["t"] = head      # Den Titel des Threads bekommt ein Hook nicht zu sehen, die Überschrift schon.
+            return 2
         if short == "set_thread_resolved":
             if inp.get("resolved"):
                 s.pop("q", None); s["z"] = "resolved"
@@ -108,6 +123,16 @@ def change(s, e, now):
             arg = re.sub(r"^\w+://([^/]+).*$", r"\1", inp.get("url") or "")
         s.update(u=tool, a=arg)
         return 2 if was != "work" else level
+    if event == "PostToolBatch":
+        # Für Antworten im Projekt läuft PreToolUse nicht immer. Kommt diese Meldung erst nach dem Ende an, gilt sie nachträglich.
+        posts = [c.get("tool_input") or {} for c in e.get("tool_calls") or [] if str(c.get("tool_name")).endswith("__post_message")]
+        for p in posts:
+            answer(s, p)
+        if not posts or s.get("w") == "work":
+            return 0
+        s["w"] = "wait" if s.get("q") else "done"
+        s["x"] = s.get("q") or s.get("l") or ""
+        return 2
     if event == "PostToolUse":
         s["w"] = "work"; return 2
     if event == "PermissionRequest" or event == "Notification" and e.get("notification_type") in (
@@ -128,7 +153,7 @@ def payload(s, sid, now):
     for key, size in (("c", 64), ("h", 96), ("p", 80), ("t", 160), ("s", 160), ("u", 80), ("a", 160), ("x", 240), ("z", 12)):
         if s.get(key):
             out[key] = cut(s[key], size)
-    for key in ("d", "n", "b", "e"):
+    for key in ("d", "n", "b", "e", "g"):
         if s.get(key):
             out[key] = int(s[key])
     if s.get("w") != "work":

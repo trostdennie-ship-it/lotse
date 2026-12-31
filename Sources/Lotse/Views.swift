@@ -2432,8 +2432,10 @@ struct ClaudeTile: View {
                     cloudMark
                     Text(L("\(mates.count) Arbeiten", "\(mates.count) tasks")).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
                 }
-                Text(mates.compactMap { $0.cloud?.title }.filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint).lineLimit(1).truncationMode(.tail)
+                let titles = mates.compactMap { $0.cloud?.title }.filter { !$0.isEmpty }.joined(separator: " · ")
+                if !titles.isEmpty {
+                    Text(titles).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint).lineLimit(1).truncationMode(.tail)
+                }
             }
             .layoutPriority(1)
             Spacer(minLength: 8)

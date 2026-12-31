@@ -21,6 +21,7 @@ enum CloudWork {
         var x: String?          // Frage oder Ergebnis
         var y: String?          // Oberfläche, aus der die Sitzung kommt
         var z: String?
+        var g: Int?             // 1 = Haupt-Chat eines Projekts
         var d: Int?
         var n: Int?
         var b: Double?          // Beginn des Durchgangs
@@ -41,7 +42,10 @@ enum CloudWork {
         for var s in new {
             if let o = all[s.i] {
                 guard s.m >= o.m else { continue }
-                s.c = s.c ?? o.c; s.h = s.h ?? o.h; s.p = s.p ?? o.p
+                s.c = s.c ?? o.c; s.p = s.p ?? o.p
+                // Ein Thread behält seine Kennung. Wechselt sie, spricht hier der Haupt-Chat des Projekts.
+                if o.g == 1 || (o.h != nil && s.h != nil && s.h != o.h) { s.g = 1 }
+                s.h = s.g == 1 ? nil : s.h ?? o.h
                 if o.c != nil || s.t == nil { s.t = s.t ?? o.t }
             }
             all[s.i] = s
@@ -49,10 +53,12 @@ enum CloudWork {
         return all
     }
 
-    static func sessions(_ states: [String: State], now: Date) -> [ClaudeSession] {
-        var names: [String: String] = [:]
+    /// `known` = Namen der Projekte aus `cloud/projekte.json`. Die Meldungen tragen meist nur die Kennung.
+    static func sessions(_ states: [String: State], known: [String: String] = [:], now: Date) -> [ClaudeSession] {
+        var names = known
         for s in states.values { if let c = s.c, let p = s.p { names[c] = p } }
         return states.values.compactMap { s -> ClaudeSession? in
+            if s.g == 1, s.w == "done" { return nil }      // Der Haupt-Chat ist nach jeder Antwort „fertig“, das sagt nichts.
             if s.z == "resolved", s.w != "work" { return nil }      // im Projekt abgehakt
             let seen = Date(timeIntervalSince1970: min(s.m, now.timeIntervalSince1970))
             let age = now.timeIntervalSince(seen)
@@ -62,7 +68,7 @@ enum CloudWork {
             let place = clean(s.p ?? s.c.flatMap { names[$0] })
             let fallback = (s.y ?? "").contains("cowork") ? "Cowork" : s.c != nil ? L("Projekt", "Project") : L("Cloud-Sitzung", "Cloud session")
             var out = ClaudeSession(id: s.i, project: place.isEmpty ? fallback : place, status: status, message: status == .waiting ? clean(s.x) : "", updated: seen)
-            out.cloud = CloudPlace(group: s.c ?? "", title: clean(s.t), link: link(s))
+            out.cloud = CloudPlace(group: s.c ?? "", title: s.g == 1 ? L("Haupt-Chat", "Main chat") : clean(s.t), link: link(s))
             out.titled = true
             if status == .working {
                 out.planTotal = min(max(s.n ?? 0, 0), 99); out.planDone = min(max(s.d ?? 0, 0), out.planTotal)
@@ -170,6 +176,12 @@ enum CloudWork {
         check(sessions(["x": s("cse_bbbbbbb", "work", ago: 31 * 60)], now: now).isEmpty, "stille Sitzung verschwindet nie")
         check(sessions(["x": s("cse_bbbbbbb", "done", ago: 16 * 60)], now: now).isEmpty, "Fertiges bleibt stehen")
         check(link(s("cse_bbbbbbb", "done", ago: 0)) == "code/session_bbbbbbb" && link(s("cse_b/../x", "done", ago: 0) { $0.c = "chan_a b" }) == nil, "Link aus ungeprüfter Kennung")
+
+        // Projektname aus der Liste, Haupt-Chat ohne fremden Thread-Link.
+        let chat = merge(["x": s("x", "work", ago: 9) { $0.c = "chan_aaaaaaa"; $0.h = "cmsg_aaaaaaa" }], [s("x", "work", ago: 1) { $0.c = "chan_aaaaaaa"; $0.h = "cmsg_bbbbbbb" }])
+        one = sessions(chat, known: ["chan_aaaaaaa": "Hafen"], now: now).first
+        check(one?.project == "Hafen" && one?.cloud?.link == "code/project/chan_aaaaaaa", "Haupt-Chat führt in einen Thread")
+        check(sessions(merge(chat, [s("x", "done", ago: 0)]), now: now).isEmpty, "Haupt-Chat steht als fertig da")
 
         // Ordnung der Bahnen: Wartendes oben, zwei Arbeiten eines Projekts in einer Zeile, Sitzungen vom Mac bleiben einzeln.
         func c(_ id: String, _ status: ClaudeSession.Status, _ group: String) -> ClaudeSession {
@@ -325,8 +337,10 @@ final class CloudSource {
 
     @MainActor private func show() {
         let now = Date()
+        // Von Hand oder beim Einrichten gefüllt: {"chan_…": "Name"}. Klein, deshalb jedes Mal frisch gelesen.
+        let known = (try? Data(contentsOf: Self.folder.appendingPathComponent("projekte.json"))).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
         states = states.filter { now.timeIntervalSince1970 - $0.value.m < CloudWork.day }
-        let list = CloudWork.sessions(states, now: now)
+        let list = CloudWork.sessions(states, known: known, now: now)
         // Nur bei echter Änderung veröffentlichen, sonst zeichnete die Insel alle fünf Sekunden neu.
         let print = list.map { "\($0.id)|\($0.status)|\($0.updated.timeIntervalSince1970)|\($0.project)" }.joined(separator: "\n")
         guard print != shown else { return }
