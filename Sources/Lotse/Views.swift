@@ -623,7 +623,7 @@ struct IslandView: View {
 
     @ViewBuilder private var trail: some View {
         if model.mode == .compact, !model.morphing, !model.discreet, model.wave != .off,
-           model.sessions.contains(where: { $0.status == .working }) || model.now < model.wavePreviewUntil {
+           model.live.contains(where: { $0.status == .working }) || model.now < model.wavePreviewUntil {
             Group {
                 if model.wave == .outline {
                     OutlineGlow(radius: radius)
@@ -942,10 +942,10 @@ struct TopRow: View {
         if let a = model.asks.first {
             return Status(text: hide ? a.agent.waits : "\(a.agent.waits) · \(a.project)", short: "OK?", color: Theme.gold, pulsing: true)
         }
-        if let s = model.sessions.first(where: { $0.status == .waiting }) {
+        if let s = model.live.first(where: { $0.status == .waiting }) {
             return Status(text: hide ? s.agent.needsYou : "\(s.agent.needsYou) · \(s.project)", short: s.agent.short, color: Theme.gold, pulsing: true)
         }
-        let busy = model.sessions.contains { $0.status == .working }
+        let busy = model.live.contains { $0.status == .working }
         // Arbeitet Claude, zeigt die Pille, woran – der nächste Termin drängt sich erst fünf Minuten vorher vor.
         // Steht der Termin unten neben dem Dock, nennt ihn die Laufschrift nicht noch einmal.
         if !model.dockEventHint, let e = model.nextEvent, e.start.timeIntervalSince(model.now) < (busy ? 300 : 3600),
@@ -958,7 +958,7 @@ struct TopRow: View {
             let t = Fmt.until(e.start, now: model.now)
             return Status(text: hide ? L("Termin \(t)", "Event \(t)") : "\(e.title) \(t)", short: t, color: Theme.accent, pulsing: e.start.timeIntervalSince(model.now) < 300)
         }
-        let working = model.sessions.filter { $0.status == .working }
+        let working = model.live.filter { $0.status == .working }
         if working.count > 1 {
             // Mehrere Sessions zugleich: die Pille nennt die Zahl und die Projekte, Einzelheiten stehen aufgeklappt.
             var names: [String] = []
@@ -967,7 +967,7 @@ struct TopRow: View {
             return Status(text: hide ? L("\(working.count) Sessions arbeiten", "\(working.count) sessions working") : L("\(working.count) Sessions arbeiten · \(list)", "\(working.count) sessions working · \(list)"),
                           short: "\(working.count)×", color: Theme.accent, pulsing: true)
         }
-        if let s = model.sessions.first(where: { $0.status == .working }) {
+        if let s = model.live.first(where: { $0.status == .working }) {
             let what = s.planStep.isEmpty ? s.detail : s.planStep
             let text = what.isEmpty ? L("\(s.agent.name) arbeitet · \(s.project)", "\(s.agent.name) is working · \(s.project)") : "\(s.project) · \(what)"
             return Status(text: hide ? L("\(s.agent.name) arbeitet", "\(s.agent.name) is working") : text, short: s.agent.short, color: Theme.accent, pulsing: true)
@@ -992,7 +992,7 @@ struct TopRow: View {
     static func hasTrail(_ model: IslandModel) -> Bool {
         if case .recording = model.recState { return true }
         return model.discreet || model.unread > 0 || model.focusRunning
-            || model.sessions.contains { $0.status == .working && ($0.startedAt != nil || $0.planTotal > 0) }
+            || model.live.contains { $0.status == .working && ($0.startedAt != nil || $0.planTotal > 0) }
     }
 
     var body: some View {
@@ -1080,14 +1080,14 @@ struct TopRow: View {
     }
 
     private var mood: Mascot.State {
-        if !model.asks.isEmpty || model.sessions.contains(where: { $0.status == .waiting }) { return .waiting }
-        if model.sessions.contains(where: { $0.status == .working }) { return .working }
+        if !model.asks.isEmpty || model.live.contains(where: { $0.status == .waiting }) { return .waiting }
+        if model.live.contains(where: { $0.status == .working }) { return .working }
         return .idle
     }
 
     /// Wen das Leuchtfeuer der Pille meint: dieselbe Session, die auch `mood` bestimmt.
     private var speaker: Agent {
-        model.asks.first?.agent ?? (model.sessions.first { $0.status == .waiting } ?? model.sessions.first { $0.status == .working })?.agent ?? .claude
+        model.asks.first?.agent ?? (model.live.first { $0.status == .waiting } ?? model.live.first { $0.status == .working })?.agent ?? .claude
     }
 
     /// VoiceOver erfährt den Zustand der KI schon aus dem Statustext oder rechts aus Schrittzahl und Laufzeit: Dann schweigt das Leuchtfeuer.
@@ -1147,7 +1147,7 @@ struct TopRow: View {
     /// Die arbeitende Session für den rechten Flügel: zuerst eine mit Plan, sonst eine mit Startzeit.
     private var workingForTrail: ClaudeSession? { Self.workingForTrail(model) }
     private static func workingForTrail(_ model: IslandModel) -> ClaudeSession? {
-        let w = model.sessions.filter { $0.status == .working }
+        let w = model.live.filter { $0.status == .working }
         return w.first { $0.planTotal > 0 } ?? w.first { $0.startedAt != nil }
     }
 
@@ -1967,7 +1967,7 @@ struct HomeView: View {
             if model.showWeek, model.shows("home.date") {
                 WeekRow(model: model).transition(Motion.reveal)
             }
-            if !model.sessions.isEmpty || !model.asks.isEmpty || !model.limits.isEmpty || !model.usageHint.isEmpty {
+            if !model.sessions.isEmpty || !model.cloud.isEmpty || !model.asks.isEmpty || !model.limits.isEmpty || !model.usageHint.isEmpty {
                 // Als ein Stück: Springt die Sekunde um, während die Karte wandert, stünde die neue Laufzeit sonst schon blass am Ziel.
                 ClaudeTile(model: model).geometryGroup().modifier(Rise(index: 4))
             }
@@ -2305,6 +2305,8 @@ struct ClaudeTile: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let ask = model.asks.first {
                     AskScene(model: model, ask: ask)
+                } else if !model.cloud.isEmpty {
+                    board
                 } else if model.sessions.count > 1 {
                     // Mehrere Sessions: jede bekommt dieselbe Bahn – Status, woran sie arbeitet, Strecke und Laufzeit.
                     ForEach(Array(lanes.prefix(Self.maxLanes).enumerated()), id: \.element.id) { i, s in
@@ -2331,7 +2333,7 @@ struct ClaudeTile: View {
                 }
                 let shown = model.asks.first?.sessionID ?? lead?.id
                 // Solange eine Freigabe zu sehen ist, bleibt die Kachel kompakt.
-                let rest = model.asks.isEmpty && model.sessions.count > 1 ? [] : Array(model.sessions.filter { $0.id != shown }.prefix(model.asks.isEmpty ? 4 : 1))
+                let rest = model.asks.isEmpty && (model.sessions.count > 1 || !model.cloud.isEmpty) ? [] : Array(model.sessions.filter { $0.id != shown }.prefix(model.asks.isEmpty ? 4 : 1))
                 if !rest.isEmpty {
                     Rectangle().fill(Theme.line).frame(height: 1)
                     ForEach(rest) { s in
@@ -2344,17 +2346,17 @@ struct ClaudeTile: View {
                     }
                 }
                 ForEach(strayNotes) { n in
-                    if !model.sessions.isEmpty { Rectangle().fill(Theme.line).frame(height: 1) }
+                    if !model.sessions.isEmpty || !model.cloud.isEmpty { Rectangle().fill(Theme.line).frame(height: 1) }
                     HStack(spacing: 12) {
                         MessageLine(note: n, hideText: model.discreet)
                         Spacer(minLength: 0)
                         LostActions(model: model, sid: n.sessionID)
                     }
-                    if model.sessions.isEmpty { Rectangle().fill(Theme.line).frame(height: 1) }      // sonst klebte sie an den Leisten darunter
+                    if model.sessions.isEmpty, model.cloud.isEmpty { Rectangle().fill(Theme.line).frame(height: 1) }      // sonst klebte sie an den Leisten darunter
                 }
                 // Lädt die Nutzung noch, stehen die Leisten schon als Platzhalter da (die Karte wächst später nicht um diese Zeile).
                 if !model.limits.isEmpty || model.usageHint.isEmpty {
-                    if !model.sessions.isEmpty { Rectangle().fill(Theme.line).frame(height: 1) }
+                    if !model.sessions.isEmpty || !model.cloud.isEmpty { Rectangle().fill(Theme.line).frame(height: 1) }
                     HStack(spacing: 16) {
                         ForEach(model.limits.isEmpty ? UsageLimit.pending : model.limits) { l in
                             Meter(limit: l, now: model.now, pending: model.limits.isEmpty)
@@ -2383,6 +2385,71 @@ struct ClaudeTile: View {
     /// Reihenfolge der Bahnen: erst wer dich braucht, dann wer arbeitet, zuletzt Fertiges.
     private var lanes: [ClaudeSession] { Self.lanes(model.sessions) }
     static let maxLanes = 5
+    /// Steht diese Session gerade als Bahn in der Karte?
+    static func shows(_ id: String, _ model: IslandModel) -> Bool {
+        model.cloud.isEmpty ? lanes(model.sessions).prefix(maxLanes).contains { $0.id == id }
+            : LaneBoard(lanes(model.sessions), model.cloud, open: model.cloudOpen).ids.contains(id)
+    }
+
+    /// Mit Arbeiten aus der Cloud: Wartendes, Arbeitendes, Fertiges, je Projekt eine Zeile zum Aufklappen.
+    @ViewBuilder private var board: some View {
+        let b = LaneBoard(lanes, model.cloud, open: model.cloudOpen)
+        ForEach(Array(b.rows.enumerated()), id: \.element.id) { i, r in
+            if i > 0, !r.isHead, !b.rows[i - 1].isHead { Rectangle().fill(Theme.line).frame(height: 1) }
+            switch r {
+            case .head(let s):
+                Text(s == .waiting ? L("BRAUCHT DICH", "NEEDS YOU") : s == .working ? L("ARBEITET", "WORKING") : L("FERTIG", "DONE"))
+                    .font(Theme.font(TypeScale.caption, .semibold)).tracking(0.7).foregroundStyle(s == .waiting ? Theme.gold : Theme.faint)
+                    .accessibilityAddTraits(.isHeader)
+            case .one(let s, let inset):
+                if s.cloud != nil {
+                    Button { CloudSource.open(s) } label: { lane(s) }.buttonStyle(.plain).padding(.leading, inset ? 25 + 12 : 0)
+                } else {
+                    Button { model.openSession?(s) } label: { lane(s) }.buttonStyle(.plain).overlay(alignment: .trailing) { laneMessage(s) }
+                }
+            case .group(let g, let mates):
+                Button { model.toggleCloudGroup(g) } label: { groupLane(mates, open: model.cloudOpen.contains(g)) }.buttonStyle(.plain)
+            }
+        }
+        if b.hidden > 0 {
+            Text(b.hidden == 1 ? L("und 1 weitere Session", "and 1 more session") : L("und \(b.hidden) weitere Sessions", "and \(b.hidden) more sessions"))
+                .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint)
+        }
+    }
+
+    private var cloudMark: some View {
+        Image(systemName: "cloud").font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.soft).accessibilityLabel(L("in der Cloud", "in the cloud"))
+    }
+
+    /// Mehrere Arbeiten eines Projekts in einer Zeile: wie viele, welche, seit wann die älteste läuft.
+    private func groupLane(_ mates: [ClaudeSession], open: Bool) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Mascot(size: 25, state: .working, plan: nil)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(mates[0].project).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                    cloudMark
+                    Text(L("\(mates.count) Arbeiten", "\(mates.count) tasks")).font(Theme.font(TypeScale.small)).foregroundStyle(Theme.muted).lineLimit(1)
+                }
+                Text(mates.compactMap { $0.cloud?.title }.filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(Theme.font(TypeScale.small)).foregroundStyle(Theme.faint).lineLimit(1).truncationMode(.tail)
+            }
+            .layoutPriority(1)
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.muted).rotationEffect(.degrees(open ? 180 : 0))
+            if let since = mates.compactMap(\.startedAt).min() { clock(since) }
+            if laneSlot { Color.clear.frame(width: MessageField.button, height: 1) }
+        }
+        .contentShape(Rectangle())
+        .accessibilityValue(open ? L("aufgeklappt", "expanded") : L("zugeklappt", "collapsed"))
+    }
+
+    private func clock(_ since: Date) -> some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            Text(Fmt.elapsed(ctx.date.timeIntervalSince(since))).font(Theme.font(TypeScale.small)).monospacedDigit()
+                .foregroundStyle(Theme.soft).fixedSize().frame(minWidth: 44, alignment: .trailing)
+        }
+    }
     static func lanes(_ sessions: [ClaudeSession]) -> [ClaudeSession] {
         func rank(_ s: ClaudeSession) -> Int { s.status == .waiting ? 0 : s.status == .working ? 1 : 2 }
         return sessions.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
@@ -2398,6 +2465,7 @@ struct ClaudeTile: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text(s.project).font(Theme.font(TypeScale.body, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                    if s.cloud != nil { cloudMark }
                     // Die Quittung nimmt den Platz des Satzes: gleiche Schrift, keine Zeile mehr, die Bahn bleibt gleich hoch.
                     if let n = lineNote(s) { MessageLine(note: n, hideText: model.discreet).transition(Motion.swap) }
                     else { Text(sentence(s)).font(Theme.font(TypeScale.small)).foregroundStyle(waiting ? Theme.gold : Theme.muted).lineLimit(1).transition(Motion.swap) }
@@ -2414,12 +2482,7 @@ struct ClaudeTile: View {
                     Text("\(min(s.planDone + 1, s.planTotal))/\(s.planTotal)").font(Theme.font(TypeScale.small)).monospacedDigit()
                         .foregroundStyle(Theme.muted).frame(width: 30, alignment: .trailing)
                 }
-                if let since = s.startedAt {
-                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                        Text(Fmt.elapsed(ctx.date.timeIntervalSince(since))).font(Theme.font(TypeScale.small)).monospacedDigit()
-                            .foregroundStyle(Theme.soft).fixedSize().frame(minWidth: 44, alignment: .trailing)
-                    }
-                }
+                if let since = s.startedAt { clock(since) }
             } else {
                 // Die Zeit behält ihre Breite: Ohne `fixedSize` nahm eine lange Zusammenfassung ihr den Platz, und „jetzt“ stand Buchstabe für Buchstabe untereinander.
                 Text(Fmt.ago(s.updated, now: model.now)).font(Theme.font(TypeScale.small)).monospacedDigit().foregroundStyle(Theme.faint).fixedSize()
@@ -2476,10 +2539,16 @@ struct ClaudeTile: View {
 
     private var info: String {
         // Den Zustand zeigen Leuchtfeuer und Satz – hier steht nur, wie viele Sessions es gibt.
+        if !model.cloud.isEmpty {
+            let all = model.sessions + model.cloud, waits = all.filter { $0.status == .waiting }.count, works = all.filter { $0.status == .working }.count
+            return [waits == 0 ? "" : waits == 1 ? L("1 wartet", "1 waiting") : L("\(waits) warten", "\(waits) waiting"),
+                    works == 0 ? "" : works == 1 ? L("1 arbeitet", "1 working") : L("\(works) arbeiten", "\(works) working")].filter { !$0.isEmpty }.joined(separator: " · ")
+        }
         return model.sessions.count > 1 ? L("\(model.sessions.count) Sessions", "\(model.sessions.count) sessions") : ""
     }
 
     private func sentence(_ s: ClaudeSession) -> String {
+        if let t = s.cloud?.title, !t.isEmpty { return t }
         switch s.status {
         case .working: return s.planStep.isEmpty ? L("\(s.agent.name) arbeitet", "\(s.agent.name) is working") : s.planStep
         case .waiting: return s.agent.needsYou

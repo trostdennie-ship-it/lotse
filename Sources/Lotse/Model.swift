@@ -184,6 +184,8 @@ struct ClaudeSession: Identifiable {
     var promptID = ""
     /// Dateien, die Claude in diesem Auftrag geändert hat (Pfade, jede einmal).
     var changed: [String] = []
+    /// Nur bei Arbeiten aus der Cloud (`CloudSource`).
+    var cloud: CloudPlace? = nil
 }
 
 /// Eine Freigabe, die Claude gerade erfragt und die aus der Insel beantwortet werden kann.
@@ -405,6 +407,10 @@ final class IslandModel: ObservableObject {
     @Published var weekRole: CalRole = .none
     var openSetup: (() -> Void)?
     @Published var sessions: [ClaudeSession] = []
+    /// Claude-Arbeiten außerhalb dieses Macs (`CloudSource`). Getrennt gehalten: Hooks, Freigaben und Nachrichten gelten nur für `sessions`.
+    @Published var cloud: [ClaudeSession] = []
+    /// Aufgeklappte Projekte in der Claude-Karte.
+    @Published var cloudOpen: Set<String> = []
     /// Wird eine Freigabe erledigt, während ihr Kurz-Hinweis steht, geht er zu – egal auf welchem Weg sie verschwindet
     /// (Antwort in der Insel, in Claude beantwortet, Frage beantwortet, Session vorbei, veraltet). Der Zeitgeber des Hinweises
     /// hat bei offener Freigabe schon aufgegeben; ohne diese Stelle bliebe die Insel oben stehen.
@@ -837,6 +843,7 @@ final class IslandModel: ObservableObject {
     private func resetTransient() {
         if showWeek { showWeek = false }
         if showForecast { showForecast = false }
+        if !cloudOpen.isEmpty { cloudOpen = [] }
         if hintForced { hintForced = false }
         // Per Kürzel offen gehalten: Wird sie anders geschlossen, darf sie nicht über `pinned` gleich wieder aufgehen.
         // Ausnahme: Die Insel ist nur gerade nicht zu sehen (Vollbild-Space) – dann bleibt sie festgehalten und geht beim Zurückkommen wieder auf.

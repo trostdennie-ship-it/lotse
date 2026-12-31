@@ -1,0 +1,5 @@
+{
+  "name": "lotse-melder",
+  "version": "1.0.0",
+  "description": "Meldet Lotse verschlüsselt, woran Claude außerhalb dieses Macs arbeitet. Sendet nicht, wo Lotse die Sitzung schon selbst sieht."
+}

@@ -335,7 +335,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             RingLayerView.compare(dir); WaveLayerView.compare(dir); exit(0)
         }
         if args.contains("--selftest") {
-            let problems = IslandFlow.selfTest() + Risk.selfTest() + WindowSnap.selfTest() + ClaudeHooks.selfTest() + Agent.selfTest() + Leave.selfTest() + DockSpot.selfTest() + LipSpot.selfTest() + LipContrast.selfTest() + ResumePlan.selfTest() + UsageText.selfTest() + DockShelfLayout.selfTest() + DockEvent.selfTest() + SpotifyConnect.selfTest() + Sonos.selfTest() + RoomVolume.selfTest() + KnobTrack.selfTest() + LayoutCheck.selfTest() + IslandStage.selfTest() + DockCheck.selfTest() + RingLayerView.selfTest() + HookScripts.selfTest() + MessageCheck.selfTest() + LogFile.selfTest() + Guard.selfTest() + SetupGap.selfTest() + Payment.selfTest() + Lang.selfTest()
+            let problems = IslandFlow.selfTest() + Risk.selfTest() + WindowSnap.selfTest() + ClaudeHooks.selfTest() + Agent.selfTest() + Leave.selfTest() + DockSpot.selfTest() + LipSpot.selfTest() + LipContrast.selfTest() + ResumePlan.selfTest() + UsageText.selfTest() + DockShelfLayout.selfTest() + DockEvent.selfTest() + SpotifyConnect.selfTest() + Sonos.selfTest() + RoomVolume.selfTest() + KnobTrack.selfTest() + LayoutCheck.selfTest() + IslandStage.selfTest() + DockCheck.selfTest() + RingLayerView.selfTest() + HookScripts.selfTest() + MessageCheck.selfTest() + LogFile.selfTest() + Guard.selfTest() + SetupGap.selfTest() + Payment.selfTest() + CloudWork.selfTest() + Lang.selfTest()
             print(problems.isEmpty ? "Selbsttest: Insel-Abläufe, Risiko-Regeln, Einrast-Zonen, Hooks aller Coding-KIs, Losgehen und Dock-Musik in Ordnung" : problems.joined(separator: "\n"))
             exit(problems.isEmpty ? 0 : 1)
         }
@@ -396,6 +396,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.openSetup = { [weak self] in self?.onboarding.show() }
         let usage = UsageSource(model: model)
         cal.start(); claude.start(); notes.start(); music.start(); usage.start()
+        let cloud = CloudSource(model: model)
+        cloud.start()
         let keys = Hotkeys(model: model)
         keys.start()
         let news = SmallNews(model: model)
@@ -456,7 +458,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         leave.start()
         let payments = PaymentWatcher(model: model)
         payments.start()
-        sources = [cal, claude, notes, music, usage, keys, meeting, news, mixer, roomVolume, weather, clipboard, recorder, stats, scribe, away, leave, payments, dockMusic, dockUsage, dockEvent, dockShelf]
+        sources = [cal, claude, cloud, notes, music, usage, keys, meeting, news, mixer, roomVolume, weather, clipboard, recorder, stats, scribe, away, leave, payments, dockMusic, dockUsage, dockEvent, dockShelf]
         Driver.shared = Driver(model: model, controller: controller!)
         snap.start()
         setupMenu()
@@ -1000,6 +1002,21 @@ enum Demo {
                 m.peekNotice = Notice(kind: .claude, appID: Apps.claude, appName: "Claude · Lotse", title: L("Claude wartet auf dein OK", "Claude needs your OK"), body: "", sessionID: "a")
                 m.mode = .peek
             } else { m.mode = .expanded; tall = true }
+        // Arbeiten aus der Cloud: „cloud“, „cloud-offen“ (Projekt aufgeklappt), „cloud-klein“ (kleine Insel).
+        case let w where w.hasPrefix("cloud"):
+            func c(_ id: String, _ status: String, _ project: String, _ title: String, ago: Double, _ change: (inout CloudWork.State) -> Void) -> CloudWork.State {
+                var s = CloudWork.State(i: id, w: status, m: now.timeIntervalSince1970 - ago)
+                s.c = project.isEmpty ? nil : "chan_" + project; s.p = project.isEmpty ? nil : project; s.t = title; change(&s); return s
+            }
+            let t = now.timeIntervalSince1970, film = L("Filmstudio", "Film studio")
+            let states = [c("1", "wait", film, L("Filmtitel wählen", "Pick a film title"), ago: 180) { $0.x = L("Look A oder Look B?", "Look A or look B?") },
+                          c("2", "work", film, L("Szene 4 rendern", "Render scene 4"), ago: 4) { $0.b = t - 372; $0.d = 2; $0.n = 5; $0.s = L("Vorschau in 720p", "Preview in 720p") },
+                          c("3", "work", film, L("Sprecherton mischen", "Mix the voice-over"), ago: 2) { $0.b = t - 108; $0.u = "Bash"; $0.a = L("Gleicht die Lautheit an", "Matching loudness") },
+                          c("4", "work", film, L("Startbild", "Opening frame"), ago: 6) { $0.b = t - 61; $0.u = "Read"; $0.a = "start.png" },
+                          c("5", "work", "", L("Tagesbericht", "Daily report"), ago: 3) { $0.b = t - 31; $0.d = 1; $0.n = 3; $0.s = L("Liest die neuen Einträge", "Reading the new entries") }]
+            m.cloud = CloudWork.sessions(CloudWork.merge([:], states), now: now)
+            if w == "cloud-klein" { m.sessions = []; m.events = []; m.unread = 0; m.cloud.removeAll { $0.status == .waiting } } else { m.mode = .expanded; tall = true }
+            if w == "cloud-offen" { m.cloudOpen = ["chan_" + film] }
         case "home-work": m.sessions = [m.sessions[0]]; m.mode = .expanded; tall = true
         // Nachricht an die laufende Session: -ruhe, -feld, -text, -unterwegs, -angekommen, -verloren, -verloren-fertig, -verloren-verschwunden; mit „-bahn“ in mehreren Sessions, dort auch -lang (lange Zusammenfassung) und -ohneknopf.
         case let w where w.hasPrefix("message-"):

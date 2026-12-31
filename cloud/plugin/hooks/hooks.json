@@ -1,0 +1,87 @@
+{
+  "description": "Zustand der Sitzung an Lotse melden",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v python3 >/dev/null || exit 0; python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/melden.py\"",
+            "timeout": 8
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v python3 >/dev/null || exit 0; python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/melden.py\"",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v python3 >/dev/null || exit 0; python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/melden.py\"",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v python3 >/dev/null || exit 0; python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/melden.py\"",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v python3 >/dev/null || exit 0; python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/melden.py\"",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v python3 >/dev/null || exit 0; python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/melden.py\"",
+            "timeout": 8
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v python3 >/dev/null || exit 0; python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/melden.py\"",
+            "timeout": 8
+          }
+        ]
+      }
+    ]
+  }
+}

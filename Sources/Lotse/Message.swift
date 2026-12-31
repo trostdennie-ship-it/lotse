@@ -86,7 +86,7 @@ extension IslandModel {
     /// Steht das offene Feld wirklich da? Eine Rückfrage, das Ende der Session oder ein anderer Reiter nehmen ihm den Platz.
     var messageFieldShown: Bool {
         guard let id = messageOpen, mode == .expanded, tab == .home, asks.isEmpty, let s = sessions.first(where: { $0.id == id }) else { return false }
-        return canMessage(s) && ClaudeTile.lanes(sessions).prefix(ClaudeTile.maxLanes).contains { $0.id == id }
+        return canMessage(s) && ClaudeTile.shows(id, self)
     }
 
     func openMessage(_ sid: String) {
