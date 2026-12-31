@@ -63,11 +63,11 @@ enum CloudWork {
         return states.values.compactMap { s -> ClaudeSession? in
             if s.g == 1, s.w == "done" { return nil }      // Der Haupt-Chat ist nach jeder Antwort „fertig“, das sagt nichts.
             if s.z == "resolved", s.w != "work" { return nil }      // im Projekt abgehakt
-            if s.w != "work", let o = opened[s.i], s.m <= o { return nil }
             let seen = Date(timeIntervalSince1970: min(s.m, now.timeIntervalSince1970))
             let age = now.timeIntervalSince(seen)
             let stale = s.w == "work" && age > quiet
             let status: ClaudeSession.Status = s.w == "wait" ? .waiting : s.w == "work" && !stale ? .working : .done
+            if status != .working, let o = opened[s.i], s.m <= o { return nil }
             guard age < (status == .waiting ? waitFor : status == .working ? quiet : stale ? quiet + doneFor : doneFor) else { return nil }
             let place = clean(s.p ?? s.c.flatMap { names[$0] })
             let fallback = (s.y ?? "").contains("cowork") ? "Cowork" : s.c != nil ? L("Projekt", "Project") : L("Cloud-Sitzung", "Cloud session")
@@ -181,6 +181,7 @@ enum CloudWork {
         check(sessions(merge(all, [s("cse_aaaaaaa", "wait", ago: 1) { $0.x = "Neu?" }]), opened: seen, now: now).first?.message == "Neu?", "neue Frage nach dem Klick fehlt")
         one = sessions(["x": s("cse_bbbbbbb", "work", ago: 16 * 60)], now: now).first
         check(one?.status == .done && one?.summary == "", "stille Sitzung arbeitet ewig")
+        check(sessions(["x": s("cse_bbbbbbb", "work", ago: 16 * 60)], opened: ["cse_bbbbbbb": t - 16 * 60], now: now).isEmpty, "angeklickte stille Sitzung kommt wieder")
         check(sessions(["x": s("cse_bbbbbbb", "work", ago: 31 * 60)], now: now).isEmpty, "stille Sitzung verschwindet nie")
         check(sessions(["x": s("cse_bbbbbbb", "done", ago: 16 * 60)], now: now).isEmpty, "Fertiges bleibt stehen")
         check(link(s("cse_bbbbbbb", "done", ago: 0)) == "code/session_bbbbbbb" && link(s("cse_b/../x", "done", ago: 0) { $0.c = "chan_a b" }) == nil, "Link aus ungeprüfter Kennung")
