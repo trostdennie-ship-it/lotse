@@ -164,7 +164,10 @@ final class RingLayerView: NSView {
 
         flash(k, r, mid)
 
-        breathHost.opacity = Float(r.wait)
+        breathHost.opacity = Float(LightRing.breathShare(r.wait))
+        // Der Atem läuft in den Maßen am Ziel; beim Verlassen schrumpft er mit dem stehenden Ring, sonst stünden zwei Ringe nebeneinander.
+        let fit = k.rd / k.settledWait.rd
+        breathHost.setAffineTransform(CGAffineTransform(scaleX: fit, y: fit))
         breathLayers.forEach { $0.strokeColor = color }
         let turn = on && k.bead + k.sweep + q > 0.005 && r.work > 0.001
         if turn != turning { turn ? startTurn() : stopTurn() }
@@ -450,21 +453,23 @@ extension RingLayerView {
     /// `--ring-compare <ordner>`: je Zustand gemalter Ring (oben) und Lagen (unten), in 92, 46 und 25 pt, doppelte Auflösung.
     @MainActor static func compare(_ dir: URL) {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let cells: [(String, LightRing)] = [
+        let cells: [(name: String, ring: LightRing, after: Double)] = ([
+            // Zwei Augenblicke mitten im Atem; alle anderen Zustände nach drei Sekunden.
+            ("ausatmen", LightRing(size: 1, wait: 1), 1.55), ("tal", LightRing(size: 1, wait: 1), 2.05)] + [
             ("ruht", LightRing(size: 1)), ("arbeitet", LightRing(size: 1, work: 1)), ("plan", LightRing(size: 1, work: 1, plan: 0.4, planned: 1)),
             ("plan0", LightRing(size: 1, work: 1, planned: 1)), ("braucht", LightRing(size: 1, wait: 1)), ("wechsel", LightRing(size: 1, work: 0.6, wait: 0.4)),
             ("planwechsel", LightRing(size: 1, work: 0.5, wait: 0.5, plan: 0.4, planned: 0.5)), ("fertig", LightRing(size: 1, flash: 0.27)),
             ("aufbau", LightRing(size: 1, wait: 1, printing: 0.6)), ("ruht80", LightRing(size: 1, sea: 1)), ("arbeitet80", LightRing(size: 1, work: 1, sea: 1)),
-            ("arbeitet95", LightRing(size: 1, work: 1, sea: 2)), ("braucht95", LightRing(size: 1, wait: 1, sea: 2))]
+            ("arbeitet95", LightRing(size: 1, work: 1, sea: 2)), ("braucht95", LightRing(size: 1, wait: 1, sea: 2))].map { ($0.0, $0.1, 3) })
         for size in [92, 46, 25] as [CGFloat] {
             let px = Int(size * 2)
             guard let g = CGContext(data: nil, width: px * cells.count, height: px * 2, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                     bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return }
-            for (i, (name, cell)) in cells.enumerated() {
+            for (i, (name, cell, after)) in cells.enumerated() {
                 var r = cell; r.size = size
                 let v = RingLayerView(frame: .zero)
                 v.ring = r
-                let now = CACurrentMediaTime(), at = now + 3
+                let at = CACurrentMediaTime() + after
                 guard let live = v.picture(at: at, scale: 2) else { print("kein Bild"); return }
                 r.time = v.breathing ? at - v.breathStart : at.truncatingRemainder(dividingBy: 2 * .pi / RingLook.turnSpeed)
                 let p = ImageRenderer(content: r.background(Color.black)); p.scale = 2

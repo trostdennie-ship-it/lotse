@@ -373,7 +373,7 @@ struct LightRing: View, Animatable {
         if breathing > 0.01 {
             for i in 0...1 {
                 let b = Self.breathRing(i, time, rd: rd, thick: thick)
-                if b.alpha > 0 { base.stroke(circle(c, b.r), with: .color(shade.color(b.alpha * breathing)), lineWidth: b.width) }
+                if b.alpha > 0 { base.stroke(circle(c, b.r), with: .color(shade.color(b.alpha * Self.breathShare(breathing))), lineWidth: b.width) }
             }
         }
 
@@ -431,6 +431,9 @@ struct LightRing: View, Animatable {
         let b = breath(i, time)
         return (rd - thick + thick * (b.inner + b.outer) / 2, max(thick * (b.outer - b.inner), 0.8), b.alpha)
     }
+    /// Deckkraft des Atems, während der stehende Ring mit 1 − `wait` darunterliegt. Der Atem weicht später als der andere kommt:
+    /// Zwei halbe Deckkräfte übereinander ergäben nur drei Viertel des Lichts.
+    static func breathShare(_ wait: Double) -> Double { smooth(0, 0.4, wait) }
     /// Wie viel Licht gerade im Ring steht (0…1), für den Lichthof.
     static func breathLight(_ time: Double) -> Double {
         min(1, (0...1).reduce(0) { sum, i in let b = breath(i, time); return sum + (b.outer - b.inner) * b.alpha })
