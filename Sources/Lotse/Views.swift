@@ -1056,7 +1056,7 @@ struct TopRow: View {
         if model.mode == .compact, !alone, let t = model.track, t.isPlaying, !s.pulsing {
             Cover(image: t.artwork, size: 16, radius: 4)
         } else if model.mode == .compact {
-            // Das Leuchtfeuer ist die Statusanzeige der Ruhe-Pille: Punkt läuft um = Claude arbeitet, goldene Wellen = braucht dich.
+            // Das Leuchtfeuer ist die Statusanzeige der Ruhe-Pille: Punkt läuft um = Claude arbeitet, goldener Atem = braucht dich.
             Mascot(size: 25, state: mood, plan: Mascot.plan(mood == .working ? workingForTrail : nil), spoken: alone || !agentSaid)
                 .environment(\.agent, speaker)
                 .geometryGroup()       // sein Platz folgt der Insel, nur Farbe und Form seiner eigenen, langsameren Bewegung
@@ -1419,7 +1419,7 @@ struct PeekView: View {
         HStack(alignment: .top, spacing: FinishedText.symbolGap) {
             Group {
                 if notice.kind == .claude {
-                    // „Claude braucht dich" (oder Codex …) / „hat eine Frage": das Leuchtfeuer mit goldenen Wellen.
+                    // „Claude braucht dich" (oder Codex …) / „hat eine Frage": das golden atmende Leuchtfeuer.
                     StagedMascot(size: 42) { _ in notice.needsYou ? .waiting : .idle }.environment(\.agent, notice.agent)
                 } else {
                     // Die Kachel hat keine Zeilenluft wie der Text daneben: um diese tiefer, dann stehen beide auf `edge`.

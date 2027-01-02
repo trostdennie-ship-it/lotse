@@ -2,8 +2,8 @@ import SwiftUI
 import AppKit
 
 /// Lotses Leuchtfeuer: eine Lichtscheibe, davor eine dunkle Scheibe. Allein deren Lage erzählt, was Claude gerade tut:
-/// ruht = leicht versetzter Ring · arbeitet = Ring, ein heller Punkt läuft um · braucht dich = der Ring wird golden,
-/// Wellen laufen von ihm nach außen · fertig = ein Funke am Ring, genau einmal. Mit Plan schließt sich der Ring Schritt für Schritt,
+/// ruht = leicht versetzter Ring · arbeitet = Ring, ein heller Punkt läuft um · braucht dich = der Ring wird golden
+/// und atmet · fertig = ein Funke am Ring, genau einmal. Mit Plan schließt sich der Ring Schritt für Schritt,
 /// ein Schimmer läuft über das erledigte Stück. Jeder Wechsel ist dieselbe Form in Bewegung (`Motion.morph`), nie ein Bildtausch,
 /// und kehrt jederzeit vom aktuellen Stand um. Mit „Bewegung reduzieren“ blendet Standbild auf Standbild (`Motion.fade`).
 /// Der Ring bleibt immer ein Ring, auch mitten im Wechsel. Bewusst keine Mondsichel: Die steht am Mac schon für „Nicht stören“.
@@ -216,7 +216,7 @@ struct RingLook {
     let rd: Double, thick: Double, inner: Double, hole: CGPoint
     /// `busy`: Punkt, Schweif und Plan. `sweep`: Anteil des umlaufenden Schweifs, `planMix`: der des Plans, `bead`: Deckkraft des Punkts.
     let busy: Double, sweep: Double, planMix: Double, bead: Double
-    /// Lichthof: Stärke im Tal des Atems und wie viel an der Spitze dazukommt.
+    /// Lichthof: Grundstärke und wie viel der volle Ring bei „braucht dich“ dazugibt.
     let haloLow: Double, haloSwing: Double
 
     /// Umlauf im Uhrzeigersinn, Bogenmaß je Sekunde (2,7 s je Runde).
@@ -233,7 +233,7 @@ struct RingLook {
         wait = r.wait; sea = r.sea; high = min(1, max(0, r.sea - 1))
         here = smooth(0, 1, r.printing)
         d1 = smooth(0, 0.16, r.flash) * (1 - smooth(0.62, 1, r.flash)) * r.strength
-        // „Braucht dich“ hat Vorrang: Die Korona tritt zurück, sonst verschwimmt sie mit den Wellen.
+        // „Braucht dich“ hat Vorrang: Die Korona tritt zurück, sonst überstrahlt sie den Atem.
         warn = RGB.yellow.mix(.red, r.sea - 1); storm = min(1, max(0, r.sea)) * (1 - 0.7 * r.wait) * here
         let gold = max(r.wait, smooth(0, 0.1, r.flash) * (1 - smooth(0.8, 1, r.flash)) * r.strength)
         tone = RGB.accent.mix(.gold, gold)
@@ -250,21 +250,21 @@ struct RingLook {
         sweep = r.work * (1 - r.wait) * (1 - d1)
         bead = sweep * here
         planMix = r.planned * busy
-        haloLow = mix(0.34 * (1 - r.work * 0.4), 0.46 * 0.82, r.wait) * here
-        haloSwing = 0.46 * 0.36 * r.wait * here
+        haloLow = mix(0.34 * (1 - r.work * 0.4), 0.16, r.wait) * here
+        haloSwing = 0.44 * r.wait * here
     }
 
-    private static func radius(_ small: Bool, _ wait: Double) -> Double { mix(small ? 0.66 : 0.44, small ? 0.50 : 0.42, wait) }
+    private static func radius(_ small: Bool, _ wait: Double) -> Double { mix(small ? 0.66 : 0.44, small ? 0.70 : 0.52, wait) }
     private static func thickness(_ small: Bool, _ rd: Double, _ u: Double, _ wait: Double) -> Double {
-        mix(max((small ? 0.24 : 0.17) * rd, 0.8), max((small ? 0.15 : 0.068) * u, 0.8), wait)
+        mix(max((small ? 0.24 : 0.17) * rd, 0.8), max((small ? 0.21 : 0.125) * u, 0.8), wait)
     }
-    /// Maße am Ziel: Wellen und Korona laufen mit festen Wegen.
-    private func settled(_ wait: Double) -> (rd: Double, thick: Double, reach: Double, room: Double) {
+    /// Maße am Ziel: Atem und Korona laufen mit festen Wegen.
+    private func settled(_ wait: Double) -> (rd: Double, thick: Double, room: Double) {
         let rd = Self.radius(small, wait) * u
-        return (rd, Self.thickness(small, rd, u, wait), (small ? 0.97 : 0.70) * u, min(0.34, (small ? 0.93 : 0.73) - rd / u) * u)
+        return (rd, Self.thickness(small, rd, u, wait), min(0.34, (small ? 0.93 : 0.73) - rd / u) * u)
     }
-    var settledWait: (rd: Double, thick: Double, reach: Double, room: Double) { settled(1) }
-    var settledRest: (rd: Double, thick: Double, reach: Double, room: Double) { settled(0) }
+    var settledWait: (rd: Double, thick: Double, room: Double) { settled(1) }
+    var settledRest: (rd: Double, thick: Double, room: Double) { settled(0) }
 
     func haloStops(_ halo: Double) -> [(color: RGB, alpha: Double, at: Double)] {
         let falloff = small ? 5.0 : 7.0, glow = tone.mix(warn, storm)            // sonst säumt das Blau des Lichthofs die Korona
@@ -282,7 +282,7 @@ struct LightRing: View, Animatable {
     var flash: Double = 0
     /// Stärke des Schlussmoments (klingt aus, wenn ihn ein neuer Zustand abbricht).
     var strength: Double = 1
-    /// Schimmer auf dem Plan-Ring; 0 im Standbild, dann steht bei „braucht dich“ auch nur eine Welle.
+    /// Schimmer auf dem Plan-Ring; 0 im Standbild, dann steht bei „braucht dich“ der volle Ring.
     var glint: Double = 1
     var work: Double = 0
     var wait: Double = 0
@@ -313,8 +313,9 @@ struct LightRing: View, Animatable {
     /// Lage und Größe der dunklen Scheibe in Ruhe, in Anteilen des Rings (auch für die Menüleiste). Die schmalste Stelle bleibt bei 14 %,
     /// in der Menüleiste 1 pt: rundum ein Ring, keine Sichel.
     static let restOffset = 0.09, restInner = 0.77
-    /// Umlauf einer Welle bei „braucht dich“; die zweite folgt um die halbe Zeit versetzt.
-    static let wavePeriod = 2.1
+    /// Abstand zweier Atemzüge bei „braucht dich“. Ein Zug dauert länger (ein 1,0 · halten 0,15 · aus 1,5 s): Der nächste beginnt,
+    /// bevor der alte verlischt, so ist der Ring nie ganz dunkel.
+    static let breathPeriod = 2.1, breathIn = 1.0, breathHold = 0.15, breathOut = 1.5
 
     var body: some View {
         Group {
@@ -338,14 +339,13 @@ struct LightRing: View, Animatable {
         if !small { Self.glass(base, c, u, tone, power) }
 
         // Lichthof: hört am Rand der Zeichenfläche auf, damit er nie abgeschnitten wirkt.
-        let swing = look.haloSwing * (0.5 + 0.5 * cos(time / Self.wavePeriod * 4 * .pi) * glint)      // im Takt der Wellen
+        let swing = look.haloSwing * (glint > 0 ? Self.breathLight(time) : 1)      // im Takt des Atems
         let halo = look.haloLow + swing
         if halo > 0.01 {
             let stops = look.haloStops(halo).map { Gradient.Stop(color: $0.color.color($0.alpha), location: $0.at) }
             base.fill(circle(c, u), with: .radialGradient(Gradient(stops: stops), center: c, startRadius: 0, endRadius: u))
         }
         if storm > 0.01 { corona(base, c, u, rd, warn, small, storm) }
-        if wait > 0.01 { waves(base, c, rd, to: (small ? 0.97 : 0.70) * u, thick, tone.mix(.cream, 0.25)) }
 
         // Das Licht selbst, die dunkle Scheibe stanzt es aus.
         let steps = 60
@@ -361,10 +361,20 @@ struct LightRing: View, Animatable {
             l = mix(l, mix(rest, 1 - 0.32 * glint + 0.32 * shine, done), planned * busy)
             return .init(color: shade.color(l * (1 - smooth(printing, printing + 0.02, at))), location: at)
         }
-        base.drawLayer { g in
+        // „Braucht dich“: Statt des stehenden Rings atmen zwei versetzte Züge. Im Standbild steht der volle Ring.
+        let breathing = glint > 0 ? wait : 0
+        var standing = base
+        standing.opacity = 1 - breathing
+        if breathing < 1 { standing.drawLayer { g in
             g.fill(circle(c, rd), with: .conicGradient(Gradient(stops: stops), center: c, angle: .degrees(-90)))
             g.blendMode = .destinationOut
             g.fill(circle(hole, inner), with: .color(.black))
+        } }
+        if breathing > 0.01 {
+            for i in 0...1 {
+                let b = Self.breathRing(i, time, rd: rd, thick: thick)
+                if b.alpha > 0 { base.stroke(circle(c, b.r), with: .color(shade.color(b.alpha * breathing)), lineWidth: b.width) }
+            }
         }
 
         // Der laufende Punkt; mit Plan steht er am Ende des erledigten Stücks. Beide blenden ineinander, keiner springt.
@@ -403,18 +413,27 @@ struct LightRing: View, Animatable {
         g.stroke(ring(r - u * 0.075), with: rim(0.22), lineWidth: max(0.5, u * 0.025))
     }
 
-    /// „Braucht dich“: Zwei Wellen lösen sich vom Ring, werden nach außen langsamer, dünner und blasser. Im Standbild steht eine.
-    private func waves(_ g: GraphicsContext, _ c: CGPoint, _ rd: Double, to most: Double, _ thick: Double, _ tone: RGB) {
-        let t = time / Self.wavePeriod
-        for p in glint > 0 ? [t, t + 0.5].map({ $0 - $0.rounded(.down) }) : [0.4] {
-            let w = Self.wave(p, rd: rd, to: most, thick: thick)
-            g.stroke(circle(c, w.r), with: .color(tone.color(w.alpha * wait)), lineWidth: w.width)
-        }
+    /// Ein Atemzug nach seinem Alter in Sekunden. Ein: Am Innenrand entsteht ein feiner Ring und wächst nach außen. Aus: Der Innenrand
+    /// zieht nach, der Ring wird am Außenrand dünn und verlischt. `inner` und `outer` sind Anteile der Ringdicke.
+    static func breath(_ age: Double) -> (inner: Double, outer: Double, alpha: Double) {
+        func ease(_ x: Double) -> Double { 0.5 - 0.5 * cos(.pi * min(1, max(0, x))) }
+        guard age >= 0, age <= breathIn + breathHold + breathOut else { return (1, 1, 0) }
+        let out = (age - breathIn - breathHold) / breathOut
+        return (ease(out), ease(age / breathIn), smooth(0, 0.55, age / breathIn) * (1 - smooth(0.45, 1, out)))
     }
-    /// Eine Welle nach dem Anteil `p` ihres Wegs. Der Rand des Strichs, nicht seine Mitte, liegt auf dem Radius: So löst sie sich bündig vom Ring.
-    static func wave(_ p: Double, rd: Double, to most: Double, thick: Double) -> (r: Double, width: Double, alpha: Double) {
-        let width = thick * (1 - 0.55 * p)
-        return (rd + (most - rd) * (1 - (1 - p) * (1 - p)) - width / 2, width, 0.85 * pow(1 - p, 1.2) * smooth(0, 0.08, p))
+    /// Zug `i` (0 oder 1) zur Zeit `time`. Bei 0 steht Zug 0 genau als voller Ring: Dort übernimmt der Atem den stehenden Ring ohne Sprung.
+    private static func breath(_ i: Int, _ time: Double) -> (inner: Double, outer: Double, alpha: Double) {
+        let both = 2 * breathPeriod, age = (time + breathIn - Double(i) * breathPeriod).truncatingRemainder(dividingBy: both)
+        return breath(age < 0 ? age + both : age)
+    }
+    /// Zug `i` als Strich: Radius seiner Mitte, Breite, Deckkraft. Dünner als 0,8 pt wird er nicht, nur blasser.
+    static func breathRing(_ i: Int, _ time: Double, rd: Double, thick: Double) -> (r: Double, width: Double, alpha: Double) {
+        let b = breath(i, time)
+        return (rd - thick + thick * (b.inner + b.outer) / 2, max(thick * (b.outer - b.inner), 0.8), b.alpha)
+    }
+    /// Wie viel Licht gerade im Ring steht (0…1), für den Lichthof.
+    static func breathLight(_ time: Double) -> Double {
+        min(1, (0...1).reduce(0) { sum, i in let b = breath(i, time); return sum + (b.outer - b.inner) * b.alpha })
     }
 
     /// Umriss der Korona rundum (0…1). Alle Bewegungen gehen in 5π Sekunden auf, damit sich der Lauf ohne Sprung wiederholt.
@@ -530,7 +549,7 @@ enum LotseSymbol {
              Cell(name: L("arbeitet", "working")) { LightRing(size: $0, time: 2, work: 1) },
              Cell(name: "Plan 0/5") { LightRing(size: $0, time: 2, work: 1, planned: 1) },
              Cell(name: "Plan 2/5") { LightRing(size: $0, time: 0.6, work: 1, plan: 0.4, planned: 1) },
-             Cell(name: "braucht dich") { LightRing(size: $0, time: 2.3, wait: 1) },
+             Cell(name: "braucht dich") { LightRing(size: $0, wait: 1) },
              Cell(name: "Übergang") { LightRing(size: $0, time: 2, work: 0.6, wait: 0.4) },
              Cell(name: "fertig 0,5 s") { LightRing(size: $0, time: 2, flash: 0.27) },
              Cell(name: "fertig 1,3 s") { LightRing(size: $0, time: 2, flash: 0.68) }]
@@ -539,7 +558,7 @@ enum LotseSymbol {
             [Cell(name: "ruht · \(name)") { LightRing(size: $0, time: 2, sea: sea) },
              Cell(name: "arbeitet · \(name)") { LightRing(size: $0, time: 2, work: 1, sea: sea) },
              Cell(name: "Plan 2/5 · \(name)") { LightRing(size: $0, time: 0.6, work: 1, sea: sea, plan: 0.4, planned: 1) },
-             Cell(name: "braucht dich · \(name)") { LightRing(size: $0, time: 2.3, wait: 1, sea: sea) }]
+             Cell(name: "braucht dich · \(name)") { LightRing(size: $0, wait: 1, sea: sea) }]
         }
         private func row(_ list: [Cell]) -> some View {
             HStack(spacing: 8) {

@@ -3,7 +3,7 @@ import Metal
 import QuartzCore
 import SwiftUI
 
-/// Der lebende Ring aus Core-Animation-Lagen. Was von selbst läuft (Umlauf, Wellen, Atem des Lichthofs, Korona), bewegt der
+/// Der lebende Ring aus Core-Animation-Lagen. Was von selbst läuft (Umlauf, Atem, Lichthof, Korona), bewegt der
 /// Fensterserver in der vollen Bildrate des Bildschirms, ohne dass Lotse ein Bild zeichnet. Was sich beim Wechsel oder beim Aufbau
 /// ändert, führt SwiftUI an sein Ziel (`LightRing.animatableData`) und setzt es hier je Bild an denselben Lagen. So gibt es keine
 /// Übergabe zwischen zwei Zeichnungen. Maße und Farben kommen aus `RingLook` wie beim gemalten Ring.
@@ -22,7 +22,7 @@ final class RingLayerView: NSView {
     private let lens = CALayer(), lensTone = CAGradientLayer()
     private let halo = CAGradientLayer(), pulse = CAGradientLayer()
     private let coronas: [Corona]
-    private let waveHost = CALayer(), waveLayers = [CAShapeLayer(), CAShapeLayer()]
+    private let breathHost = CALayer(), breathLayers = [CAShapeLayer(), CAShapeLayer()]
     /// Aufdeckung beim Aufbau → Ringform → Helligkeiten.
     private let reveal = CALayer(), revealMask = CAGradientLayer()
     private let body = CALayer(), bodyMask = CAShapeLayer()
@@ -33,9 +33,9 @@ final class RingLayerView: NSView {
 
     private var ring: LightRing?
     private var running = true
-    private var waving = false, turning = false
-    /// Wann sich die erste Welle löst.
-    private(set) var waveStart = 0.0
+    private var breathing = false, turning = false
+    /// Wann der Atem den stehenden Ring übernimmt.
+    private(set) var breathStart = 0.0
     /// Beginn des Aufbaus, sobald der Ring das erste Mal erscheint.
     private var buildStart: Double?
     private var buildEnd: Double { (buildStart ?? -.infinity) + Motion.draw }
@@ -48,7 +48,7 @@ final class RingLayerView: NSView {
         layer?.addSublayer(root)
         for g in [lensTone, halo, pulse, bead, planBead, star] + rays { g.type = .radial; g.startPoint = CGPoint(x: 0.5, y: 0.5); g.endPoint = CGPoint(x: 1, y: 1) }
         for g in [revealMask, sweep, planBase, shineMask, shine] { g.type = .conic; g.startPoint = CGPoint(x: 0.5, y: 0.5); g.endPoint = CGPoint(x: 0.5, y: 0) }
-        for w in waveLayers { w.fillColor = nil; w.opacity = 0; waveHost.addSublayer(w) }
+        for b in breathLayers { b.fillColor = nil; b.opacity = 0; breathHost.addSublayer(b) }
         ripple.fillColor = nil
         bodyMask.fillRule = .evenOdd
         shineHost.mask = shineMask; shineHost.addSublayer(shine)
@@ -57,7 +57,7 @@ final class RingLayerView: NSView {
         [flat, sweep, planHost].forEach(body.addSublayer)
         reveal.mask = revealMask; reveal.addSublayer(body)
         orbit.addSublayer(bead); planPin.addSublayer(planBead)
-        ([lens, lensTone, halo, pulse] + coronas.map(\.layer) + [waveHost, reveal, orbit, planPin, ripple, star] + rays).forEach(root.addSublayer)
+        ([lens, lensTone, halo, pulse] + coronas.map(\.layer) + [breathHost, reveal, orbit, planPin, ripple, star] + rays).forEach(root.addSublayer)
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -77,7 +77,7 @@ final class RingLayerView: NSView {
         func set(_ l: CALayer) { l.contentsScale = scale; l.mask.map(set); l.sublayers?.forEach(set) }
         set(root)
         lens.rasterizationScale = scale
-        stopTurn(); stopWaves(); coronas.forEach { $0.forget() }
+        stopTurn(); stopBreath(); coronas.forEach { $0.forget() }
         if let ring { self.ring = nil; show(ring, running: running) }
     }
 
@@ -90,10 +90,10 @@ final class RingLayerView: NSView {
         ring = r
         let k = RingLook(r), side = 2 * k.u, box = CGRect(x: 0, y: 0, width: side, height: side), mid = CGPoint(x: k.u, y: k.u)
         if first {
-            for l in [root, lens, halo, pulse, waveHost, reveal, revealMask, body, bodyMask, flat, sweep, planHost, planBase, shineHost, shineMask, shine, orbit, planPin, ripple] + coronas.map(\.layer) {
+            for l in [root, lens, halo, pulse, breathHost, reveal, revealMask, body, bodyMask, flat, sweep, planHost, planBase, shineHost, shineMask, shine, orbit, planPin, ripple] + coronas.map(\.layer) {
                 l.bounds = box; l.position = mid
             }
-            waveLayers.forEach { $0.bounds = box; $0.position = mid }
+            breathLayers.forEach { $0.bounds = box; $0.position = mid }
             coronas.forEach { $0.build(k) }
             if !k.small { buildLens(k.u) }
             sweep.colors = nil
@@ -103,7 +103,7 @@ final class RingLayerView: NSView {
             lensTone.colors = [k.tone.cg(0), k.tone.cg(0.10 + 0.08 * k.power)]
         }
 
-        // Lichthof: ruhiger Anteil und der Anteil, der im Takt der Wellen atmet.
+        // Lichthof: ruhiger Anteil und der Anteil, der mit dem Ring atmet.
         halo.isHidden = k.haloLow < 0.005; pulse.isHidden = k.haloSwing < 0.005
         if !halo.isHidden { paint(halo, k, k.haloLow) }
         if !pulse.isHidden { paint(pulse, k, k.haloSwing) }
@@ -164,11 +164,14 @@ final class RingLayerView: NSView {
 
         flash(k, r, mid)
 
-        waveHost.opacity = Float(r.wait)
+        breathHost.opacity = Float(r.wait)
+        breathLayers.forEach { $0.strokeColor = color }
         let turn = on && k.bead + k.sweep + q > 0.005 && r.work > 0.001
         if turn != turning { turn ? startTurn() : stopTurn() }
-        let wave = on && r.wait > 0.001
-        if wave != waving { wave ? startWaves(k, after: building ? buildEnd - CACurrentMediaTime() : r.printing < 1 ? Motion.drawDelay + Motion.draw : 0.35) : stopWaves() }
+        // Der Atem übernimmt erst, wenn der Ring seine Maße hat (Ende von `Motion.morph` oder des Aufbaus).
+        let breathe = on && r.wait > 0.001
+        if breathe != breathing { breathe ? startBreath(k, after: building ? buildEnd - CACurrentMediaTime() : r.printing < 1 ? Motion.drawDelay + Motion.draw : 0.75) : stopBreath() }
+        body.opacity = breathing ? Float(1 - r.wait) : 1
         running = on
         if first, building { addBuild(r) }
     }
@@ -287,31 +290,32 @@ final class RingLayerView: NSView {
     }
     private func stopTurn() { turning = false; for l in [sweep, shine, orbit] as [CALayer] { l.removeAnimation(forKey: "turn") } }
 
-    /// Die erste Welle löst sich, wenn der Ring steht, die zweite einen halben Umlauf später. Vorher ist keine zu sehen.
-    private func startWaves(_ k: RingLook, after delay: Double) {
-        waving = true
-        waveStart = CACurrentMediaTime() + delay
-        let start = waveStart, period = LightRing.wavePeriod, n = 24
-        let end = k.settledWait
-        for (i, l) in waveLayers.enumerated() {
-            l.strokeColor = RGB.gold.mix(.cream, 0.25).cg(1)
-            let steps = (0...n).map { Double($0) / Double(n) }.map { LightRing.wave($0, rd: end.rd, to: end.reach, thick: end.thick) }
+    /// Bis `breathStart` steht der volle Ring, dann übernimmt ihn der erste Zug im selben Bild und in derselben Form. Beim Verlassen
+    /// blendet der stehende Ring ein (`body.opacity`), während der Atem ausblendet.
+    private func startBreath(_ k: RingLook, after delay: Double) {
+        breathing = true
+        breathStart = CACurrentMediaTime() + delay
+        let period = LightRing.breathPeriod, n = 96, end = k.settledWait
+        for (i, l) in breathLayers.enumerated() {
+            let steps = (0...n).map { LightRing.breathRing(i, Double($0) / Double(n) * 2 * period, rd: end.rd, thick: end.thick) }
             let path = CAKeyframeAnimation(keyPath: "path"), width = CAKeyframeAnimation(keyPath: "lineWidth"), alpha = CAKeyframeAnimation(keyPath: "opacity")
             path.values = steps.map { CGPath(ellipseIn: CGRect(x: k.u - $0.r, y: k.u - $0.r, width: 2 * $0.r, height: 2 * $0.r), transform: nil) }
             width.values = steps.map(\.width); alpha.values = steps.map(\.alpha)
-            for a in [path, width, alpha] { Self.loop(a, period, begin: start + Double(i) * period / 2); l.add(a, forKey: a.keyPath) }
+            for a in [path, width, alpha] { Self.loop(a, 2 * period, begin: breathStart); l.add(a, forKey: a.keyPath) }
         }
-        // Der Lichthof atmet doppelt so schnell und ist am hellsten, wenn sich eine Welle löst. Er beginnt in der Talsohle.
-        let breath = CAKeyframeAnimation(keyPath: "opacity")
-        breath.values = (0...n).map { 0.5 - 0.5 * cos(Double($0) / Double(n) * 2 * .pi) }
-        Self.loop(breath, period / 2, begin: start - period / 4)
-        pulse.opacity = 0
-        pulse.add(breath, forKey: "breath")
+        let light = CAKeyframeAnimation(keyPath: "opacity")
+        light.values = (0...n / 2).map { LightRing.breathLight(Double($0) / Double(n / 2) * period) }
+        Self.loop(light, period, begin: breathStart)
+        pulse.add(light, forKey: "breath")
+        let stand = CABasicAnimation(keyPath: "opacity")
+        stand.fromValue = 1; stand.toValue = 1; stand.duration = 0.001; stand.beginTime = breathStart; stand.fillMode = .backwards
+        body.add(stand, forKey: "stand")
     }
-    private func stopWaves() {
-        waving = false
-        waveLayers.forEach { $0.removeAllAnimations() }
+    private func stopBreath() {
+        breathing = false
+        breathLayers.forEach { $0.removeAllAnimations() }
         pulse.removeAnimation(forKey: "breath")
+        body.removeAnimation(forKey: "stand")
     }
 }
 
@@ -462,7 +466,7 @@ extension RingLayerView {
                 v.ring = r
                 let now = CACurrentMediaTime(), at = now + 3
                 guard let live = v.picture(at: at, scale: 2) else { print("kein Bild"); return }
-                r.time = v.waving ? at - v.waveStart : at.truncatingRemainder(dividingBy: 2 * .pi / RingLook.turnSpeed)
+                r.time = v.breathing ? at - v.breathStart : at.truncatingRemainder(dividingBy: 2 * .pi / RingLook.turnSpeed)
                 let p = ImageRenderer(content: r.background(Color.black)); p.scale = 2
                 guard let drawn = p.cgImage else { return }
                 g.draw(drawn, in: CGRect(x: i * px, y: px, width: px, height: px)); g.draw(live, in: CGRect(x: i * px, y: 0, width: px, height: px))
@@ -485,7 +489,7 @@ extension RingLayerView {
             let v = RingLayerView(frame: .zero), at = CACurrentMediaTime() + 3
             v.ring = r
             guard let p = v.picture(at: at, scale: 2).flatMap(LayoutCheck.Pixels.init) else { return nil }
-            return (p, v.waving ? at - v.waveStart : at.truncatingRemainder(dividingBy: 2 * .pi / RingLook.turnSpeed), v.waving)
+            return (p, v.breathing ? at - v.breathStart : at.truncatingRemainder(dividingBy: 2 * .pi / RingLook.turnSpeed), v.breathing)
         }
         for (name, ring) in [("ruht", LightRing(size: 46)), ("arbeitet", LightRing(size: 46, work: 1)), ("Plan", LightRing(size: 46, work: 1, plan: 0.4, planned: 1)),
                              ("braucht dich", LightRing(size: 46, wait: 1)), ("klein", LightRing(size: 25, work: 1))] {
@@ -498,6 +502,10 @@ extension RingLayerView {
             let mean = Double(sum) / Double(live.w * live.h)
             if mean > 3 { bad.append("Ring: Lagen „\(name)“ weichen vom gemalten Ring ab (Mittel \(String(format: "%.1f", mean)) Stufen)") }
         }
+        // „Braucht dich“ bleibt in jedem Augenblick zu sehen, und der Atem beginnt als voller Ring.
+        let dimmest = (0..<420).map { t in (0...1).map { LightRing.breathRing($0, Double(t) / 100, rd: 1, thick: 0.24).alpha }.max() ?? 0 }.min() ?? 0
+        if dimmest < 0.3 { bad.append("Ring: „braucht dich“ wird beim Atmen zu dunkel (\(String(format: "%.2f", dimmest)))") }
+        if LightRing.breathLight(0) < 0.999 { bad.append("Ring: Der Atem beginnt nicht als voller Ring") }
         // Helligkeit auf dem Ring, aufgebaut in 20 Schritten: nie weniger, nie mehr als ein Zehntel auf einmal.
         var light: [Double] = []
         for i in 0...20 {
