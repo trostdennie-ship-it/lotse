@@ -34,6 +34,8 @@ final class RingLayerView: NSView {
     private var ring: LightRing?
     private var running = true
     private var breathing = false, turning = false
+    /// Der Wechsel kehrte um, bevor der Atem übernahm: Dann bleibt es beim stehenden Ring.
+    private var turnedBack = false
     /// Wann der Atem den stehenden Ring übernimmt.
     private(set) var breathStart = 0.0
     /// Beginn des Aufbaus, sobald der Ring das erste Mal erscheint.
@@ -84,7 +86,7 @@ final class RingLayerView: NSView {
     func show(_ r: LightRing, running on: Bool) {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        let first = ring == nil || ring?.size != r.size
+        let first = ring == nil || ring?.size != r.size, before = ring?.wait ?? 0
         if r.building, buildStart == nil { buildStart = CACurrentMediaTime() + Motion.drawDelay }
         let building = CACurrentMediaTime() < buildEnd
         ring = r
@@ -172,7 +174,9 @@ final class RingLayerView: NSView {
         let turn = on && k.bead + k.sweep + q > 0.005 && r.work > 0.001
         if turn != turning { turn ? startTurn() : stopTurn() }
         // Der Atem übernimmt erst, wenn der Ring seine Maße hat (Ende von `Motion.morph` oder des Aufbaus).
-        let breathe = on && r.wait > 0.001
+        if r.wait > before || r.wait <= 0.001 { turnedBack = false }
+        else if breathing, r.wait < before, CACurrentMediaTime() < breathStart { turnedBack = true }
+        let breathe = on && r.wait > 0.001 && !turnedBack
         if breathe != breathing { breathe ? startBreath(k, after: building ? buildEnd - CACurrentMediaTime() : r.printing < 1 ? Motion.drawDelay + Motion.draw : 0.75) : stopBreath() }
         body.opacity = breathing ? Float(1 - r.wait) : 1
         running = on
