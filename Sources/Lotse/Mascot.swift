@@ -371,9 +371,10 @@ struct LightRing: View, Animatable {
             g.fill(circle(hole, inner), with: .color(.black))
         } }
         if breathing > 0.01 {
+            let end = look.settledWait, fit = rd / end.rd      // wie die Lagen: Maße am Ziel, im Wechsel mitgeschrumpft
             for i in 0...1 {
-                let b = Self.breathRing(i, time, rd: rd, thick: thick)
-                if b.alpha > 0 { base.stroke(circle(c, b.r), with: .color(shade.color(b.alpha * Self.breathShare(breathing))), lineWidth: b.width) }
+                let b = Self.breathRing(i, time, rd: end.rd, thick: end.thick)
+                if b.alpha > 0 { base.stroke(circle(c, b.r * fit), with: .color(shade.color(b.alpha * Self.breathShare(breathing))), lineWidth: b.width * fit) }
             }
         }
 
