@@ -42,9 +42,9 @@ extension IslandModel {
                 }
             }
         }
-        // 3 · Warten: der Ring wird golden, Wellen laufen nach außen
+        // 3 · Warten: der Ring wird golden und atmet
         step(5) { change { $0.planTotal = 0; $0.planDone = 0; $0.planStep = ""; $0.status = .waiting
-                           $0.message = L("3 von 6 · Claude braucht dich, das Leuchtfeuer sendet Wellen", "3 of 6 · Claude needs you, the beacon sends out waves") } }
+                           $0.message = L("3 von 6 · Claude braucht dich, das Leuchtfeuer atmet golden", "3 of 6 · Claude needs you, the beacon breathes in gold") } }
         // 4 · Limit ab 80 %: gelbe Korona
         step(5) { limit(86); change { $0.status = .working; $0.message = ""; $0.detail = L("4 von 6 · Limit bei 86 %, das Licht bekommt einen gelben Schein", "4 of 6 · Limit at 86%, the light gets a yellow glow") } }
         // 5 · Limit ab 95 %: rote Korona
@@ -100,7 +100,7 @@ extension IslandModel {
         step(2.5) { if !self.pinnedOpen { self.togglePinned() } }
         step(2) { change(1) { $0.planDone = 1; $0.planStep = L("Schritt 2 von 5", "Step 2 of 5") }; change(2) { $0.planDone = 1; $0.planStep = L("Schritt 2 von 4", "Step 2 of 4") } }
         step(2) { change(1) { $0.planDone = 2; $0.planStep = L("Schritt 3 von 5", "Step 3 of 5") }; change(3) { $0.detail = L("Vergleicht mit der Vorwoche", "Comparing with last week") } }
-        // Eine braucht dich: sie rückt nach oben, das Leuchtfeuer sendet Wellen.
+        // Eine braucht dich: sie rückt nach oben, das Leuchtfeuer atmet golden.
         step(5) { change(2) { $0.status = .waiting; $0.message = L("Braucht dich – die anderen arbeiten weiter", "Needs you, the others keep working") } }
         step(2.5) { change(2) { $0.status = .working; $0.message = ""; $0.planDone = 2; $0.planStep = L("Schritt 3 von 4", "Step 3 of 4") }
                     change(1) { $0.planDone = 3; $0.planStep = L("Schritt 4 von 5", "Step 4 of 5") } }

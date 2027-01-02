@@ -23,6 +23,15 @@ enum VolumeTarget: Equatable {
         return .spotify(d)
     }
 
+    /// Hängt das Ziel an den Sonos-Gruppen? Dann müssen sie frisch gelesen sein.
+    var needsGroups: Bool {
+        switch self {
+        case .sonos, .lost: return true
+        case .spotify(let d): return !(d.adjustable && d.volume != nil)
+        case .mac: return false
+        }
+    }
+
     /// Bleibt es dasselbe Ziel, auch wenn sich Name, Adresse oder gemeldete Lautstärke ändern?
     var key: String {
         switch self {
@@ -201,6 +210,20 @@ final class RoomVolume: ObservableObject {
         where_ = .mac; v.read = { _ in nil }
         Task { await v.refresh() }; spin()
         check(v.level == nil, "alter Raumwert steht noch beim neuen Ziel")
+
+        // Gruppe inzwischen aufgelöst: Name und Wert gehören dem Raum, der spielt (gesehen 02.01.2027).
+        let m = IslandModel(persist: false)
+        m.sonosRooms = [SonosRoom(id: "S", name: "Küche + Wohnzimmer", host: "10.0.0.5")]
+        m.spotifyRemote = SpotifyDevice(id: "", name: "Wohnzimmer", type: "Speaker", active: true, volume: 15, adjustable: false, restricted: true)
+        m.room.target = { [weak m] in m?.volumeTarget ?? .mac }
+        m.room.read = { t in t.key == "sonos:W" ? Reading(level: 0.15, muted: false) : Reading(level: 0, muted: false) }
+        let source = RoomVolumeSource(model: m)
+        source.regroup = { @MainActor [weak m] in
+            m?.sonosRooms = [SonosRoom(id: "S", name: "Küche", host: "10.0.0.5"), SonosRoom(id: "W", name: "Wohnzimmer", host: "10.0.0.6")]
+        }
+        source.menu(open: true); spin()
+        check(m.volumeName == "Wohnzimmer" && m.room.level == 0.15, "aufgelöste Gruppe steht noch da: \(m.volumeName), \(m.room.level ?? -1)")
+        source.menu(open: false)
         return bad
     }
 }
@@ -211,8 +234,16 @@ final class RoomVolumeSource {
     private var timer: Timer?
     private var ticks = 0
     private var bag: Set<AnyCancellable> = []
+    /// Liest die Sonos-Gruppen neu, im Selbsttest ersetzt.
+    var regroup: () async -> Void = { await SpotifyConnect.shared.regroup() }
 
     init(model: IslandModel) { self.model = model }
+
+    /// Erst die Gruppen, dann die Lautstärke: Sonst stünde eine aufgelöste Gruppe mit dem Wert des falschen Raums da.
+    @MainActor private func refresh(groups: Bool) async {
+        if groups, model.volumeTarget.needsGroups { await regroup() }
+        await model.room.refresh()
+    }
 
     func start() {
         let room = model.room
@@ -267,15 +298,15 @@ final class RoomVolumeSource {
         Task { @MainActor in
             self.model.musicPoll?()
             if self.model.spotifyConnected { await SpotifyConnect.shared.refreshDevices() }
-            await self.model.room.refresh()
+            await self.refresh(groups: true)
         }
-        if model.volumeTarget == .lost { Task { await SpotifyConnect.shared.refreshRooms() } }
-        Task { @MainActor in await self.model.room.refresh() }
+        Task { @MainActor in await self.refresh(groups: true) }
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             guard let self else { return }
             self.ticks += 1
-            if case .spotify = self.model.volumeTarget, self.ticks % 3 != 0 { return }
-            Task { @MainActor in await self.model.room.refresh() }
+            let third = self.ticks % 3 == 0
+            if case .spotify = self.model.volumeTarget, !third { return }
+            Task { @MainActor in await self.refresh(groups: third) }
         }
     }
 

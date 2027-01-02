@@ -26,14 +26,19 @@ enum Sonos {
         let found = await ssdp()
         let known = UserDefaults.standard.stringArray(forKey: "sonosHosts") ?? []
         for h in searchOrder(found: found, known: known) {
-            guard let xml = await soap(h, "ZoneGroupTopology", "GetZoneGroupState", "", timeout: found.contains(h) ? 5 : 2) else { continue }
-            let list = rooms(fromZoneGroupState: xml)
-            guard !list.isEmpty else { continue }
+            guard let list = await groups(from: h, timeout: found.contains(h) ? 5 : 2) else { continue }
             if found.isEmpty { log("Sonos: Suche leer, Räume über bekannten Lautsprecher gelesen") }
             UserDefaults.standard.set(list.map(\.host), forKey: "sonosHosts")
             return list
         }
         return []
+    }
+
+    /// Die Gruppen, wie sie jetzt sind, von einem einzelnen Lautsprecher. nil, wenn er nicht antwortet.
+    static func groups(from host: String, timeout: TimeInterval = 2) async -> [SonosRoom]? {
+        guard let xml = await soap(host, "ZoneGroupTopology", "GetZoneGroupState", "", timeout: timeout) else { return nil }
+        let list = rooms(fromZoneGroupState: xml)
+        return list.isEmpty ? nil : list
     }
 
     static func searchOrder(found: [String], known: [String]) -> [String] { found + known.filter { !found.contains($0) } }
