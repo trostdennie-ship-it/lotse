@@ -334,6 +334,26 @@ final class SpotifyConnect {
         }
     }
 
+    /// Liest nur die Gruppen neu, ohne Suche: Wer spielt mit wem, ändert sich jederzeit in der Sonos- oder Spotify-App.
+    /// Vor Regler und Tasten nötig, sonst gehen sie an eine Gruppe, die es nicht mehr gibt.
+    private var grouping: Task<Void, Never>?
+    func regroup() async {
+        if let g = grouping { return await g.value }
+        let g = Task { @MainActor in
+            let now = self.model?.sonosRooms.map(\.host) ?? []
+            let known = UserDefaults.standard.stringArray(forKey: "sonosHosts") ?? []
+            for h in Sonos.searchOrder(found: now, known: known) {
+                guard let rooms = await Sonos.groups(from: h) else { continue }
+                if rooms != self.model?.sonosRooms { self.model?.sonosRooms = rooms; log("Sonos: Gruppen geändert, \(rooms.count) Räume") }
+                return
+            }
+            await self.refreshRooms()
+        }
+        grouping = g
+        await g.value
+        grouping = nil
+    }
+
     /// Übergibt die laufende Musik an einen Sonos-Raum und hält Spotify auf dem Mac an.
     func play(on room: SonosRoom) async {
         // Spotify läuft dort schon: keine zweite Wiedergabe daneben starten, höchstens weiterspielen.

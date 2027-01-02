@@ -1253,6 +1253,7 @@ final class MusicSource {
                 let playing = cmd == "playpause" ? !(self.model.track?.isPlaying ?? true) : (self.model.track?.isPlaying ?? false)
                 self.lastCommand = Date()
                 Task { @MainActor in
+                    if device.restricted { await SpotifyConnect.shared.regroup() }
                     if device.restricted, let room = Sonos.room(for: device, in: self.model.sonosRooms) {
                         // Spotify lässt Lotse diesen Lautsprecher nicht steuern: dieselbe Wiedergabe direkt am Gerät bedienen.
                         await Sonos.control(room, cmd, playing: playing)
